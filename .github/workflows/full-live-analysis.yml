@@ -392,6 +392,7 @@ jobs:
             "${GATE_ARGS[@]}"
 
       - name: Archive immutable current-run outputs
+        id: archive_current_run
         run: |
           set -euo pipefail
           python scripts/archive_run_outputs.py \
@@ -494,7 +495,7 @@ jobs:
           retention-days: 30
 
       - name: Upload current-run audit
-        if: always()
+        if: success() && steps.archive_current_run.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: morskamary-run-audit-${{ github.run_id }}-${{ github.run_attempt }}

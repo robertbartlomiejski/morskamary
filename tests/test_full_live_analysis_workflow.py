@@ -100,14 +100,23 @@ def test_failed_pre_acquisition_run_cannot_upload_stale_evidence() -> None:
     assert clear < plan
     assert "rm -f outputs/research_sources/query_execution_log.csv" in text
     assert "rm -f outputs/cumulative_database/novelty_gate_report.json" in text
-    # "Upload curated release" and "Upload short-retention debug files" require
-    # success(); "Upload current-run audit" uses always() so audit artifacts are
-    # preserved even on failure for post-mortem diagnostics.
     for upload in ("Upload curated release", "Upload short-retention debug files"):
         block = text[text.index(f"- name: {upload}") :]
         assert "if: success()" in block.split("uses:", 1)[0]
+
+
+def test_current_run_audit_upload_requires_successful_archival() -> None:
+    text = _text()
+    archive_pos = text.index("- name: Archive immutable current-run outputs")
+    upload_pos = text.index("- name: Upload current-run audit")
+    assert archive_pos < upload_pos
+    archive_header = text[archive_pos:upload_pos].split("run:", 1)[0]
+    assert "id: archive_current_run" in archive_header
     audit_block = text[text.index("- name: Upload current-run audit") :]
-    assert "if: always()" in audit_block.split("uses:", 1)[0]
+    assert (
+        "if: success() && steps.archive_current_run.outcome == 'success'"
+        in audit_block.split("uses:", 1)[0]
+    )
 
 
 def test_h2_map_is_built_then_consumed_only_when_validated() -> None:
