@@ -17,6 +17,7 @@ Reviewer if any
 
 Entries
 Unreleased
+- 2026-11-30 Deploy the read-only MOR-25 ledger diagnostic and its regression tests from PR #297.
 - 2026-11-26 (fix: restore deterministic source manifest and CI)
   Change type fix
   Scope governance manifest inventory and CI reproducibility
