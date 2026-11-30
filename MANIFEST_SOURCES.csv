@@ -26,6 +26,7 @@ file_name,file_type,publisher_or_owner,year,version_or_identifier,licence_or_rig
 .github/workflows/export-research-records.yml,other,,,,,,export_research_records,no
 .github/workflows/full-analysis.yml,other,,,,,,full_analysis,no
 .github/workflows/full-live-analysis.yml,other,,,,,,full_live_analysis,no
+.github/workflows/mor25-ledger-diagnostic.yml,other,,,,,,mor25_ledger_diagnostic,no
 .github/workflows/research-api-smoke.yml,other,,,,,,research_api_smoke,no
 .github/workflows/research-pipeline.yml,other,,,,,,research_pipeline,no
 .gitignore,other,,,,,,gitignore,no
@@ -39,6 +40,7 @@ AGENTS.md,text,,,,,,AGENTS,yes
 branch_reconciliation_2026-04-30.md,text,,,,,,branch_reconciliation_2026_04_30,yes
 CHANGELOG.txt,governance,,,,,,CHANGELOG,yes
 CITATION.txt,governance,,,,,,CITATION,yes
+CLAUDE.md,text,,,,,,CLAUDE,yes
 cloudbuild.live.yaml,other,,,,,,cloudbuild_live,no
 cloudbuild.yaml,other,,,,,,cloudbuild,no
 compose.debug.yaml,other,,,,,,compose_debug,no
@@ -1241,6 +1243,7 @@ scripts/Hab Hein Culture port cities mindset_250108_081453.txt,script,,,,,,Hab_H
 scripts/ingest_manual_supporting_sources.py,script,,,,,,ingest_manual_supporting_sources,yes
 scripts/Iscot_240905_142040.txt,script,,,,,,Iscot_240905_142040,yes
 scripts/Materialnosc w morzu_241217_113623.txt,script,,,,,,Materialnosc_w_morzu_241217_113623,yes
+scripts/mor25_ledger_diagnostic.py,script,,,,,,mor25_ledger_diagnostic,yes
 scripts/pip install pypdf.txt,script,,,,,,pip_install_pypdf,yes
 scripts/Port Animal-Human Relation_241026_074847.txt,script,,,,,,Port_Animal_Human_Relation_241026_074847,yes
 scripts/prepare_live_acquisition_plan.py,script,,,,,,prepare_live_acquisition_plan,yes
@@ -1360,6 +1363,7 @@ tests/test_live_query_protocol.py,script,,,,,,test_live_query_protocol,yes
 tests/test_live_run_audit.py,script,,,,,,test_live_run_audit,yes
 tests/test_load_real_competences.py,script,,,,,,test_load_real_competences,yes
 tests/test_main_entrypoints.py,script,,,,,,test_main_entrypoints,yes
+tests/test_mor25_ledger_diagnostic.py,script,,,,,,test_mor25_ledger_diagnostic,yes
 tests/test_nlp_reliability.py,script,,,,,,test_nlp_reliability,yes
 tests/test_openalex_provider.py,script,,,,,,test_openalex_provider,yes
 tests/test_pagination.py,script,,,,,,test_pagination,yes
