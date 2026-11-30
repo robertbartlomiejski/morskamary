@@ -63,6 +63,20 @@ class LedgerDiagnosticTest(unittest.TestCase):
                 self.set_authorization(("physical_attempt_ledger/2", DIGEST, 7, ceilings))
                 self.assert_authorization_failure()
 
+    def test_limits_require_integers(self):
+        for control in (False, True):
+            for maximum, provider, value in (
+                (7, "wos", False),
+                (7, "wos", 0.0),
+                (7, "openalex", 7.0),
+                (7.0, "openalex", 7),
+            ):
+                with self.subTest(control=control, maximum=maximum, provider=provider, value=value):
+                    if control:
+                        self.driver.connect.side_effect = [ValueError(), self.conn]
+                    self.set_authorization(("physical_attempt_ledger/2", DIGEST, maximum, {**self.ceilings, provider: value}))
+                    self.assert_authorization_failure()
+
     def test_control_rejects_mismatched_authorization(self):
         self.driver.connect.side_effect = [ValueError("private-test-value"), self.conn]
         self.set_authorization(("physical_attempt_ledger/2", DIGEST, 7, {**self.ceilings, "scopus": 1}))
