@@ -172,7 +172,7 @@ def run(phase: str, acq: str, head: str) -> dict:
     provider_denied = False
 
     if phase == "seed-a":
-        assert before == 0
+        assert before == 0, "Runner A requires a fresh workflow run ID with an unused acquisition"
         for _ in range(3):
             ledger.reserve("openalex", "acquisition")
             grants += 1
