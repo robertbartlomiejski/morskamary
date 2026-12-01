@@ -77,6 +77,9 @@ def diagnose(driver, dsn):
             ).fetchone()
             if row != EXPECTED_AUTHORIZATION:
                 raise ValueError()
+            # Numeric equality alone accepts JSON false as 0 and 7.0 as 7.
+            if type(row[2]) is not int or any(type(value) is not int for value in row[3].values()):
+                raise ValueError()
     except Exception as error:
         return failed(stage, error)
     print("control_read_ok" if control else "pilot_read_ok")
