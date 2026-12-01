@@ -354,6 +354,7 @@ jobs:
             --offline false
 
       - name: Write sanitized physical HTTP-attempt audit
+        id: write_attempt_audit
         if: always() && steps.init_budget.outcome == 'success'
         env:
           ATTEMPT_LEDGER_DSN: ${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}
@@ -590,6 +591,17 @@ jobs:
             reports/publication_readiness.json
             reports/morskamary_statistical_report.pdf
           if-no-files-found: warn
+          retention-days: 30
+
+      - name: Retain physical-attempt evidence after failure
+        if: failure() && steps.write_attempt_audit.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: physical-attempt-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            outputs/governance/physical_attempt_budget.json
+            outputs/governance/physical_attempt_audit.json
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload current-run audit

@@ -24,6 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from scripts.prepare_live_acquisition_plan import ACTIVE_ACQUISITION_PROVIDERS  # noqa: E402
 from src.scientific_sources import crossref, elsevier_scopus, openalex  # noqa: E402
 from src.scientific_sources.attempt_budget import (  # noqa: E402
     BUDGET_SCHEMA_VERSION,
@@ -41,10 +42,6 @@ from src.scientific_sources.attempt_budget import (  # noqa: E402
     load_budget,
     parse_budget,
 )
-
-# Mirrors scripts/prepare_live_acquisition_plan.py (equality is test-enforced);
-# Web of Science acquisition stays deactivated and is pinned to a zero ceiling.
-ACTIVE_ACQUISITION_PROVIDERS = tuple(p for p in KNOWN_PROVIDERS if p != "wos")
 
 # Providers whose health probe dispatches one HTTP request.
 _HEALTH_ATTEMPTS = {

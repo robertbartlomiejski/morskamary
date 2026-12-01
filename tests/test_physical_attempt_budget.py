@@ -653,7 +653,7 @@ def test_legacy_export_workflow_blocks_unbudgeted_live_dispatch() -> None:
     )
 
 
-def test_full_live_always_run_audit_keeps_budget_refusal_evidence() -> None:
+def test_full_live_retains_only_current_budget_evidence_on_failure() -> None:
     import yaml
 
     path = REPO_ROOT / ".github/workflows/full-live-analysis.yml"
@@ -663,11 +663,16 @@ def test_full_live_always_run_audit_keeps_budget_refusal_evidence() -> None:
     ]
     audit = next(step for step in steps if step.get("name") == "Upload current-run audit")
     release = next(step for step in steps if step.get("name") == "Upload curated release")
-    assert audit["if"] == "always()"
+    failure_evidence = next(step for step in steps if step.get("name") == "Retain physical-attempt evidence after failure")
+    writer = next(step for step in steps if step.get("id") == "write_attempt_audit")
+    assert writer["if"] == "always() && steps.init_budget.outcome == 'success'"
+    assert failure_evidence["if"] == "failure() && steps.write_attempt_audit.outcome == 'success'"
+    assert set(failure_evidence["with"]["path"].splitlines()) == {
+        "outputs/governance/physical_attempt_budget.json",
+        "outputs/governance/physical_attempt_audit.json",
+    }
+    assert audit["if"] == "success() && steps.archive_current_run.outcome == 'success'"
     assert release["if"] == "success()"
-    artifact_paths = audit["with"]["path"]
-    assert "outputs/governance/physical_attempt_budget.json" in artifact_paths
-    assert "outputs/governance/physical_attempt_audit.json" in artifact_paths
 
 
 def test_pytest_session_refuses_unmocked_external_http() -> None:
