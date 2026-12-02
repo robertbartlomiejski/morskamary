@@ -31,6 +31,7 @@ Reviewer if any
 Entries
 Unreleased
 - 2026-12-02 Classify protected MOR-25 database connection failures with fixed reason labels and keep driver messages out of workflow logs.
+- 2026-12-01 (fix) Record failed Scopus chunks in the pagination audit and require complete Scopus request evidence before exporting counts. Validate pre-network diagnostic numbers before accepting a configured provider's zero attempts. Follow-up to #307 / MOR-31.
 - 2026-11-30 Reject boolean and floating-point authorization limits in the protected MOR-25 diagnostic. Regression tests cover pilot and control connections.
 - 2026-11-30 Deploy the read-only MOR-25 ledger diagnostic and its regression tests from PR #297.
 - 2026-11-26 (fix: restore deterministic source manifest and CI)
