@@ -24,10 +24,32 @@ EXPECTED_AUTHORIZATION = (
 OPTIONS = "-c statement_timeout=10000 -c lock_timeout=5000"
 
 
+CONNECTION_ERROR_MARKERS = {
+    "tls_root_certificate": ("root certificate file", "could not load system root certificates"),
+    "tls_verification": ("certificate verify failed", "does not match host name"),
+    "pooler_tenant_or_role": ("tenant or user not found", "tenant not found"),
+    "pooler_auth_query": ("eauthquery",),
+    "authentication": ("password authentication failed", "no password supplied"),
+    "dns": ("could not translate host name",),
+    "network": ("connection timeout expired", "connection timed out", "connection refused", "network is unreachable"),
+    "startup_parameter": ("unsupported startup parameter", "unrecognized configuration parameter"),
+}
+
+
+def connection_error_reason(error):
+    # libpq can report connection errors without SQLSTATE. Never log the message itself.
+    message = str(error).casefold()
+    for reason, markers in CONNECTION_ERROR_MARKERS.items():
+        if any(marker in message for marker in markers):
+            return reason
+    return "unknown"
+
+
 def failed(stage, error):
     state = getattr(error, "sqlstate", None)
     state = state if isinstance(state, str) and len(state) == 5 and state.isalnum() else "unknown"
-    print(f"stage={stage} error={type(error).__name__} sqlstate={state}")
+    reason = f" reason={connection_error_reason(error)}" if stage in ("pilot_connect", "control_connect") else ""
+    print(f"stage={stage} error={type(error).__name__} sqlstate={state}{reason}")
     return 1
 
 

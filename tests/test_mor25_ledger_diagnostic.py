@@ -40,6 +40,30 @@ class LedgerDiagnosticTest(unittest.TestCase):
         self.assertIn("control_read_ok", output)
         self.assertEqual(self.driver.connect.call_args, call("private-test-value", connect_timeout=5))
 
+    def test_connection_errors_emit_only_an_allowlisted_reason(self):
+        for message, reason in (
+            ('root certificate file "private-test-value" does not exist', "tls_root_certificate"),
+            ("certificate verify failed", "tls_verification"),
+            ("password authentication failed", "authentication"),
+            ("(EAUTHQUERY) connection to upstream database failed", "pooler_auth_query"),
+            ("(ENOTFOUND) tenant or user not found", "pooler_tenant_or_role"),
+            ("could not translate host name", "dns"),
+            ("connection timeout expired", "network"),
+            ("Connection refused", "network"),
+            ("unsupported startup parameter: options", "startup_parameter"),
+            ("unexpected driver error", "unknown"),
+        ):
+            with self.subTest(reason=reason):
+                error = ValueError(f"{message} private-test-value")
+                self.driver.connect.side_effect = [error, error]
+                status, output = self.run_check()
+                self.assertEqual(status, 1)
+                self.assertEqual(output.splitlines(), [
+                    f"stage={stage} error=ValueError sqlstate=unknown reason={reason}"
+                    for stage in ("pilot_connect", "control_connect")
+                ])
+
+
     def test_parse_error_stops_before_connect(self):
         self.driver.conninfo.conninfo_to_dict.side_effect = ValueError("private-test-value")
         self.assertIn("stage=parse", self.run_check()[1])
