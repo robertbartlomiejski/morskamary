@@ -63,7 +63,6 @@ class LedgerDiagnosticTest(unittest.TestCase):
                     for stage in ("pilot_connect", "control_connect")
                 ])
 
-
     def test_parse_error_stops_before_connect(self):
         self.driver.conninfo.conninfo_to_dict.side_effect = ValueError("private-test-value")
         self.assertIn("stage=parse", self.run_check()[1])
