@@ -8,8 +8,10 @@ on:
       - "scripts/mor26_runner_fixture.py"
       - "sql/mor26_private_attempt_ledger.sql"
       - "config/mor26_route_dispositions.json"
+      - "config/ssl/supabase-prod-ca-2021.crt"
       - "tests/test_mor26_security_contract.py"
       - "tests/test_mor26_runner_overlap.py"
+      - "tests/test_mor26_tls_control.py"
       - ".github/workflows/mor26-runner-acceptance.yml"
 
 permissions:
@@ -91,8 +93,10 @@ jobs:
           github.event.pull_request.user.login == 'robertbartlomiejski' }}
     environment: mor26-acceptance
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
+      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/config/ssl/supabase-prod-ca-2021.crt
     steps:
       - uses: actions/checkout@v6
         with:
@@ -123,8 +127,10 @@ jobs:
     needs: [runner-a]
     environment: mor26-acceptance
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
+      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/config/ssl/supabase-prod-ca-2021.crt
     steps:
       - uses: actions/checkout@v6
         with:
@@ -158,8 +164,10 @@ jobs:
         rival: [one, two]
     environment: mor26-acceptance
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
+      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/config/ssl/supabase-prod-ca-2021.crt
     steps:
       - uses: actions/checkout@v6
         with:
@@ -191,8 +199,10 @@ jobs:
     needs: [runner-a]
     environment: mor26-acceptance
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
+      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/config/ssl/supabase-prod-ca-2021.crt
     steps:
       - uses: actions/checkout@v6
         with:
@@ -250,7 +260,7 @@ jobs:
           import os
           import re
           from pathlib import Path
-          from scripts.mor26_runner_fixture import validate_race_overlap
+          from scripts.mor26_runner_fixture import validate_race_overlap, validate_runtime_tls
 
           head = os.environ["MOR26_HEAD"]
           run_id = os.environ["GITHUB_RUN_ID"]
@@ -274,6 +284,8 @@ jobs:
                   phase, job, acq
               ), name
               assert re.fullmatch(r"[a-f0-9]{64}", doc["budget_sha256"]), name
+              if phase != "outage":
+                  validate_runtime_tls(doc)
               docs[name] = doc
 
           route_path = Path("mor26-route/mor26-route-audit.json")

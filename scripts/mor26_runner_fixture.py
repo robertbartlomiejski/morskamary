@@ -20,7 +20,128 @@ from src.scientific_sources.attempt_budget import (
     LedgerUnavailableError,
     parse_budget,
 )
-from src.scientific_sources.attempt_postgres_ledger import PostgresAttemptLedger
+from src.scientific_sources.attempt_postgres_ledger import (
+    PostgresAttemptLedger,
+    _connection_error_reason,
+)
+
+
+TLS_CA_SHA256 = "700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7"
+TLS_REQUIRED_FLAGS = (
+    "verify_full", "non_tls_parameters_preserved", "client_tls_active",
+    "expected_runtime_role", "transaction_read_only", "statement_timeout_ok",
+    "lock_timeout_ok", "readonly_control_passed",
+)
+TLS_COUNT_FIELDS = ("authorizations", "attempts", "refusals", "rendezvous")
+
+
+def configured_runtime_dsn(dsn: str, ca_path: str) -> tuple[str, dict[str, Any]]:
+    """Change only explicit TLS parameters; never persist or report a DSN."""
+    if not dsn.strip() or not ca_path.strip():
+        raise RuntimeError("MOR-26 runtime DSN and pinned CA are required")
+    try:
+        certificate = Path(ca_path).resolve(strict=True)
+        digest = hashlib.sha256(certificate.read_bytes()).hexdigest()
+    except Exception:
+        raise RuntimeError("MOR-26 pinned CA is unavailable") from None
+    if digest != TLS_CA_SHA256:
+        raise RuntimeError("MOR-26 pinned CA checksum mismatch")
+    try:
+        conninfo = importlib.import_module("psycopg.conninfo")
+        original = conninfo.conninfo_to_dict(dsn)
+        effective = conninfo.make_conninfo(
+            dsn, sslmode="verify-full", sslrootcert=str(certificate),
+        )
+        configured = conninfo.conninfo_to_dict(effective)
+    except Exception:
+        raise RuntimeError("MOR-26 runtime TLS configuration failed") from None
+    original_non_tls = {k: v for k, v in original.items() if k not in {"sslmode", "sslrootcert"}}
+    configured_non_tls = {k: v for k, v in configured.items() if k not in {"sslmode", "sslrootcert"}}
+    if original_non_tls != configured_non_tls:
+        raise RuntimeError("MOR-26 runtime connection identity changed")
+    if configured.get("sslmode") != "verify-full" or configured.get("sslrootcert") != str(certificate):
+        raise RuntimeError("MOR-26 explicit TLS verification is missing")
+    return effective, {
+        "ca_sha256": digest, "verify_full": True, "non_tls_parameters_preserved": True,
+    }
+
+
+def runtime_tls_control(dsn: str, approval: Any) -> dict[str, Any]:
+    """Use production _open with real PostgreSQL, then only read our fixture."""
+    ledger = PostgresAttemptLedger(dsn, approval)
+    try:
+        conn = ledger._open()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SET TRANSACTION READ ONLY")
+                client_tls = conn.pgconn.ssl_in_use
+                cur.execute(
+                    "SELECT COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()),false),"
+                    " session_user = 'mor26_runtime_login' AND current_user = session_user,"
+                    " current_setting('transaction_read_only') = 'on',"
+                    " current_setting('statement_timeout')::interval = interval '10 seconds',"
+                    " current_setting('lock_timeout')::interval = interval '5 seconds'"
+                )
+                backend_tls, runtime_role, read_only, statement_timeout, lock_timeout = cur.fetchone()
+                flags = (runtime_role, read_only, statement_timeout, lock_timeout)
+                if client_tls is not True or type(backend_tls) is not bool or not all(v is True for v in flags):
+                    raise RuntimeError("MOR-26 TLS session invariants failed")
+                cur.execute(
+                    "SELECT"
+                    " (SELECT count(*) FROM mor26_private.authorizations WHERE acquisition_id=%s AND budget_id=%s),"
+                    " (SELECT count(*) FROM mor26_private.attempts WHERE acquisition_id=%s AND budget_id=%s),"
+                    " (SELECT count(*) FROM mor26_private.refusals WHERE acquisition_id=%s AND budget_id=%s),"
+                    " (SELECT count(*) FROM mor26_private.rendezvous WHERE acquisition_id=%s AND budget_id=%s)",
+                    ledger._key * 4,
+                )
+                counts = cur.fetchone()
+                if len(counts) != 4 or any(type(value) is not int or value < 0 for value in counts):
+                    raise RuntimeError("MOR-26 TLS fixture counts are invalid")
+        finally:
+            try:
+                conn.rollback()
+            finally:
+                conn.close()
+    except LedgerUnavailableError:
+        # Production _open already reports only an allowlisted error reason.
+        raise
+    except Exception:
+        raise RuntimeError("MOR-26 TLS read-only control failed") from None
+    return {
+        "client_tls_active": client_tls, "backend_tls_active": backend_tls,
+        "expected_runtime_role": runtime_role, "transaction_read_only": read_only,
+        "statement_timeout_ok": statement_timeout, "lock_timeout_ok": lock_timeout,
+        "readonly_control_passed": True, "fixture_counts": dict(zip(TLS_COUNT_FIELDS, counts)),
+    }
+
+
+def validate_runtime_tls(doc: dict[str, Any]) -> None:
+    """Bind every runner's observed read-only TLS control to its own fixture."""
+    tls = doc.get("runtime_tls", {})
+    expected_keys = set(TLS_REQUIRED_FLAGS) | {
+        "schema", "acquisition_id", "budget_sha256", "ca_sha256", "backend_tls_active", "fixture_counts",
+    }
+    if not isinstance(tls, dict) or set(tls) != expected_keys:
+        raise ValueError("MOR-26 TLS evidence is missing or malformed")
+    if (
+        tls["schema"] != "mor26_runtime_tls/1"
+        or tls["acquisition_id"] != doc["acquisition_id"]
+        or tls["budget_sha256"] != doc["budget_sha256"]
+        or tls["ca_sha256"] != TLS_CA_SHA256
+        or type(tls["backend_tls_active"]) is not bool
+        or any(tls[field] is not True for field in TLS_REQUIRED_FLAGS)
+    ):
+        raise ValueError("MOR-26 verified TLS control is not correlated")
+    counts = tls["fixture_counts"]
+    if (
+        not isinstance(counts, dict) or set(counts) != set(TLS_COUNT_FIELDS)
+        or any(type(value) is not int or value < 0 for value in counts.values())
+    ):
+        raise ValueError("MOR-26 TLS fixture counts are malformed")
+    if doc["phase"] == "seed-a" and any(counts.values()):
+        raise ValueError("MOR-26 TLS pre-seed fixture was not empty")
+    if doc["phase"] != "seed-a" and counts["authorizations"] != 1:
+        raise ValueError("MOR-26 TLS control did not read its seeded fixture")
 
 
 class ObservedRaceLedger(PostgresAttemptLedger):
@@ -268,13 +389,26 @@ def run(phase: str, acq: str, head: str) -> dict:
     profile = "race" if phase == "race" else "provider" if phase == "provider" else "global"
     runner = "runner-b" if phase == "b" else "runner-a"
     approval = budget(acq, runner, profile)
+    runtime_dsn, tls_configuration = configured_runtime_dsn(
+        os.environ.get("MOR26_ACCEPTANCE_RUNTIME_DSN", ""),
+        os.environ.get("MOR26_ACCEPTANCE_SSLROOTCERT", ""),
+    )
+    tls_evidence = {
+        "schema": "mor26_runtime_tls/1", "acquisition_id": approval.acquisition_id,
+        "budget_sha256": approval.sha256(), **tls_configuration,
+        **runtime_tls_control(runtime_dsn, approval),
+    }
+    validate_runtime_tls({
+        "phase": phase, "acquisition_id": approval.acquisition_id,
+        "budget_sha256": approval.sha256(), "runtime_tls": tls_evidence,
+    })
+    print("[MOR26] pinned-CA verify-full read-only control PASS")
     if phase == "seed-a":
         authorizer = os.environ.get("MOR26_ACCEPTANCE_AUTH_DSN", "")
         seed(approval, authorizer)
         seed(budget(acq, "runner-a", "race"), authorizer)
         seed(budget(acq, "runner-a", "provider"), authorizer)
 
-    runtime_dsn = os.environ.get("MOR26_ACCEPTANCE_RUNTIME_DSN", "")
     ledger = (
         ObservedRaceLedger(runtime_dsn, approval)
         if phase == "race" else PostgresAttemptLedger(runtime_dsn, approval)
@@ -307,9 +441,8 @@ def run(phase: str, acq: str, head: str) -> dict:
         if contender not in {"one", "two"}:
             raise RuntimeError("MOR26_RACE_CONTENDER must identify one or two")
         psycopg = importlib.import_module("psycopg")
-        dsn = os.environ.get("MOR26_ACCEPTANCE_RUNTIME_DSN", "")
         deadline = time.monotonic() + 20.0
-        with psycopg.connect(dsn, connect_timeout=5) as conn:
+        with psycopg.connect(runtime_dsn, connect_timeout=5) as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "INSERT INTO mor26_private.rendezvous"
@@ -319,7 +452,7 @@ def run(phase: str, acq: str, head: str) -> dict:
                 )
         rendezvous_count = 0
         while time.monotonic() < deadline:
-            with psycopg.connect(dsn, connect_timeout=5) as conn:
+            with psycopg.connect(runtime_dsn, connect_timeout=5) as conn:
                 with conn.cursor() as cur:
                     cur.execute(
                         "SELECT COUNT(*) FROM mor26_private.rendezvous"
@@ -387,6 +520,7 @@ def run(phase: str, acq: str, head: str) -> dict:
         "provider_ceiling_denied": provider_denied if phase == "provider" else None,
         "unavailable_store_denied": None,
         "rendezvous_count": rendezvous_count if phase == "race" else None,
+        "runtime_tls": tls_evidence,
         **({"lock_overlap": overlap} if phase == "race" else {}),
         **evidence,
     }
@@ -403,7 +537,13 @@ def main() -> None:
     parser.add_argument("--head", required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    payload = run(args.phase, args.acquisition_id, args.head)
+    try:
+        payload = run(args.phase, args.acquisition_id, args.head)
+    except Exception as exc:
+        raise RuntimeError(
+            f"MOR-26 fixture failed: phase={args.phase} error={type(exc).__name__}"
+            f" reason={_connection_error_reason(exc)}"
+        ) from None
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n",

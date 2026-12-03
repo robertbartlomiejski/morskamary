@@ -90,7 +90,7 @@ def test_observer_returns_only_a_session_blocked_by_the_holder(monkeypatch):
     assert ledger._wait_for_session(cursor, "fixture-waiter", blocked=True) == row
 
 
-def _write_workflow_evidence(tmp_path, *, overlap):
+def _write_workflow_evidence(tmp_path, *, overlap, tls_control=True):
     evidence = tmp_path / "mor26-evidence"
     route = tmp_path / "mor26-route"
     evidence.mkdir()
@@ -135,21 +135,36 @@ def _write_workflow_evidence(tmp_path, *, overlap):
             **(copy.deepcopy(_overlap_documents()[index]) if overlap else {}),
         }
     for name, doc in docs.items():
-        (evidence / name).write_text(json.dumps({**common, **doc}), encoding="utf-8")
+        payload = {**common, **doc}
+        if tls_control and payload["phase"] != "outage":
+            payload["runtime_tls"] = {
+                "schema": "mor26_runtime_tls/1", "ca_sha256": fixture.TLS_CA_SHA256,
+                "acquisition_id": payload["acquisition_id"], "budget_sha256": payload["budget_sha256"],
+                "verify_full": True, "non_tls_parameters_preserved": True,
+                "client_tls_active": True, "backend_tls_active": True,
+                "expected_runtime_role": True, "transaction_read_only": True,
+                "statement_timeout_ok": True, "lock_timeout_ok": True, "readonly_control_passed": True,
+                "fixture_counts": {
+                    "authorizations": 0 if payload["phase"] == "seed-a" else 1,
+                    "attempts": 3 if payload["phase"] == "b" else 0,
+                    "refusals": 0, "rendezvous": 0,
+                },
+            }
+        (evidence / name).write_text(json.dumps(payload), encoding="utf-8")
     (route / "mor26-route-audit.json").write_text(json.dumps({
         "schema": "mor26_route_audit/2", "commit_sha": head, "github_run_id": "123", "errors": [],
     }), encoding="utf-8")
     return head
 
 
-@pytest.mark.parametrize("overlap", [False, True])
-def test_actual_workflow_verifier_requires_contention_beyond_correct_counts(tmp_path, overlap):
+@pytest.mark.parametrize("overlap,tls_control", [(False, True), (True, False), (True, True)])
+def test_actual_workflow_verifier_requires_contention_beyond_correct_counts(tmp_path, overlap, tls_control):
     repo_root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load((
         repo_root / ".github/workflows/mor26-runner-acceptance.yml"
     ).read_text(encoding="utf-8"))
     verify = next(step["run"] for step in workflow["jobs"]["verify"]["steps"] if "run" in step)
-    head = _write_workflow_evidence(tmp_path, overlap=overlap)
+    head = _write_workflow_evidence(tmp_path, overlap=overlap, tls_control=tls_control)
     script = tmp_path / "runner-temp-script.py"
     script.write_text(verify, encoding="utf-8")
     # GitHub's shell:python executes a temporary script outside the checkout.
@@ -160,9 +175,12 @@ def test_actual_workflow_verifier_requires_contention_beyond_correct_counts(tmp_
         env={**os.environ, "MOR26_HEAD": head, "GITHUB_RUN_ID": "123",
              "PYTHONPATH": pythonpath.replace("${{ github.workspace }}", str(repo_root))},
     )
-    if overlap:
+    if overlap and tls_control:
         assert result.returncode == 0, result.stderr
         assert "MOR-26 ACCEPTANCE: PASS" in result.stdout
+    elif not tls_control:
+        assert result.returncode != 0
+        assert "TLS evidence is missing or malformed" in result.stderr
     else:
         # All old invariants pass for these documents. A sequential execution
         # must nevertheless fail the actual workflow's acceptance gate.

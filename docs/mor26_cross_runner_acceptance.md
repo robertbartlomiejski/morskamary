@@ -22,6 +22,36 @@ PostgresAttemptLedger.initialize() only verifies a pre-provisioned record.
   its exact approved commit, plan and budget. A passing acceptance run does not
   grant a general live-provider authorization.
 
+## Runtime TLS in the hosted acceptance fixture
+
+The acceptance workflow supplies `MOR26_ACCEPTANCE_SSLROOTCERT` pointing to
+`config/ssl/supabase-prod-ca-2021.crt`, a public CA certificate. Its pinned
+SHA256 is `700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7`.
+The certificate comes from the [official Supabase dashboard configuration](https://github.com/supabase/supabase/blob/b0254cf15d2bf2d61a63822ab1f0ff6ddc1e1319/apps/studio/hooks/custom-content/custom-content.json)
+and its [public certificate URL](https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt).
+
+Before opening a runtime connection, the fixture verifies the certificate hash
+and constructs its effective DSN in memory with `sslmode=verify-full` and the
+pinned `sslrootcert`. All other parsed connection parameters must remain
+identical. The original secret, effective DSN, host and user are not written to
+logs, artifacts or environment-export files. There is no weaker TLS fallback.
+This follows the [Supabase SSL configuration guidance](https://supabase.com/docs/guides/database/connecting-to-postgres#ssl).
+
+Runner A first uses the production ledger's `_open()` for a separate, bounded
+read-only transaction, before creating any fixture authorization. That probe
+uses only fixed reads and always rolls back and closes. It does not call
+`verify()` or `snapshot()`, whose authorization-row locks are inappropriate for
+a read-only probe. The successful probe is a prerequisite for the normal
+acceptance fixture, not evidence that reservations or contention passed.
+
+Each runner A/B, both race contenders and the provider-ceiling job records its
+own read-only probe before its normal operations, using the same verified TLS
+configuration. The verifier correlates these observed checks and the CA hash.
+A missing or
+changed CA and any failed verification stop the workflow. These settings are
+specific to the hosted acceptance fixture; the protected scientific pilot
+retains its own separately approved source revision and configuration.
+
 ## Semantics
 
 Both runners lock mor26_private.authorizations using SELECT ... FOR UPDATE
