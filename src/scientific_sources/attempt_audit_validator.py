@@ -40,8 +40,8 @@ _COUNTER_FIELDS = {
 _PROVIDER_COUNTER_FIELDS = {"ceiling", "reserved", "refused", "outcomes"}
 _CONTROL_FIELDS = {"logical_page_budget", "attempts_are_never_refunded"}
 _UTC_TIMESTAMP = re.compile(
-    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
-    r"(?:\.[0-9]{1,6})?(?:Z|\+00:00)"
+    r"(?P<seconds>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})"
+    r"(?:\.(?P<fraction>[0-9]{1,6}))?(?:Z|\+00:00)"
 )
 
 
@@ -55,10 +55,15 @@ def _plain_text(value: Any) -> bool:
 
 def _utc_timestamp(value: Any) -> bool:
     """Accept real UTC timestamps without arbitrary text or local-time ambiguity."""
-    if not isinstance(value, str) or _UTC_TIMESTAMP.fullmatch(value) is None:
+    match = _UTC_TIMESTAMP.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
         return False
+    # Python 3.10's parser requires millisecond/microsecond precision. Normalize
+    # only already-admitted syntax; preserve the value by padding on the right.
+    fraction = (match.group("fraction") or "").ljust(6, "0")
+    normalized = f"{match.group('seconds')}.{fraction}+00:00"
     try:
-        datetime.fromisoformat(value.replace("Z", "+00:00"))
+        datetime.fromisoformat(normalized)
     except ValueError:
         return False
     return True

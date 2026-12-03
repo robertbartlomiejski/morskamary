@@ -223,6 +223,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
+      PYTHONPATH: ${{ github.workspace }}
     steps:
       - uses: actions/checkout@v6
         with:

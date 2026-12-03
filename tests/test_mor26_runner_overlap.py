@@ -1,6 +1,9 @@
 """MOR-26 must prove in-flight PostgreSQL contention, not just rendezvous."""
 import copy
 import json
+import os
+import subprocess
+import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -140,19 +143,28 @@ def _write_workflow_evidence(tmp_path, *, overlap):
 
 
 @pytest.mark.parametrize("overlap", [False, True])
-def test_actual_workflow_verifier_requires_contention_beyond_correct_counts(tmp_path, monkeypatch, overlap):
+def test_actual_workflow_verifier_requires_contention_beyond_correct_counts(tmp_path, overlap):
+    repo_root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load((
-        Path(__file__).resolve().parents[1] / ".github/workflows/mor26-runner-acceptance.yml"
+        repo_root / ".github/workflows/mor26-runner-acceptance.yml"
     ).read_text(encoding="utf-8"))
     verify = next(step["run"] for step in workflow["jobs"]["verify"]["steps"] if "run" in step)
     head = _write_workflow_evidence(tmp_path, overlap=overlap)
-    monkeypatch.setenv("MOR26_HEAD", head)
-    monkeypatch.setenv("GITHUB_RUN_ID", "123")
-    monkeypatch.chdir(tmp_path)
+    script = tmp_path / "runner-temp-script.py"
+    script.write_text(verify, encoding="utf-8")
+    # GitHub's shell:python executes a temporary script outside the checkout.
+    # No editable install/site-packages may hide a missing workflow PYTHONPATH.
+    pythonpath = workflow["jobs"]["verify"]["env"].get("PYTHONPATH", "")
+    result = subprocess.run(
+        [sys.executable, "-S", str(script)], cwd=tmp_path, capture_output=True, text=True,
+        env={**os.environ, "MOR26_HEAD": head, "GITHUB_RUN_ID": "123",
+             "PYTHONPATH": pythonpath.replace("${{ github.workspace }}", str(repo_root))},
+    )
     if overlap:
-        exec(compile(verify, "mor26-workflow-verify", "exec"), {})
+        assert result.returncode == 0, result.stderr
+        assert "MOR-26 ACCEPTANCE: PASS" in result.stdout
     else:
         # All old invariants pass for these documents. A sequential execution
         # must nevertheless fail the actual workflow's acceptance gate.
-        with pytest.raises(ValueError, match="overlap evidence is missing"):
-            exec(compile(verify, "mor26-workflow-verify", "exec"), {})
+        assert result.returncode != 0
+        assert "overlap evidence is missing" in result.stderr

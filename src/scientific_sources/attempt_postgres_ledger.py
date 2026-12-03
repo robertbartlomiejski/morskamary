@@ -29,6 +29,29 @@ from src.scientific_sources.attempt_budget import (
 )
 
 
+_CONNECTION_ERROR_MARKERS = {
+    "tls_root_certificate": ("root certificate file", "could not load system root certificates"),
+    "tls_verification": ("certificate verify failed", "does not match host name"),
+    "pooler_tenant_or_role": ("tenant or user not found", "tenant not found"),
+    "pooler_auth_query": ("eauthquery",),
+    "authentication": ("password authentication failed", "no password supplied"),
+    "dns": ("could not translate host name",),
+    "network": (
+        "connection timeout expired", "connection timed out", "connection refused", "network is unreachable",
+    ),
+    "startup_parameter": ("unsupported startup parameter", "unrecognized configuration parameter"),
+}
+
+
+def _connection_error_reason(error: Exception) -> str:
+    """Classify libpq failures without exposing the message, host, or credentials."""
+    message = str(error).casefold()
+    for reason, markers in _CONNECTION_ERROR_MARKERS.items():
+        if any(marker in message for marker in markers):
+            return reason
+    return "unknown"
+
+
 class PostgresAttemptLedger:
     """Fail-closed pre-approved quota; PostgreSQL row lock serializes reservations."""
 
@@ -52,6 +75,7 @@ class PostgresAttemptLedger:
         except Exception as exc:
             raise LedgerUnavailableError(
                 f"shared ledger connection unavailable: {type(exc).__name__}"
+                f" reason={_connection_error_reason(exc)}"
             ) from None
 
     @property

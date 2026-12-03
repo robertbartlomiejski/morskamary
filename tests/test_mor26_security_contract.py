@@ -156,6 +156,40 @@ def test_missing_pg_dsn_refuses_before_governed_dispatch(tmp_path, monkeypatch):
     assert calls == []
 
 
+@pytest.mark.parametrize("marker,reason", [
+    ("root certificate file does not exist", "tls_root_certificate"),
+    ("certificate verify failed", "tls_verification"),
+    ("Tenant or user not found", "pooler_tenant_or_role"),
+    ("EAUTHQUERY", "pooler_auth_query"),
+    ("PASSWORD AUTHENTICATION FAILED", "authentication"),
+    ("no password supplied", "authentication"),
+    ("could not translate host name", "dns"),
+    ("connection timeout expired", "network"),
+    ("connection refused", "network"),
+    ("unsupported startup parameter", "startup_parameter"),
+    ("unexpected driver response", "unknown"),
+])
+def test_postgres_connection_failure_reports_only_allowlisted_reason(monkeypatch, marker, reason):
+    import traceback
+    from src.scientific_sources import attempt_postgres_ledger as postgres
+
+    dsn = "postgresql://fixture-user:do-not-log@private.invalid/database"
+    detail = f"{marker}; {dsn}; password=fixture-secret; /private/fixture.pem"
+    driver = SimpleNamespace(connect=MagicMock(side_effect=RuntimeError(detail)))
+    monkeypatch.setattr(postgres.importlib, "import_module", lambda name: driver)
+    ledger = postgres.PostgresAttemptLedger(dsn, ab.parse_budget(_raw()))
+    with pytest.raises(ab.LedgerUnavailableError) as caught:
+        ledger._open()
+    assert str(caught.value) == f"shared ledger connection unavailable: RuntimeError reason={reason}"
+    rendered = "".join(traceback.format_exception(caught.type, caught.value, caught.tb))
+    for private_value in (dsn, detail, "do-not-log", "fixture-secret", "/private/fixture.pem"):
+        assert private_value not in rendered
+    assert caught.value.__suppress_context__ is True
+    driver.connect.assert_called_once_with(
+        dsn, connect_timeout=5, options="-c statement_timeout=10000 -c lock_timeout=5000",
+    )
+
+
 def test_valid_sanitized_audit_accepted(tmp_path):
     file = tmp_path / "ok.json"
     file.write_text(json.dumps(_audit(tmp_path)), encoding="utf-8")
@@ -275,6 +309,9 @@ def _audit_with_global_refusal(tmp_path):
     "2026-12-03T19:00:00",
     "2026-12-03T19:00:00+01:00",
     "2026-12-03T19:00:00+00:00\nBasic YWJj",
+    "2026-12-03T19:00:00.1234567Z",
+    "2026-12-03T19:00:00.Z",
+    "2026-12-03 19:00:00Z",
 ])
 def test_audit_rejects_invalid_or_credential_like_utc_timestamps(tmp_path, field, value):
     payload = _audit_with_global_refusal(tmp_path)
@@ -291,10 +328,9 @@ def test_audit_rejects_invalid_or_credential_like_utc_timestamps(tmp_path, field
     "reserved_at_utc", "completed_at_utc", "refused_at_utc",
 ])
 @pytest.mark.parametrize("value", [
-    "2026-12-03T19:00:00+00:00",
-    "2026-12-03T19:00:00.123456+00:00",
-    "2026-12-03T19:00:00Z",
-    "2026-12-03T19:00:00.1Z",
+    "2026-12-03T19:00:00" + fraction + suffix
+    for fraction in ("", ".1", ".12", ".123", ".1234", ".12345", ".123456")
+    for suffix in ("Z", "+00:00")
 ])
 def test_audit_preserves_valid_utc_timestamp_formats(tmp_path, field, value):
     payload = _audit_with_global_refusal(tmp_path)
