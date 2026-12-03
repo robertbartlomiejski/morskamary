@@ -295,6 +295,65 @@ def test_production_connect_error_keeps_only_allowlisted_reason(monkeypatch):
     assert "synthetic" not in str(caught.value) and "fixture.invalid" not in str(caught.value)
 
 
+def test_production_open_sets_local_timeouts_without_early_query_or_commit(monkeypatch):
+    driver, connection, _ = _probe_connection(monkeypatch)
+    ledger = fixture.PostgresAttemptLedger("effective-dsn", fixture.budget("mor26-123", "runner-a"))
+    assert ledger._open() is connection
+    assert [call.args for call in connection.execute.call_args_list] == [
+        ("SET LOCAL statement_timeout = '10s'",), ("SET LOCAL lock_timeout = '5s'",),
+    ]
+    driver.connect.assert_called_once_with(
+        "effective-dsn", connect_timeout=5,
+        options="-c statement_timeout=10000 -c lock_timeout=5000",
+    )
+    connection.commit.assert_not_called()
+    connection.rollback.assert_not_called()
+    connection.close.assert_not_called()
+
+
+@pytest.mark.parametrize("stage", ["statement", "lock"])
+@pytest.mark.parametrize("cleanup", ["ok", "rollback", "close", "both"])
+def test_timeout_setup_failure_is_sanitized_and_prevents_http(monkeypatch, tmp_path, stage, cleanup):
+    from src.scientific_sources import attempt_budget as physical
+
+    _, connection, _ = _probe_connection(monkeypatch)
+    sensitive = "fixture-sensitive-secret fixture-private.invalid"
+    connection.execute.side_effect = [RuntimeError(sensitive)] if stage == "statement" else [
+        MagicMock(), RuntimeError(sensitive),
+    ]
+    if cleanup in {"rollback", "both"}:
+        connection.rollback.side_effect = RuntimeError(sensitive)
+    if cleanup in {"close", "both"}:
+        connection.close.side_effect = RuntimeError(sensitive)
+    approval = fixture.budget("mor26-timeout-denied", "runner-a")
+    budget_path = tmp_path / "budget.json"
+    budget_path.write_text(json.dumps(approval.to_dict()))
+    monkeypatch.setenv(physical.ENV_BUDGET_FILE, str(budget_path))
+    monkeypatch.setenv(physical.ENV_LEDGER_BACKEND, "postgres")
+    monkeypatch.setenv(physical.ENV_LEDGER_DSN, "effective-dsn")
+    dispatch = MagicMock()
+    monkeypatch.setattr(physical, "_dispatch_request", dispatch)
+    physical.reset_governor_cache()
+    try:
+        with pytest.raises(fixture.LedgerUnavailableError) as caught:
+            physical.governed_urlopen("https://example.invalid", provider="openalex", timeout=1)
+    finally:
+        physical.reset_governor_cache()
+    expected = f"{stage}_timeout_setup"
+    if cleanup in {"rollback", "both"}:
+        expected = "timeout_setup_rollback"
+    if cleanup in {"close", "both"}:
+        expected = "timeout_setup_close"
+    assert str(caught.value) == f"shared ledger transaction unavailable: reason={expected}"
+    rendered = "".join(traceback.format_exception(caught.type, caught.value, caught.tb))
+    assert "fixture-sensitive-secret" not in rendered and "fixture-private.invalid" not in rendered
+    assert caught.value.__suppress_context__
+    connection.rollback.assert_called_once_with()
+    connection.close.assert_called_once_with()
+    connection.commit.assert_not_called()
+    dispatch.assert_not_called()
+
+
 @pytest.mark.parametrize("failure", ["readonly", "nonempty_fixture"])
 def test_failed_preseed_control_cannot_seed_or_reserve(monkeypatch, failure):
     session = (True, True, failure != "readonly", True, True)

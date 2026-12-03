@@ -67,7 +67,7 @@ class PostgresAttemptLedger:
             raise LedgerUnavailableError("shared ledger credentials are missing")
         try:
             driver = importlib.import_module("psycopg")
-            return driver.connect(
+            conn = driver.connect(
                 self._dsn,
                 connect_timeout=5,
                 options="-c statement_timeout=10000 -c lock_timeout=5000",
@@ -77,6 +77,28 @@ class PostgresAttemptLedger:
                 f"shared ledger connection unavailable: {type(exc).__name__}"
                 f" reason={_connection_error_reason(exc)}"
             ) from None
+        # A pooler may ignore startup options. These transaction-local utility
+        # statements establish the bounds before any ledger query, without a
+        # SELECT or commit that would prevent the caller's READ ONLY/isolation
+        # setup or discard the local settings.
+        reason = "statement_timeout_setup"
+        try:
+            conn.execute("SET LOCAL statement_timeout = '10s'").close()
+            reason = "lock_timeout_setup"
+            conn.execute("SET LOCAL lock_timeout = '5s'").close()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                reason = "timeout_setup_rollback"
+            try:
+                conn.close()
+            except Exception:
+                reason = "timeout_setup_close"
+            raise LedgerUnavailableError(
+                f"shared ledger transaction unavailable: reason={reason}"
+            ) from None
+        return conn
 
     @property
     def _key(self) -> tuple[str, str]:

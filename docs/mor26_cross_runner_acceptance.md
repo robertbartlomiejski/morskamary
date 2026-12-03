@@ -54,6 +54,22 @@ retains its own separately approved source revision and configuration.
 
 ## Semantics
 
+Each production ledger connection retains the startup timeout options and
+sets `statement_timeout = '10s'` and `lock_timeout = '5s'` with `SET LOCAL`
+inside the transaction that will perform the ledger operation. Startup options
+alone did not establish the required statement timeout in the hosted
+[diagnostic run 47221195813](https://github.com/robertbartlomiejski/morskamary/actions/runs/47221195813)
+on `ec143f4ebb2841c687277d4b14256723fb8a1468`. That observed mismatch does not
+identify which component changed or ignored the startup setting.
+
+Timeout initialization performs no data queries or writes and does not commit, so the
+caller can still select `READ ONLY` or `REPEATABLE READ` before its first query.
+The limits remain active for the same transaction and expire at its end, as
+specified by [PostgreSQL SET LOCAL](https://www.postgresql.org/docs/17/sql-set.html).
+A failure to initialize either limit closes the connection and prevents ledger
+access and provider dispatch. The acceptance probe still checks the exact
+timeout values; no threshold or fail-closed condition is relaxed.
+
 Both runners lock mor26_private.authorizations using SELECT ... FOR UPDATE
 inside one PostgreSQL transaction. Count validation, reservation-or-refusal
 insertion and COMMIT happen under that lock; only then may the fake or real

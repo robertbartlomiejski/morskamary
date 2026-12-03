@@ -166,3 +166,78 @@ def test_postgres_pilot_entrypoint(tmp_path, monkeypatch):
     with sqlite3.connect(out / "retrieval.sqlite3") as db:
         assert db.execute("SELECT occurrence_count FROM works").fetchall() == [(2,)]
         assert db.execute("SELECT count(*) FROM responses WHERE attempt_id IS NOT NULL").fetchone() == (2,)
+
+
+@pytest.mark.parametrize("mode", ["read-only", "repeatable-read"])
+def test_postgres_timeout_bounds_survive_ignored_startup_options(monkeypatch, mode):
+    """Real isolated PG: a pooler dropping options must not remove our limits."""
+    import os
+    from types import SimpleNamespace
+
+    if os.getenv("MOR25_TEST_POSTGRES") != "1":
+        pytest.skip("requires the isolated rehearsal PostgreSQL service")
+    import psycopg
+    from scripts.mor26_runner_fixture import budget, seed
+    from src.scientific_sources import attempt_postgres_ledger as postgres
+
+    dsn = "postgresql://postgres@127.0.0.1:55432/mor25_fixture"
+    approval = budget(f"mor26-timeout-{mode}", "runner-a")
+    with psycopg.connect(dsn) as setup:
+        setup.execute((pilot.ROOT / "sql/mor26_private_attempt_ledger.sql").read_text())
+    seed(approval, dsn)
+    real_connect = psycopg.connect
+    connections = []
+
+    def ignoring_startup_options(*args, **kwargs):
+        assert kwargs.pop("options") == "-c statement_timeout=10000 -c lock_timeout=5000"
+        assert kwargs["connect_timeout"] == 5
+        connection = real_connect(*args, **kwargs)
+        connections.append(connection)
+        return connection
+
+    timeout_query = (
+        "SELECT current_setting('statement_timeout')::interval = interval '10 seconds',"
+        " current_setting('lock_timeout')::interval = interval '5 seconds'"
+    )
+    # RED control: a real connection without effective startup options has
+    # neither required bound. No server, role or database default is modified.
+    with ignoring_startup_options(
+        dsn, connect_timeout=5, options="-c statement_timeout=10000 -c lock_timeout=5000",
+    ) as baseline:
+        assert baseline.execute(timeout_query).fetchone() == (False, False)
+    assert baseline.closed
+    driver = SimpleNamespace(connect=ignoring_startup_options)
+    monkeypatch.setattr(postgres, "importlib", SimpleNamespace(import_module=lambda name: driver))
+    ledger = postgres.PostgresAttemptLedger(dsn, approval)
+    if mode == "read-only":
+        connection = ledger._open()
+        try:
+            assert connection.info.transaction_status == psycopg.pq.TransactionStatus.INTRANS
+            connection.execute("SET TRANSACTION READ ONLY")
+            assert connection.execute(timeout_query).fetchone() == (True, True)
+            assert connection.execute("SHOW transaction_read_only").fetchone() == ("on",)
+            connection.rollback()
+            # LOCAL settings end with the transaction, not with the session.
+            assert connection.execute(timeout_query).fetchone() == (False, False)
+        finally:
+            connection.rollback()
+            connection.close()
+        assert connection.closed
+    else:
+        original_check = postgres.PostgresAttemptLedger._check_authorization
+        observed = []
+
+        def check_authorization(instance, cursor, *, lock=False):
+            # The actual snapshot() has already set REPEATABLE READ before
+            # this first SELECT. Premature SELECTs/commits in _open fail here.
+            row = cursor.execute(
+                timeout_query + ", current_setting('transaction_isolation')"
+            ).fetchone()
+            assert row == (True, True, "repeatable read")
+            observed.append(row)
+            original_check(instance, cursor, lock=lock)
+
+        monkeypatch.setattr(postgres.PostgresAttemptLedger, "_check_authorization", check_authorization)
+        assert ledger.snapshot() == {"attempts": [], "refusals": []}
+        assert observed == [(True, True, "repeatable read")]
+        assert connections[-1].closed
