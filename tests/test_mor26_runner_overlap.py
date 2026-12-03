@@ -22,13 +22,13 @@ def _overlap_documents():
         "waiter_pid": 102,
     }
     return [
-        {"lock_overlap": {
+        {"fake_dispatches": 1, "refused_total": 0, "refused_now": 0, "lock_overlap": {
             **common, "contender": "one", "wait_event_type": "Lock",
             "blocking_pids": [101],
             "holder_locked_at": "2026-12-03T20:00:00+00:00",
             "observed_at": "2026-12-03T20:00:02+00:00",
         }},
-        {"lock_overlap": {
+        {"fake_dispatches": 0, "refused_total": 1, "refused_now": 1, "lock_overlap": {
             **common, "contender": "two",
             "request_started_at": "2026-12-03T20:00:01+00:00",
             "request_finished_at": "2026-12-03T20:00:03+00:00",
@@ -36,8 +36,11 @@ def _overlap_documents():
     ]
 
 
-def test_correlated_postgres_contention_evidence_is_accepted():
-    fixture.validate_race_overlap(_overlap_documents(), "mor26-123-race")
+@pytest.mark.parametrize("shared_refusals_at_holder_snapshot", [0, 1])
+def test_correlated_postgres_contention_evidence_is_accepted(shared_refusals_at_holder_snapshot):
+    docs = _overlap_documents()
+    docs[0]["refused_total"] = shared_refusals_at_holder_snapshot
+    fixture.validate_race_overlap(docs, "mor26-123-race")
 
 
 @pytest.mark.parametrize("side,field,value", [
@@ -110,6 +113,10 @@ def _write_workflow_evidence(tmp_path, *, overlap, tls_control=True):
             "phase": "b", "github_job": "runner-b", "before": 3,
             "reserved_total": 7, "fake_dispatches": 4, "refused_total": 1,
             "attempt_n_plus_1_denied": True, "fake_completions": 4,
+            "refusal": {
+                "provider": "crossref", "reason": "global_ceiling_exhausted",
+                "global_count": 7, "provider_count": 0, "provider_ceiling": 7,
+            },
             "runtime_privileges": {
                 "rls_active_tables": 4,
                 "denied_sqlstates": dict.fromkeys(
@@ -121,10 +128,16 @@ def _write_workflow_evidence(tmp_path, *, overlap, tls_control=True):
             "phase": "provider", "github_job": "provider-ceiling",
             "acquisition_id": "mor26-123-provider", "reserved_total": 1,
             "fake_dispatches": 1, "refused_total": 1, "provider_ceiling_denied": True,
+            "refusal": {
+                "provider": "openalex", "reason": "provider_ceiling_exhausted",
+                "global_count": 1, "provider_count": 1, "provider_ceiling": 1,
+            },
         },
         "outage.json": {
             "phase": "outage", "github_job": "outage-fail-closed",
             "reserved_total": 0, "fake_dispatches": 0, "unavailable_store_denied": True,
+            "production_request_path": "governed_urlopen", "transport_control_dispatches": 1,
+            "transport_control_completions": 1,
         },
     }
     for index, name in enumerate(("one", "two")):
@@ -134,6 +147,11 @@ def _write_workflow_evidence(tmp_path, *, overlap, tls_control=True):
             "fake_dispatches": 1 - index, "refused_total": index,
             **(copy.deepcopy(_overlap_documents()[index]) if overlap else {}),
         }
+        if index == 1:
+            docs[f"race-{name}.json"]["refusal"] = {
+                "provider": "crossref", "reason": "global_ceiling_exhausted",
+                "global_count": 1, "provider_count": 0, "provider_ceiling": 1,
+            }
     for name, doc in docs.items():
         payload = {**common, **doc}
         if tls_control and payload["phase"] != "outage":

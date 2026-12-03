@@ -27,6 +27,7 @@ file_name,file_type,publisher_or_owner,year,version_or_identifier,licence_or_rig
 .github/workflows/full-live-analysis.yml,other,,,,,,full_live_analysis,no
 .github/workflows/mor25-ledger-diagnostic.yml,other,,,,,,mor25_ledger_diagnostic,no
 .github/workflows/mor25-pilot-rehearsal.yml,other,,,,,,mor25_pilot_rehearsal,no
+.github/workflows/mor26-route-audit.yml,other,,,,,,mor26_route_audit,no
 .github/workflows/mor26-runner-acceptance.yml,other,,,,,,mor26_runner_acceptance,no
 .github/workflows/research-api-smoke.yml,other,,,,,,research_api_smoke,no
 .github/workflows/research-pipeline.yml,other,,,,,,research_pipeline,no
@@ -1280,6 +1281,7 @@ security/security-checklist.md,text,,,,,,security_checklist,yes
 SESSION_SUMMARY.md,text,,,,,,SESSION_SUMMARY,yes
 setup_one_click.ps1,other,,,,,,setup_one_click,no
 sql/mor26_private_attempt_ledger.sql,other,,,,,,mor26_private_attempt_ledger,no
+sql/mor26_private_attempt_roles.sql,other,,,,,,mor26_private_attempt_roles,no
 src/__init__.py,script,,,,,,init,yes
 src/axis_classifier.py,script,,,,,,axis_classifier,yes
 src/competence_mapper.py,script,,,,,,competence_mapper,yes
@@ -1332,7 +1334,11 @@ tests/fixtures/empty_competences.csv,dataset_derived,,,,,,empty_competences,yes
 tests/fixtures/invalid_competences.csv,dataset_derived,,,,,,invalid_competences,yes
 tests/fixtures/sample_competences.csv,dataset_derived,,,,,,sample_competences,yes
 tests/fixtures/sample_competences.xlsx,dataset_raw,,,,,,sample_competences,yes
+tests/postgres_test_support.py,script,,,,,,postgres_test_support,yes
 tests/test_archive_run_outputs.py,script,,,,,,test_archive_run_outputs,yes
+tests/test_attempt_audit_review_regressions.py,script,,,,,,test_attempt_audit_review_regressions,yes
+tests/test_attempt_governor_bindings.py,script,,,,,,test_attempt_governor_bindings,yes
+tests/test_attempt_response_lifecycle.py,script,,,,,,test_attempt_response_lifecycle,yes
 tests/test_axis_classifier.py,script,,,,,,test_axis_classifier,yes
 tests/test_bootstrap_ps1_syntax.py,script,,,,,,test_bootstrap_ps1_syntax,yes
 tests/test_build_cross_run_evidence_index.py,script,,,,,,test_build_cross_run_evidence_index,yes
@@ -1379,6 +1385,8 @@ tests/test_load_real_competences.py,script,,,,,,test_load_real_competences,yes
 tests/test_main_entrypoints.py,script,,,,,,test_main_entrypoints,yes
 tests/test_mor25_cross_runner_acceptance.py,script,,,,,,test_mor25_cross_runner_acceptance,yes
 tests/test_mor25_ledger_diagnostic.py,script,,,,,,test_mor25_ledger_diagnostic,yes
+tests/test_mor26_postgres_provisioning.py,script,,,,,,test_mor26_postgres_provisioning,yes
+tests/test_mor26_review_contract.py,script,,,,,,test_mor26_review_contract,yes
 tests/test_mor26_runner_overlap.py,script,,,,,,test_mor26_runner_overlap,yes
 tests/test_mor26_security_contract.py,script,,,,,,test_mor26_security_contract,yes
 tests/test_mor26_tls_control.py,script,,,,,,test_mor26_tls_control,yes

@@ -7,11 +7,13 @@ on:
       - "src/scientific_sources/attempt_*"
       - "scripts/mor26_runner_fixture.py"
       - "sql/mor26_private_attempt_ledger.sql"
+      - "sql/mor26_private_attempt_roles.sql"
       - "config/mor26_route_dispositions.json"
       - "config/ssl/supabase-prod-ca-2021.crt"
       - "tests/test_mor26_security_contract.py"
       - "tests/test_mor26_runner_overlap.py"
       - "tests/test_mor26_tls_control.py"
+      - "tests/test_mor26_review_contract.py"
       - ".github/workflows/mor26-runner-acceptance.yml"
 
 permissions:
@@ -90,7 +92,9 @@ jobs:
     if: >-
       ${{ vars.MOR26_ACCEPTANCE_ENABLED == 'true' &&
           github.event.pull_request.head.repo.full_name == github.repository &&
-          github.event.pull_request.user.login == 'robertbartlomiejski' }}
+          github.event.pull_request.user.login == 'robertbartlomiejski' &&
+          github.actor == 'robertbartlomiejski' &&
+          github.triggering_actor == 'robertbartlomiejski' }}
     environment: mor26-acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -125,6 +129,12 @@ jobs:
 
   runner-b:
     needs: [runner-a]
+    if: >-
+      ${{ vars.MOR26_ACCEPTANCE_ENABLED == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.login == 'robertbartlomiejski' &&
+          github.actor == 'robertbartlomiejski' &&
+          github.triggering_actor == 'robertbartlomiejski' }}
     environment: mor26-acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -158,6 +168,12 @@ jobs:
 
   race:
     needs: [runner-a]
+    if: >-
+      ${{ vars.MOR26_ACCEPTANCE_ENABLED == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.login == 'robertbartlomiejski' &&
+          github.actor == 'robertbartlomiejski' &&
+          github.triggering_actor == 'robertbartlomiejski' }}
     strategy:
       fail-fast: false
       matrix:
@@ -197,6 +213,12 @@ jobs:
 
   provider-ceiling:
     needs: [runner-a]
+    if: >-
+      ${{ vars.MOR26_ACCEPTANCE_ENABLED == 'true' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.user.login == 'robertbartlomiejski' &&
+          github.actor == 'robertbartlomiejski' &&
+          github.triggering_actor == 'robertbartlomiejski' }}
     environment: mor26-acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -307,6 +329,10 @@ jobs:
           assert b["fake_dispatches"] == 4 and b["attempt_n_plus_1_denied"] is True
           assert b["refused_total"] == 1
           assert b["fake_completions"] == 4
+          assert b["refusal"] == {
+              "provider": "crossref", "reason": "global_ceiling_exhausted",
+              "global_count": 7, "provider_count": 0, "provider_ceiling": 7,
+          }
           privileges = b["runtime_privileges"]
           assert privileges["rls_active_tables"] == 4
           assert privileges["denied_sqlstates"] == {
@@ -319,11 +345,21 @@ jobs:
           assert sorted(d["fake_dispatches"] for d in race) == [0, 1]
           assert next(d for d in race if d["fake_dispatches"] == 0)["refused_total"] == 1
           validate_race_overlap(race, acquisition + "-race")
+          assert next(d for d in race if d["fake_dispatches"] == 0)["refusal"] == {
+              "provider": "crossref", "reason": "global_ceiling_exhausted",
+              "global_count": 1, "provider_count": 0, "provider_ceiling": 1,
+          }
 
           assert provider["reserved_total"] == provider["fake_dispatches"] == 1
           assert provider["provider_ceiling_denied"] is True and provider["refused_total"] == 1
+          assert provider["refusal"] == {
+              "provider": "openalex", "reason": "provider_ceiling_exhausted",
+              "global_count": 1, "provider_count": 1, "provider_ceiling": 1,
+          }
           assert outage["reserved_total"] == outage["fake_dispatches"] == 0
           assert outage["unavailable_store_denied"] is True
+          assert outage["production_request_path"] == "governed_urlopen"
+          assert outage["transport_control_dispatches"] == outage["transport_control_completions"] == 1
           print("MOR-26 ACCEPTANCE: PASS (no scientific-provider HTTP)")
       - uses: actions/upload-artifact@v4
         with:
@@ -348,7 +384,7 @@ jobs:
       - name: Fail closed unless the complete shared-PostgreSQL acceptance executed
         env:
           ACCEPTANCE_ENABLED: ${{ vars.MOR26_ACCEPTANCE_ENABLED == 'true' }}
-          TRUSTED_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'robertbartlomiejski' }}
+          TRUSTED_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'robertbartlomiejski' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski' }}
           ROUTE_RESULT: ${{ needs.route-audit.result }}
           OUTAGE_RESULT: ${{ needs.outage-fail-closed.result }}
           RUNNER_A_RESULT: ${{ needs.runner-a.result }}

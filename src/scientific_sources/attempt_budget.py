@@ -292,7 +292,7 @@ class Reservation:
 
 
 def _connect(path: Path, *, create: bool) -> sqlite3.Connection:
-    uri = f"file:{path.as_posix()}?mode={'rwc' if create else 'rw'}"
+    uri = f"{path.absolute().as_uri()}?mode={'rwc' if create else 'rw'}"
     try:
         conn = sqlite3.connect(
             uri, uri=True, timeout=_BUSY_TIMEOUT_SECONDS, isolation_level=None
@@ -602,7 +602,7 @@ def reset_governor_cache() -> None:
 
 def require_governor() -> AttemptGovernor:
     """Return the verified governor for this process or raise before any request."""
-    backend = os.environ.get(ENV_LEDGER_BACKEND, "sqlite")
+    backend = os.environ.get(ENV_LEDGER_BACKEND, "sqlite").strip().lower()
     dsn_fingerprint = hashlib.sha256(
         os.environ.get(ENV_LEDGER_DSN, "").encode("utf-8")
     ).hexdigest() if backend == "postgres" else ""
@@ -618,6 +618,11 @@ def require_governor() -> AttemptGovernor:
         _cache_lock_pid = os.getpid()
     cached = _governor_cache.get(key)
     if cached is not None:
+        expected_run = os.environ.get(ENV_RUN_ID, "").strip()
+        if expected_run and expected_run != cached.budget.workflow_run_id:
+            raise BudgetConfigurationError(
+                "budget workflow_run_id does not match the current workflow run identity"
+            )
         return cached
     governor = AttemptGovernor.from_env()
     _governor_cache[key] = governor
@@ -687,6 +692,146 @@ def _dispatch_request(
     return opener.open(request, timeout=timeout)
 
 
+class _GovernedResponse:
+    """Keep one reserved attempt open through the response's actual I/O.
+
+    Headers alone do not prove a completed exchange. The first full read, EOF,
+    successful cleanup, or failure supplies the one immutable outcome. A caller
+    that neither consumes nor closes the response leaves a visible reservation.
+    """
+
+    def __init__(self, response: Any, governor: AttemptGovernor, reservation: Reservation) -> None:
+        self._response = response
+        self._manager = response
+        self._governor = governor
+        self._reservation = reservation
+        self._terminal = False
+        self._iterator: Optional[Iterator[Any]] = None
+        status = getattr(response, "status", None)
+        self._status = status if isinstance(status, int) else None
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._response, name)
+
+    def _finish(self, outcome: str, status: Optional[int] = None) -> None:
+        if self._terminal:
+            return
+        # Even a failed completion write must not be retried as a different
+        # outcome during cleanup. The reservation is never refunded.
+        self._terminal = True
+        _complete_quietly(
+            self._governor, self._reservation, outcome,
+            self._status if status is None else status,
+        )
+
+    def _fail(self, exc: BaseException) -> None:
+        outcome, status = _classify(exc)
+        self._finish(outcome, status)
+
+    def _call_io(self, method: str, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return getattr(self._response, method)(*args, **kwargs)
+        except BaseException as exc:
+            self._fail(exc)
+            raise
+
+    def _read(self, method: str, *args: Any, **kwargs: Any) -> Any:
+        result = self._call_io(method, *args, **kwargs)
+        size = args[0] if args else next(
+            (kwargs[key] for key in ("amt", "size", "n", "hint") if key in kwargs), None
+        )
+        full = False
+        eof = False
+        if method in ("readinto", "readinto1"):
+            buffer = args[0] if args else kwargs.get("b", kwargs.get("buffer"))
+            # A zero-byte destination produces 0 without observing EOF.
+            try:
+                eof = result == 0 and buffer is not None and memoryview(buffer).nbytes > 0
+            except (TypeError, ValueError):
+                pass  # Unknown buffer semantics cannot establish EOF.
+        elif method == "readlines":
+            full = size is None or (isinstance(size, int) and size <= 0)
+            eof = result == []
+        elif method != "peek":
+            full = method == "readall" or (
+                method == "read" and (size is None or (isinstance(size, int) and size < 0))
+            )
+            # read1 and readline can return a short chunk without reaching EOF.
+            # In particular, read(0), read1(0), and readline(0) prove nothing.
+            eof = (result == b"" or result == "") and (
+                size is None or (isinstance(size, int) and size != 0)
+            )
+        if full or eof:
+            self._finish("success")
+        return result
+
+    def read(self, *args: Any, **kwargs: Any) -> Any:
+        return self._read("read", *args, **kwargs)
+
+    def read1(self, *args: Any, **kwargs: Any) -> Any:
+        return self._read("read1", *args, **kwargs)
+
+    def readinto(self, *args: Any, **kwargs: Any) -> Any:
+        return self._read("readinto", *args, **kwargs)
+
+    def readinto1(self, *args: Any, **kwargs: Any) -> Any:
+        return self._read("readinto1", *args, **kwargs)
+
+    def readline(self, *args: Any, **kwargs: Any) -> Any:
+        return self._read("readline", *args, **kwargs)
+
+    def readlines(self, *args: Any, **kwargs: Any) -> Any:
+        return self._read("readlines", *args, **kwargs)
+
+    def readall(self, *args: Any, **kwargs: Any) -> Any:
+        return self._read("readall", *args, **kwargs)
+
+    def peek(self, *args: Any, **kwargs: Any) -> Any:
+        return self._read("peek", *args, **kwargs)
+
+    def __iter__(self) -> _GovernedResponse:
+        try:
+            self._iterator = iter(self._response)
+        except BaseException as exc:
+            self._fail(exc)
+            raise
+        return self
+
+    def __next__(self) -> Any:
+        try:
+            if self._iterator is None:
+                self._iterator = iter(self._response)
+            return next(self._iterator)
+        except StopIteration:
+            self._finish("success")
+            raise
+        except BaseException as exc:
+            self._fail(exc)
+            raise
+
+    def __enter__(self) -> _GovernedResponse:
+        self._response = self._call_io("__enter__")
+        self._iterator = None
+        return self
+
+    def __exit__(self, exc_type: Any, exc: Any, traceback: Any) -> Any:
+        if exc is not None:
+            self._fail(exc)
+        try:
+            suppressed = self._manager.__exit__(exc_type, exc, traceback)
+        except BaseException as cleanup_exc:
+            self._fail(cleanup_exc)
+            raise
+        if exc is None:
+            self._finish("success")
+        return suppressed
+
+    def close(self) -> Any:
+        result = self._call_io("close")
+        self._finish("success")
+        return result
+
+
 def governed_urlopen(
     request: urllib.request.Request | str,
     *,
@@ -698,7 +843,9 @@ def governed_urlopen(
 
     Raises an :class:`AttemptBudgetError` subclass, with zero network I/O, when
     the budget, ledger or ceiling does not permit the attempt. The returned
-    object is the ``urlopen`` response and is usable as a context manager.
+    object proxies the ``urlopen`` response, including context-manager use,
+    without prefetching its body. Its outcome is finalized on consumption, EOF,
+    or cleanup, so a later body-read failure cannot leave premature success.
     """
     governor = require_governor()
     label = provider or current_provider()
@@ -708,18 +855,11 @@ def governed_urlopen(
     try:
         record_reservation(reservation.attempt_id, label, reservation.purpose)
         response = _dispatch_request(request, timeout=timeout)
+        return _GovernedResponse(response, governor, reservation)
     except BaseException as exc:
         outcome, status = _classify(exc)
         _complete_quietly(governor, reservation, outcome, status)
         raise
-    status_code = getattr(response, "status", None)
-    _complete_quietly(
-        governor,
-        reservation,
-        "success",
-        status_code if isinstance(status_code, int) else None,
-    )
-    return response
 
 
 def _complete_quietly(

@@ -8,12 +8,17 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib
+import io
 import json
 import os
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
+
+from src.scientific_sources import attempt_budget as physical
 
 from src.scientific_sources.attempt_budget import (
     AttemptBudgetExhausted,
@@ -272,6 +277,14 @@ def validate_race_overlap(docs: list[dict[str, Any]], acquisition_id: str) -> No
         raise ValueError("MOR-26 reservation lock overlap evidence is missing")
     holder = next(probe for probe in probes if probe["contender"] == "one")
     waiter = next(probe for probe in probes if probe["contender"] == "two")
+    for doc in docs:
+        contender = doc["lock_overlap"]["contender"]
+        # The shared snapshot may already include the other runner's refusal.
+        # Only the per-runner refusal binds an outcome to this lock probe.
+        outcome = (doc.get("fake_dispatches"), doc.get("refused_now"))
+        expected = (1, 0) if contender == "one" else (0, 1)
+        if any(type(value) is not int for value in outcome) or outcome != expected:
+            raise ValueError("MOR-26 race outcome does not match its lock holder or waiter")
     for probe in probes:
         if probe.get("schema") != "mor26_lock_overlap/1" or probe.get("acquisition_id") != acquisition_id:
             raise ValueError("MOR-26 lock overlap acquisition mismatch")
@@ -300,7 +313,7 @@ def validate_race_overlap(docs: list[dict[str, Any]], acquisition_id: str) -> No
 def budget(acq: str, runner: str, profile: str = "global"):
     if profile == "race":
         n = 1
-        ceilings = {"openalex": 1}
+        ceilings = {"openalex": 1, "crossref": 1}
         acquisition_id = acq + "-race"
     elif profile == "provider":
         n = 7
@@ -308,7 +321,7 @@ def budget(acq: str, runner: str, profile: str = "global"):
         acquisition_id = acq + "-provider"
     else:
         n = 7
-        ceilings = {"openalex": 7}
+        ceilings = {"openalex": 7, "crossref": 7}
         acquisition_id = acq
     return parse_budget({
         "schema_version": "physical_attempt_budget/2",
@@ -395,19 +408,44 @@ def runtime_privileges(dsn: str, acquisition_id: str) -> dict:
 
 def _outage_result(acq: str, head: str) -> dict:
     approval = budget(acq, "outage-runner")
-    fake_dispatches = 0
+    dispatches = {"control": 0, "outage": 0}
+    mode = "control"
     denied = False
-    ledger = PostgresAttemptLedger(
-        "postgresql://invalid:invalid@127.0.0.1:9/invalid?sslmode=disable",
-        approval,
-    )
-    try:
-        ledger.reserve("openalex", "acquisition")
-        fake_dispatches += 1
-    except LedgerUnavailableError:
-        denied = True
+
+    def fake_transport(*args: Any, **kwargs: Any) -> io.BytesIO:
+        dispatches[mode] += 1
+        return io.BytesIO(b"{}")
+
+    with tempfile.TemporaryDirectory(prefix="mor26-outage-control-") as directory:
+        governor = physical.AttemptGovernor(approval, Path(directory) / "control.sqlite")
+        governor.ledger.initialize()
+        # Substitute only governor selection and transport. The production
+        # reserve -> dispatch -> response/completion order remains under test.
+        with patch.object(physical, "require_governor", return_value=governor), patch.object(
+            physical, "_dispatch_request", side_effect=fake_transport,
+        ):
+            with physical.governed_urlopen(
+                "https://example.invalid/mor26-fixture", timeout=1,
+                provider="openalex", purpose="acquisition",
+            ) as response:
+                response.read()
+            control = governor.ledger.snapshot()
+            control_completions = sum(row[3] == "completed" for row in control["attempts"])
+            assert dispatches["control"] == control_completions == 1, "fake transport control failed"
+            mode = "outage"
+            governor.ledger = PostgresAttemptLedger(
+                "postgresql://invalid:invalid@127.0.0.1:9/invalid?sslmode=disable", approval,
+            )
+            try:
+                with physical.governed_urlopen(
+                    "https://example.invalid/mor26-fixture", timeout=1,
+                    provider="openalex", purpose="acquisition",
+                ) as response:
+                    response.read()
+            except LedgerUnavailableError:
+                denied = True
     assert denied, "unavailable shared store did not fail closed"
-    assert fake_dispatches == 0, "transport executed after shared-store outage"
+    assert dispatches["outage"] == 0, "transport executed after shared-store outage"
     return {
         "schema": "mor26_two_runner_acceptance/2",
         "phase": "outage",
@@ -424,6 +462,9 @@ def _outage_result(acq: str, head: str) -> dict:
         "attempt_n_plus_1_denied": None,
         "provider_ceiling_denied": None,
         "unavailable_store_denied": True,
+        "production_request_path": "governed_urlopen",
+        "transport_control_dispatches": dispatches["control"],
+        "transport_control_completions": control_completions,
     }
 
 
@@ -466,6 +507,8 @@ def run(phase: str, acq: str, head: str) -> dict:
     grants = 0
     refused = False
     provider_denied = False
+    refusal_provider = None
+    refusal_reason = None
     overlap = {}
 
     if phase == "seed-a":
@@ -480,9 +523,11 @@ def run(phase: str, acq: str, head: str) -> dict:
             grants += 1
             ledger.complete(reservation, "success", 200)  # Fake transport outcome.
         try:
-            ledger.reserve("openalex", "acquisition")
-        except AttemptBudgetExhausted:
+            ledger.reserve("crossref", "acquisition")
+        except AttemptBudgetExhausted as exc:
             refused = True
+            refusal_provider, refusal_reason = "crossref", exc.reason
+            assert exc.reason == "global_ceiling_exhausted", "provider ceiling masked the global limit"
         assert refused, "attempt N+1 was not refused"
     elif phase == "race":
         contender = os.environ.get("MOR26_RACE_CONTENDER", "").strip()
@@ -516,10 +561,12 @@ def run(phase: str, acq: str, head: str) -> dict:
         assert isinstance(ledger, ObservedRaceLedger)
         ledger.contender = contender
         try:
-            ledger.reserve("openalex", "acquisition")
+            ledger.reserve("openalex" if contender == "one" else "crossref", "acquisition")
             grants += 1
-        except AttemptBudgetExhausted:
+        except AttemptBudgetExhausted as exc:
             refused = True
+            refusal_provider, refusal_reason = "crossref", exc.reason
+            assert exc.reason == "global_ceiling_exhausted", "race did not enforce the global limit"
         finally:
             ledger.contender = ""
         overlap = ledger.lock_overlap
@@ -529,8 +576,10 @@ def run(phase: str, acq: str, head: str) -> dict:
         grants += 1
         try:
             ledger.reserve("openalex", "acquisition")
-        except AttemptBudgetExhausted:
+        except AttemptBudgetExhausted as exc:
             provider_denied = True
+            refusal_provider, refusal_reason = "openalex", exc.reason
+            assert exc.reason == "provider_ceiling_exhausted", "provider control used the global limit"
         assert provider_denied, "provider ceiling was not enforced"
     else:
         raise ValueError("invalid fixture phase")
@@ -545,6 +594,14 @@ def run(phase: str, acq: str, head: str) -> dict:
         evidence = {
             "fake_completions": completed,
             "runtime_privileges": runtime_privileges(runtime_dsn, acq),
+        }
+    if refused or provider_denied:
+        assert len(snap["refusals"]) == 1, "expected one recorded refusal"
+        row = snap["refusals"][0]
+        assert row[0] == refusal_provider and row[2] == refusal_reason, "uncorrelated recorded refusal"
+        evidence["refusal"] = {
+            "provider": row[0], "reason": row[2], "global_count": row[4], "provider_count": row[5],
+            "provider_ceiling": approval.provider_ceilings[row[0]],
         }
     if phase == "race":
         assert total == 1
@@ -564,6 +621,7 @@ def run(phase: str, acq: str, head: str) -> dict:
         "fake_dispatches": grants,
         "reserved_total": total,
         "refused_total": len(snap["refusals"]),
+        "refused_now": int(refused or provider_denied),
         "attempt_n_plus_1_denied": refused if phase == "b" else None,
         "provider_ceiling_denied": provider_denied if phase == "provider" else None,
         "unavailable_store_denied": None,

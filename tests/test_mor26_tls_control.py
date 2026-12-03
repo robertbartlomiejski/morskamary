@@ -395,14 +395,14 @@ def test_runner_b_ledger_and_privilege_probe_share_effective_dsn(monkeypatch):
     monkeypatch.setattr(fixture.PostgresAttemptLedger, "snapshot", MagicMock(side_effect=[
         {"attempts": [None] * 3},
         {"attempts": [[None, None, None, "completed"]] * 4 + [[None, None, None, "reserved"]] * 3,
-         "refusals": [None]},
+         "refusals": [["crossref", "acquisition", "global_ceiling_exhausted", "fixture", 7, 0]]},
     ]))
     seen = []
 
     def reserve(ledger, *args):
         seen.append(ledger._dsn)
         if len(seen) == 5:
-            raise fixture.AttemptBudgetExhausted("fixture-limit", "openalex", "fixture limit")
+            raise fixture.AttemptBudgetExhausted("global_ceiling_exhausted", "crossref", "fixture limit")
 
     monkeypatch.setattr(fixture.PostgresAttemptLedger, "reserve", reserve)
     monkeypatch.setattr(fixture.PostgresAttemptLedger, "complete", lambda *args: None)

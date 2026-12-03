@@ -39,6 +39,13 @@ _COUNTER_FIELDS = {
 }
 _PROVIDER_COUNTER_FIELDS = {"ceiling", "reserved", "refused", "outcomes"}
 _CONTROL_FIELDS = {"logical_page_budget", "attempts_are_never_refunded"}
+_PROVIDER_LABEL = re.compile(r"[a-z][a-z0-9_]{0,63}")
+# Fixed v2 producer statement; a valid audit never claims empirical support.
+_EVIDENCE_BOUNDARY = (
+    "Operational acquisition-control audit only; contains no query text, "
+    "URLs, headers, credentials or provider payloads and makes no "
+    "empirical H1-H3 claim."
+)
 _UTC_TIMESTAMP = re.compile(
     r"(?P<seconds>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})"
     r"(?:\.(?P<fraction>[0-9]{1,6}))?(?:Z|\+00:00)"
@@ -51,6 +58,10 @@ def _exact_fields(row: Any, expected: set[str]) -> bool:
 
 def _plain_text(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _provider_label(value: Any) -> bool:
+    return isinstance(value, str) and _PROVIDER_LABEL.fullmatch(value) is not None
 
 
 def _utc_timestamp(value: Any) -> bool:
@@ -90,6 +101,8 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
         errors.append("audit top-level keys mismatch")
     if audit.get("schema_version") != AUDIT_SCHEMA_VERSION:
         errors.append("audit schema mismatch")
+    if audit.get("evidence_boundary") != _EVIDENCE_BOUNDARY:
+        errors.append("audit operational evidence boundary mismatch")
     forbidden = (
         "bearer ", "authorization:", "api_key", "apikey", "client_secret",
         "x-els-apikey", "password=", "token=", "/home/", "/tmp/",
@@ -141,16 +154,22 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
         status = row.get("status")
         attempt_id = row.get("attempt_id")
         if (
-            not isinstance(provider, str)
-            or provider not in budget.provider_ceilings
+            not _provider_label(provider)
             or purpose not in PURPOSES
             or status not in ("reserved", "completed")
             or not _plain_text(attempt_id)
             or attempt_id in seen_ids
             or not _utc_timestamp(row.get("reserved_at_utc"))
             or (
-                row.get("completed_at_utc") is not None
+                status == "completed"
                 and not _utc_timestamp(row.get("completed_at_utc"))
+            )
+            or (
+                status == "reserved"
+                and (
+                    row.get("completed_at_utc") is not None
+                    or row.get("http_status") is not None
+                )
             )
             or (
                 row.get("http_status") is not None
@@ -175,17 +194,20 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
         outcome = row.get("outcome")
         if status == "completed":
             completed += 1
-            if outcome not in OUTCOMES:
+            if not isinstance(outcome, str) or outcome not in OUTCOMES:
                 errors.append("audit completed outcome invalid")
+                continue
         elif outcome is not None:
             errors.append("audit unresolved reservation contains outcome")
+            continue
         key = outcome or "unresolved"
         by_outcome = outcomes_by_provider.setdefault(provider, {})
         by_outcome[key] = by_outcome.get(key, 0) + 1
     if len(reservations) > budget.maximum_total_physical_attempts:
         errors.append("audit exceeds global ceiling")
     for provider, used in used_by_provider.items():
-        if used > budget.provider_ceilings[provider]:
+        ceiling = budget.provider_ceilings.get(provider)
+        if ceiling is not None and used > ceiling:
             errors.append("audit exceeds provider ceiling")
     counted = (
         ("reserved_total", len(reservations)),
@@ -200,6 +222,7 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
             errors.append(f"audit counter {name} mismatch")
     stop_reasons: dict[str, int] = {}
     refused_by_provider: dict[str, int] = {}
+    previous_global_count = 0
     for row in refusals:
         if not _exact_fields(row, _REFUSAL_FIELDS):
             errors.append("audit refusal schema mismatch")
@@ -207,8 +230,7 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
         provider = row.get("provider")
         reason = row.get("stop_reason")
         if (
-            not isinstance(provider, str)
-            or provider not in budget.provider_ceilings
+            not _provider_label(provider)
             or row.get("purpose") not in PURPOSES
             or reason not in (REFUSAL_GLOBAL, REFUSAL_PROVIDER)
             or not _count(row.get("global_count"))
@@ -219,6 +241,9 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
             continue
         global_count = row["global_count"]
         provider_count = row["provider_count"]
+        if global_count < previous_global_count:
+            errors.append("audit refusal global count goes backward")
+        previous_global_count = global_count
         if (
             global_count > len(reservations)
             or provider_count > used_by_provider.get(provider, 0)
@@ -236,11 +261,12 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
             and global_count != budget.maximum_total_physical_attempts
         ):
             errors.append("audit global refusal does not show exhausted ceiling")
-        if (
-            reason == REFUSAL_PROVIDER
-            and provider_count != budget.provider_ceilings[provider]
-        ):
-            errors.append("audit provider refusal does not show exhausted ceiling")
+        if reason == REFUSAL_PROVIDER:
+            ceiling = budget.provider_ceilings.get(provider)
+            if ceiling is None or provider_count != ceiling:
+                errors.append("audit provider refusal does not show exhausted ceiling")
+            if global_count >= budget.maximum_total_physical_attempts:
+                errors.append("audit provider refusal contradicts global exhaustion")
         stop_reasons[reason] = stop_reasons.get(reason, 0) + 1
         refused_by_provider[provider] = refused_by_provider.get(provider, 0) + 1
     if audit.get("stop_reasons") != stop_reasons:
@@ -256,8 +282,8 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
         for provider, row in by_provider.items():
             if (
                 not _exact_fields(row, _PROVIDER_COUNTER_FIELDS)
-                or provider not in budget.provider_ceilings
-                or not _count(row.get("ceiling"))
+                or not _provider_label(provider)
+                or (row.get("ceiling") is not None and not _count(row.get("ceiling")))
                 or not _count(row.get("reserved"))
                 or not _count(row.get("refused"))
                 or not isinstance(row.get("outcomes"), dict)
@@ -270,13 +296,17 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
                 errors.append("audit provider row invalid")
                 continue
             if (
-                row.get("ceiling") != budget.provider_ceilings[provider]
+                row.get("ceiling") != budget.provider_ceilings.get(provider)
                 or row.get("reserved") != used_by_provider.get(provider, 0)
                 or row.get("refused") != refused_by_provider.get(provider, 0)
                 or row.get("outcomes") != outcomes_by_provider.get(provider, {})
             ):
                 errors.append("audit per-provider counters mismatch")
-        if set(by_provider) != set(budget.provider_ceilings):
+        required_providers = (
+            set(budget.provider_ceilings) | set(used_by_provider) | set(refused_by_provider)
+        )
+        # Requested but unattempted providers may also appear with zero counters.
+        if not required_providers.issubset(by_provider):
             errors.append("audit provider enumeration mismatch")
     controls = audit.get("separate_controls")
     if not isinstance(controls, dict) or not _exact_fields(controls, _CONTROL_FIELDS) or (

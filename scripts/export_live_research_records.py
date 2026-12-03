@@ -1650,6 +1650,7 @@ def _persist_completed_results_before_budget_stop(
     if not completed:
         return
     partial = output_dir / "partial_acquisition_failed"
+    partial.mkdir(parents=True, exist_ok=True)
     run_id = os.environ.get("CURRENT_RUN_ID", "")
     record_rows: List[Dict[str, Any]] = []
     provenance_rows: List[Dict[str, Any]] = []
@@ -2047,9 +2048,13 @@ def _run_export(stack: ExitStack) -> int:
             for query in sector_data["queries"]:
                 entry = constraints_by_query[query.lower()]
                 sampling = entry.get("sampling_strategy", {})
+                if not isinstance(sampling, Mapping):
+                    sampling = {}
                 _, limit = _resolve_effective_sampling_request(
-                    declared_pages=int(sampling.get("pages", _default_logical_pages)),
-                    declared_rows_per_page=int(sampling.get("rows_per_page", _default_rows_per_page)),
+                    declared_pages=int(sampling.get("pages", _default_logical_pages) or _default_logical_pages),
+                    declared_rows_per_page=int(
+                        sampling.get("rows_per_page", _default_rows_per_page) or _default_rows_per_page
+                    ),
                     max_results=args.max_results_per_query,
                 )
                 planned_pairs.extend((str(entry["query_id"]), query, name, limit) for name in ordered_provider_names)
@@ -2066,6 +2071,7 @@ def _run_export(stack: ExitStack) -> int:
     query_execution_rows: List[Dict[str, Any]] = []
     provider_pagination_diagnostics: List[Dict[str, Any]] = []
     query_provider_identity_keys: Dict[Tuple[str, str], Set[str]] = defaultdict(set)
+    completed_queries: List[Tuple[str, str, List[Tuple[str, Any]]]] = []
 
     # Execute exactly the authoritative projected query universe.
     if offline:
@@ -2196,6 +2202,13 @@ def _run_export(stack: ExitStack) -> int:
                         time_window=time_window,
                     )
                 except ProviderBatchBudgetStop as exc:
+                    for completed_query, completed_query_id, completed_results in completed_queries:
+                        _persist_completed_results_before_budget_stop(
+                            completed_results,
+                            query=completed_query,
+                            query_id=completed_query_id,
+                            output_dir=Path(args.output_dir),
+                        )
                     _persist_completed_results_before_budget_stop(
                         exc.completed,
                         query=query,
@@ -2330,6 +2343,11 @@ def _run_export(stack: ExitStack) -> int:
                         "    Accepted "
                         f"{len(accepted_records)}/{len(result.records)} records"
                     )
+                # Retain original query/provider bindings until acquisition ends;
+                # a later budget stop must preserve all earlier completed work.
+                completed_queries.append((
+                    query, str(constraint["query_id"]), list(zip(ordered_provider_names, results)),
+                ))
 
     # Loop 1: identity triangulation with explicit provider priority policy
     print(f"\nLoop 1 identity triangulation for {len(all_records)} records...")

@@ -546,7 +546,8 @@ def test_exporter_live_mode_fails_closed_without_budget(tmp_path, monkeypatch, c
     assert "physical attempt budget stop" in capsys.readouterr().err
 
 
-def test_audit_is_sanitized(tmp_path, monkeypatch):
+@pytest.mark.parametrize("ledger_inside_repo", [False, True], ids=("outside-repo", "inside-repo"))
+def test_audit_is_sanitized(tmp_path, monkeypatch, ledger_inside_repo):
     _configure(tmp_path, monkeypatch, 2)
     request = urllib.request.Request(
         "https://example.invalid/?api_key=SECRETKEY",
@@ -555,10 +556,14 @@ def test_audit_is_sanitized(tmp_path, monkeypatch):
     _install(monkeypatch, lambda i: _Response({"restricted": "PAYLOADTEXT"}))
     with governed_urlopen(request, timeout=1, provider="scopus"):
         pass
-    text = json.dumps(_audit(tmp_path))
+    # Declare the boundary explicitly; pytest --basetemp may itself be inside
+    # the checkout, which must not change the behavior this test covers.
+    repo_root = tmp_path if ledger_inside_repo else tmp_path / "separate-repo"
+    audit = ab.build_audit(ab.require_governor(), repo_root=repo_root)
+    text = json.dumps(audit)
     for forbidden in ("SECRET", "PAYLOADTEXT", "example.invalid", "Bearer", str(tmp_path)):
         assert forbidden not in text
-    assert '"ledger_path": "[redacted-out-of-repository]"' in text
+    assert audit["ledger_path"] == ("ledger.sqlite" if ledger_inside_repo else "[redacted-out-of-repository]")
 
 
 def test_derived_budget_pins_unrequested_providers_to_zero():

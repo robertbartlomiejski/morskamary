@@ -1,11 +1,8 @@
--- MOR-26: apply once using a private, privileged PostgreSQL migration role.
+-- MOR-26: provision using a private, privileged PostgreSQL migration role.
 -- Do NOT expose this schema via a public REST API or grant anon access.
--- Runtime roles require USAGE on schema; SELECT plus column-level
--- UPDATE(acquisition_id) on authorizations so SELECT ... FOR UPDATE may lock
--- the row (the immutable trigger rejects any actual UPDATE); SELECT/INSERT on
--- attempts, refusals and rendezvous; and
--- UPDATE(status,outcome,http_status,completed_at) on attempts.
--- Never grant runtime DELETE or authorization INSERT.
+-- This schema defaults to denying every non-owner without an explicit policy.
+-- Then apply mor26_private_attempt_roles.sql for the dedicated NOLOGIN groups.
+-- Login creation and membership assignment are separate operator actions.
 CREATE SCHEMA IF NOT EXISTS mor26_private;
 
 CREATE TABLE IF NOT EXISTS mor26_private.authorizations (
@@ -112,3 +109,12 @@ DROP TRIGGER IF EXISTS mor26_refusals_immutable
 CREATE TRIGGER mor26_refusals_immutable
     BEFORE UPDATE OR DELETE ON mor26_private.refusals
     FOR EACH ROW EXECUTE FUNCTION mor26_private.no_mutation();
+
+ALTER TABLE mor26_private.authorizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mor26_private.attempts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mor26_private.refusals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mor26_private.rendezvous ENABLE ROW LEVEL SECURITY;
+
+REVOKE ALL ON SCHEMA mor26_private FROM PUBLIC;
+REVOKE ALL ON ALL TABLES IN SCHEMA mor26_private FROM PUBLIC;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA mor26_private FROM PUBLIC;

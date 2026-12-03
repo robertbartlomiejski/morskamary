@@ -10,6 +10,7 @@ from scripts import mor25_openalex_pilot as pilot
 from scripts.manage_physical_attempt_budget import derive_budget
 from src.scientific_sources import attempt_budget as physical
 from src.scientific_sources.retrieval_trace import RetrievalTrace, query_scope, record_page, record_reservation
+from tests.postgres_test_support import isolated_postgres_dsn as _isolated_postgres_dsn  # noqa: F401
 
 
 class FakeResponse(io.BytesIO):
@@ -101,6 +102,36 @@ def test_invalid_payload_not_zero(tmp_path):
         assert trace.db.execute("SELECT status,api_reported_hits FROM query_results").fetchone() == ("stopped", None)
 
 
+@pytest.mark.parametrize("response_kind,expected", [
+    ("rate-limit", "rate_limited"), ("error", "failed"),
+    ("success", "completed"), ("not-configured", "not_configured"),
+])
+def test_registry_records_actual_scopus_result_status(monkeypatch, tmp_path, response_kind, expected):
+    import urllib.error
+
+    from src.scientific_sources.source_registry import SourceRegistry
+
+    monkeypatch.setenv("ELSEVIER_API_KEY", "fixture" if response_kind != "not-configured" else "")
+    monkeypatch.delenv("SCOPUS_API_KEY", raising=False)
+    calls = []
+
+    def fake_send(request, *, timeout):
+        calls.append(request.full_url)
+        if response_kind in {"rate-limit", "error"}:
+            code = 429 if response_kind == "rate-limit" else 500
+            raise urllib.error.HTTPError(request.full_url, code, "fixture", {}, io.BytesIO(b"{}"))
+        return FakeResponse(b'{"search-results":{"opensearch:totalResults":"0","entry":[]}}')
+
+    monkeypatch.setattr(physical, "_dispatch_request", fake_send)
+    registry = SourceRegistry()
+    with RetrievalTrace(tmp_path / "trace.db", "fixture", [("Q", "query", "scopus", 1)]).activate() as trace:
+        result, = registry.search_paginated("query", pages=1, rows_per_page=1, providers=["scopus"])
+        if response_kind == "rate-limit":
+            assert result.rate_limit_status == "rate-limited" and not result.errors and result.warnings
+        assert trace.db.execute("SELECT status FROM pairs").fetchone() == (expected,)
+    assert len(calls) == (0 if response_kind == "not-configured" else 1)
+
+
 def test_wrong_plan_digest_stops_before_health(tmp_path, monkeypatch):
     import sys
 
@@ -117,16 +148,15 @@ def test_wrong_plan_digest_stops_before_health(tmp_path, monkeypatch):
         pilot.main()
 
 
-def test_postgres_pilot_entrypoint(tmp_path, monkeypatch):
+@pytest.mark.parametrize("repetition", [1, 2], ids=("first-run", "repeated-same-sha"))
+def test_postgres_pilot_entrypoint(tmp_path, monkeypatch, isolated_postgres_dsn, repetition):
     import os
     import sys
 
-    if os.getenv("MOR25_TEST_POSTGRES") != "1":
-        pytest.skip("requires the isolated rehearsal PostgreSQL service")
     import psycopg
     from scripts.mor26_runner_fixture import seed
 
-    dsn = "postgresql://postgres@127.0.0.1:55432/mor25_fixture"
+    dsn = isolated_postgres_dsn
     sha = os.environ.get("MOR25_REHEARSAL_SHA", "f" * 40)
     plan = pilot.plan_for(sha)
     digest = pilot.hashlib.sha256(pilot.encode(plan)).hexdigest()
@@ -166,21 +196,27 @@ def test_postgres_pilot_entrypoint(tmp_path, monkeypatch):
     with sqlite3.connect(out / "retrieval.sqlite3") as db:
         assert db.execute("SELECT occurrence_count FROM works").fetchall() == [(2,)]
         assert db.execute("SELECT count(*) FROM responses WHERE attempt_id IS NOT NULL").fetchone() == (2,)
+    # Test repeatability comes from a new database, never from relaxing the
+    # production guard against replaying an already counted acquisition.
+    replay = tmp_path / "forbidden-replay"
+    monkeypatch.setattr(sys, "argv", ["pilot", "--commit", sha, "--output", str(replay), "--execute"])
+    with pytest.raises(ValueError, match="already has reservations"):
+        pilot.main()
+    assert len(sent) == 3
+    assert not (replay / "retrieval.sqlite3").exists()
+    assert not (replay / "health.json").exists()
 
 
 @pytest.mark.parametrize("mode", ["read-only", "repeatable-read"])
-def test_postgres_timeout_bounds_survive_ignored_startup_options(monkeypatch, mode):
+def test_postgres_timeout_bounds_survive_ignored_startup_options(monkeypatch, mode, isolated_postgres_dsn):
     """Real isolated PG: a pooler dropping options must not remove our limits."""
-    import os
     from types import SimpleNamespace
 
-    if os.getenv("MOR25_TEST_POSTGRES") != "1":
-        pytest.skip("requires the isolated rehearsal PostgreSQL service")
     import psycopg
     from scripts.mor26_runner_fixture import budget, seed
     from src.scientific_sources import attempt_postgres_ledger as postgres
 
-    dsn = "postgresql://postgres@127.0.0.1:55432/mor25_fixture"
+    dsn = isolated_postgres_dsn
     approval = budget(f"mor26-timeout-{mode}", "runner-a")
     with psycopg.connect(dsn) as setup:
         setup.execute((pilot.ROOT / "sql/mor26_private_attempt_ledger.sql").read_text())

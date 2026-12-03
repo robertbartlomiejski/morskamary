@@ -151,8 +151,10 @@ class SourceRegistry:
                     if trace is not None:
                         if not provider.capability.configured:
                             status = "not_configured"
+                        elif result.rate_limit_status == "rate-limited":
+                            status = "rate_limited"
                         elif result.errors:
-                            status = "rate_limited" if result.rate_limit_status == "rate-limited" else "failed"
+                            status = "failed"
                         else:
                             status = "completed"
                         trace.status(name, status)
