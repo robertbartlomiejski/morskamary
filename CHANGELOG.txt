@@ -53,6 +53,16 @@ Reviewer if any
 
 Entries
 Unreleased
+- 2026-12-03 (fix: record retained-input output regeneration for PR #321)
+  Change type fix
+  Scope generated analysis outputs and reproducibility provenance
+  Files affected outputs/competences_full_database.json outputs/credentials_database.json outputs/credentials_dynamic_database.json outputs/credentials_generation_rationale.json outputs/credentials_matrix.html outputs/cumulative_qmbd_records.json outputs/gap_priority_ranking.csv outputs/gaps_by_sector.html outputs/gaps_by_sector_axis.csv outputs/gaps_detailed.json outputs/gaps_summary.csv outputs/literature_integration.html outputs/report_index.html outputs/sector_dictionaries/blue_biotech_tmbd_dictionary.json outputs/sector_dictionaries/coastal_tourism_tmbd_dictionary.json outputs/sector_dictionaries/desalination_tmbd_dictionary.json outputs/sector_dictionaries/infra_robotics_tmbd_dictionary.json outputs/sector_dictionaries/living_res_tmbd_dictionary.json outputs/sector_dictionaries/maritime_defence_tmbd_dictionary.json outputs/sector_dictionaries/maritime_transport_tmbd_dictionary.json outputs/sector_dictionaries/non_living_res_tmbd_dictionary.json outputs/sector_dictionaries/port_activities_tmbd_dictionary.json outputs/sector_dictionaries/r_i_tmbd_dictionary.json outputs/sector_dictionaries/renewable_energy_tmbd_dictionary.json outputs/sector_dictionaries/ship_repair_tmbd_dictionary.json outputs/sector_qmbd_learning_pathways.json CHANGELOG.txt
+  Summary Refreshes 26 committed generated outputs from retained live-enriched evidence to address the stale-output check reported in parent Full Analysis run 46960158386.
+  Reason Align committed outputs with the existing pipeline code and document the generated-artifact change required by the CHANGELOG guard.
+  Impact Classification, gap/priority and candidate-credential/pathway projections change; generated credential proposals remain subject to review and are not validated supply or adjudicated human capability.
+  Provenance Parent 081d313f07343fb11b3bdff485d7d7188d839bde; regenerated candidate 90f27712c48506b331c4b6781c757692ee8fc3fa; retained outputs/research_sources/live_records_triangulated.json and outputs/cumulative_database.
+  Quality checks This entry claims no additional successful run. Acceptance requires completed semantic reconciliation, preserved audit evidence and CI, Full Analysis, offline Research Pipeline and CodeQL on the final exact HEAD; combined PR #308 PR-event checks remain required.
+  Reviewer Pending maintainer acceptance; no merge or provider acquisition is authorized by this entry.
 - 2026-12-02 Classify protected MOR-25 database connection failures with fixed reason labels and keep driver messages out of workflow logs.
 - 2026-11-30 Reject boolean and floating-point authorization limits in the protected MOR-25 diagnostic. Regression tests cover pilot and control connections.
 - 2026-11-30 Deploy the read-only MOR-25 ledger diagnostic and its regression tests from PR #297.
