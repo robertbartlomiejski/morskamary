@@ -1,3 +1,7 @@
+2026-12-03 — retain diagnostics for late Full Analysis failures
+- Capture whitelisted regenerated outputs after restored-output and final retained-database validation, covering early and late failures with one guarded artifact upload.
+- Exercise failure-path ordering and the actual baseline staging shell with positive and absent-baseline controls; retained provider inputs and archives remain excluded from diagnostics.
+
 2026-12-03 — validate MOR-32 retained lineage before publication
 - Retain accepted unbound evidence without inventing a sector-axis demand; malformed axis name/code pairs still fail closed.
 - Reuse Layer-4 observation endpoint, recurrence and reviewed-fragment checks in both cumulative release packagers, including empty-history and corrupt-history regressions.
