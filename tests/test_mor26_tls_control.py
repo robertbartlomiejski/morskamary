@@ -91,14 +91,14 @@ def test_configuration_uses_driver_conninfo_and_explicit_pinned_ca(monkeypatch):
 @pytest.mark.parametrize("field", ["host", "hostaddr", "port", "user", "password", "dbname", "options", "service"])
 def test_any_non_tls_connection_change_is_rejected(monkeypatch, field):
     _conninfo_stub(monkeypatch, {field: "unexpected-change"})
-    with pytest.raises(RuntimeError, match="identity changed"):
+    with pytest.raises(fixture.FixtureControlError, match="reason=connection_identity_changed"):
         fixture.configured_runtime_dsn("original-dsn", str(CA))
 
 
 @pytest.mark.parametrize("changes", [{"sslmode": "require"}, {"sslrootcert": "system"}])
 def test_driver_cannot_silently_discard_explicit_tls_parameters(monkeypatch, changes):
     _conninfo_stub(monkeypatch, changes)
-    with pytest.raises(RuntimeError, match="explicit TLS verification is missing"):
+    with pytest.raises(fixture.FixtureControlError, match="reason=explicit_tls_missing"):
         fixture.configured_runtime_dsn("original-dsn", str(CA))
 
 
@@ -109,7 +109,8 @@ def test_missing_or_changed_ca_fails_before_driver_use(monkeypatch, tmp_path, ex
         certificate.write_bytes(CA.read_bytes() + b"\n")
     load_driver = MagicMock(side_effect=AssertionError("driver must not be loaded"))
     monkeypatch.setattr(fixture.importlib, "import_module", load_driver)
-    with pytest.raises(RuntimeError, match="pinned CA"):
+    reason = "ca_checksum_mismatch" if exists else "ca_unavailable"
+    with pytest.raises(fixture.FixtureControlError, match=f"reason={reason}"):
         fixture.configured_runtime_dsn("original-dsn", str(certificate))
     load_driver.assert_not_called()
 
@@ -117,7 +118,7 @@ def test_missing_or_changed_ca_fails_before_driver_use(monkeypatch, tmp_path, ex
 def test_conninfo_exception_cannot_expose_connection_values(monkeypatch):
     conninfo = _conninfo_stub(monkeypatch)
     conninfo.conninfo_to_dict.side_effect = ValueError("synthetic-password fixture.invalid original-dsn")
-    with pytest.raises(RuntimeError, match="TLS configuration failed") as caught:
+    with pytest.raises(fixture.FixtureControlError, match="reason=conninfo_parse_failed") as caught:
         fixture.configured_runtime_dsn("original-dsn", str(CA))
     assert "synthetic" not in str(caught.value) and "fixture.invalid" not in str(caught.value)
     assert caught.value.__suppress_context__
@@ -158,34 +159,132 @@ def test_control_uses_real_production_open_only_readonly_queries_and_rollback(mo
     assert result["fixture_counts"] == dict(zip(fixture.TLS_COUNT_FIELDS, (1, 3, 0, 0)))
 
 
-@pytest.mark.parametrize("failed_flag", ["client", "role", "readonly", "statement_timeout", "lock_timeout"])
-def test_session_invariant_failure_closes_and_rolls_back(monkeypatch, failed_flag):
+@pytest.mark.parametrize("failed_flag,reason", [
+    ("client", "client_tls_not_active"), ("backend", "backend_tls_type_invalid"),
+    ("role", "runtime_role_mismatch"), ("readonly", "transaction_not_readonly"),
+    ("statement_timeout", "statement_timeout_mismatch"), ("lock_timeout", "lock_timeout_mismatch"),
+])
+def test_session_invariant_failure_closes_and_rolls_back(monkeypatch, failed_flag, reason):
     session = [True] * 5
-    if failed_flag != "client":
+    if failed_flag == "backend":
+        session[0] = "unknown"
+    elif failed_flag != "client":
         session[["backend", "role", "readonly", "statement_timeout", "lock_timeout"].index(failed_flag)] = False
     _, connection, cursor = _probe_connection(monkeypatch, session=tuple(session))
     if failed_flag == "client":
         connection.pgconn.ssl_in_use = False
-    with pytest.raises(RuntimeError, match="read-only control failed"):
+    with pytest.raises(fixture.FixtureControlError, match=f"reason={reason}"):
         fixture.runtime_tls_control("effective-dsn", fixture.budget("mor26-123", "runner-a"))
     assert len(cursor.execute.call_args_list) == 2
     connection.rollback.assert_called_once_with()
     connection.close.assert_called_once_with()
 
 
-@pytest.mark.parametrize("failure", ["query", "rollback", "close"])
-def test_sql_and_cleanup_errors_are_sanitized(monkeypatch, failure):
+@pytest.mark.parametrize("failure,reason", [
+    ("readonly_begin", "readonly_begin_failed"), ("session_read", "session_read_failed"),
+    ("counts_read", "counts_read_failed"), ("rollback", "readonly_rollback_failed"),
+    ("close", "readonly_close_failed"),
+])
+def test_sql_and_cleanup_errors_are_sanitized(monkeypatch, failure, reason):
     _, connection, cursor = _probe_connection(monkeypatch)
     error = RuntimeError("synthetic-password fixture.invalid")
-    if failure == "query":
-        cursor.execute.side_effect = [None, error]
+    if failure in {"readonly_begin", "session_read", "counts_read"}:
+        cursor.execute.side_effect = [None] * ["readonly_begin", "session_read", "counts_read"].index(failure) + [error]
     else:
         getattr(connection, failure).side_effect = error
-    with pytest.raises(RuntimeError, match="read-only control failed") as caught:
+    with pytest.raises(fixture.FixtureControlError, match=f"reason={reason}") as caught:
         fixture.runtime_tls_control("effective-dsn", fixture.budget("mor26-123", "runner-a"))
     assert "synthetic" not in str(caught.value) and caught.value.__suppress_context__
     connection.rollback.assert_called_once_with()
     connection.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("operation", ["acquire", "exit"])
+def test_cursor_errors_have_a_closed_stage_and_cleanup(monkeypatch, operation):
+    _, connection, _ = _probe_connection(monkeypatch)
+    error = RuntimeError("fixture-sensitive-secret fixture-private.invalid")
+    if operation == "acquire":
+        connection.cursor.side_effect = error
+    else:
+        connection.cursor.return_value.__exit__.side_effect = error
+    with pytest.raises(fixture.FixtureControlError, match="reason=readonly_cursor_failed") as caught:
+        fixture.runtime_tls_control("effective-dsn", fixture.budget("mor26-123", "runner-a"))
+    assert caught.value.__suppress_context__
+    connection.rollback.assert_called_once_with()
+    connection.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("counts", [(0, 0), (0, -1, 0, 0), (True, 0, 0, 0), None],
+                         ids=("short-row", "negative-count", "boolean-count", "missing-row"))
+def test_malformed_counts_have_one_closed_reason_and_still_rollback(monkeypatch, counts):
+    _, connection, _ = _probe_connection(monkeypatch, counts=counts)
+    with pytest.raises(fixture.FixtureControlError, match="reason=fixture_counts_invalid"):
+        fixture.runtime_tls_control("effective-dsn", fixture.budget("mor26-123", "runner-a"))
+    connection.rollback.assert_called_once_with()
+    connection.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("value", [
+    "fixture-sensitive-secret fixture-private.invalid", "statement_timeout_mismatch extra",
+    ["statement_timeout_mismatch"], {"reason": "statement_timeout_mismatch"}, None, True,
+], ids=("sensitive-string", "nonexact-code", "list", "mapping", "none", "boolean"))
+def test_control_error_constructor_never_preserves_arbitrary_input(value):
+    error = fixture.FixtureControlError(value)
+    assert error.reason == "unknown_control"
+    assert str(error) == "MOR-26 fixture control failed reason=unknown_control"
+    assert error.args == ("MOR-26 fixture control failed reason=unknown_control",)
+
+
+def test_control_error_constructor_does_not_stringify_unknown_objects():
+    class Unprintable:
+        def __str__(self):
+            raise AssertionError("must not inspect arbitrary diagnostic input")
+
+    assert fixture.FixtureControlError(Unprintable()).reason == "unknown_control"
+
+
+def test_cli_preserves_controlled_timeout_reason_without_seed_or_raw_values(monkeypatch, tmp_path):
+    _, connection, _ = _probe_connection(monkeypatch, session=(True, True, True, False, True))
+    monkeypatch.setattr(fixture, "configured_runtime_dsn", lambda *args: ("effective-dsn", _configuration()))
+    seed = MagicMock()
+    monkeypatch.setattr(fixture, "seed", seed)
+    output = tmp_path / "evidence.json"
+    monkeypatch.setattr(sys, "argv", [
+        "mor26_runner_fixture.py", "--phase", "seed-a", "--acquisition-id", "mor26-123",
+        "--head", "a" * 40, "--output", str(output),
+    ])
+    with pytest.raises(RuntimeError) as caught:
+        fixture.main()
+    assert str(caught.value) == (
+        "MOR-26 fixture failed: phase=seed-a error=FixtureControlError reason=statement_timeout_mismatch"
+    )
+    assert caught.value.__suppress_context__
+    connection.rollback.assert_called_once_with()
+    connection.close.assert_called_once_with()
+    seed.assert_not_called()
+    assert not output.exists()
+
+
+def test_cli_rechecks_control_reason_even_after_exception_mutation(monkeypatch, tmp_path):
+    error = fixture.FixtureControlError("statement_timeout_mismatch")
+    error._reason = "fixture-sensitive-secret fixture-private.invalid"
+    error.args = ("fixture-sensitive-secret fixture-private.invalid",)
+
+    def fail(*args):
+        raise error
+
+    monkeypatch.setattr(fixture, "run", fail)
+    output = tmp_path / "evidence.json"
+    monkeypatch.setattr(sys, "argv", [
+        "mor26_runner_fixture.py", "--phase", "seed-a", "--acquisition-id", "mor26-123",
+        "--head", "a" * 40, "--output", str(output),
+    ])
+    with pytest.raises(RuntimeError) as caught:
+        fixture.main()
+    rendered = "".join(traceback.format_exception(caught.type, caught.value, caught.tb))
+    assert "fixture-sensitive-secret" not in rendered and "fixture-private.invalid" not in rendered
+    assert str(caught.value).endswith("error=FixtureControlError reason=unknown_control")
+    assert caught.value.__suppress_context__ and not output.exists()
 
 
 def test_production_connect_error_keeps_only_allowlisted_reason(monkeypatch):

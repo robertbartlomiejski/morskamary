@@ -33,19 +33,43 @@ TLS_REQUIRED_FLAGS = (
     "lock_timeout_ok", "readonly_control_passed",
 )
 TLS_COUNT_FIELDS = ("authorizations", "attempts", "refusals", "rendezvous")
+_CONTROL_REASONS = frozenset({
+    "unknown_control", "runtime_tls_config_missing", "ca_unavailable", "ca_checksum_mismatch",
+    "conninfo_parse_failed", "connection_identity_changed", "explicit_tls_missing",
+    "readonly_cursor_failed", "readonly_begin_failed", "client_tls_read_failed", "session_read_failed",
+    "client_tls_not_active", "backend_tls_type_invalid", "runtime_role_mismatch", "transaction_not_readonly",
+    "statement_timeout_mismatch", "lock_timeout_mismatch", "counts_read_failed", "fixture_counts_invalid",
+    "readonly_rollback_failed", "readonly_close_failed", "tls_evidence_invalid",
+})
+
+
+def _control_reason(value: object) -> str:
+    return value if type(value) is str and value in _CONTROL_REASONS else "unknown_control"
+
+
+class FixtureControlError(RuntimeError):
+    """Only a closed diagnostic code may leave the fixture control boundary."""
+
+    def __init__(self, reason: object) -> None:
+        self._reason = _control_reason(reason)
+        super().__init__(f"MOR-26 fixture control failed reason={self._reason}")
+
+    @property
+    def reason(self) -> str:
+        return _control_reason(self._reason)
 
 
 def configured_runtime_dsn(dsn: str, ca_path: str) -> tuple[str, dict[str, Any]]:
     """Change only explicit TLS parameters; never persist or report a DSN."""
     if not dsn.strip() or not ca_path.strip():
-        raise RuntimeError("MOR-26 runtime DSN and pinned CA are required")
+        raise FixtureControlError("runtime_tls_config_missing")
     try:
         certificate = Path(ca_path).resolve(strict=True)
         digest = hashlib.sha256(certificate.read_bytes()).hexdigest()
     except Exception:
-        raise RuntimeError("MOR-26 pinned CA is unavailable") from None
+        raise FixtureControlError("ca_unavailable") from None
     if digest != TLS_CA_SHA256:
-        raise RuntimeError("MOR-26 pinned CA checksum mismatch")
+        raise FixtureControlError("ca_checksum_mismatch")
     try:
         conninfo = importlib.import_module("psycopg.conninfo")
         original = conninfo.conninfo_to_dict(dsn)
@@ -53,14 +77,14 @@ def configured_runtime_dsn(dsn: str, ca_path: str) -> tuple[str, dict[str, Any]]
             dsn, sslmode="verify-full", sslrootcert=str(certificate),
         )
         configured = conninfo.conninfo_to_dict(effective)
+        original_non_tls = {k: v for k, v in original.items() if k not in {"sslmode", "sslrootcert"}}
+        configured_non_tls = {k: v for k, v in configured.items() if k not in {"sslmode", "sslrootcert"}}
     except Exception:
-        raise RuntimeError("MOR-26 runtime TLS configuration failed") from None
-    original_non_tls = {k: v for k, v in original.items() if k not in {"sslmode", "sslrootcert"}}
-    configured_non_tls = {k: v for k, v in configured.items() if k not in {"sslmode", "sslrootcert"}}
+        raise FixtureControlError("conninfo_parse_failed") from None
     if original_non_tls != configured_non_tls:
-        raise RuntimeError("MOR-26 runtime connection identity changed")
+        raise FixtureControlError("connection_identity_changed")
     if configured.get("sslmode") != "verify-full" or configured.get("sslrootcert") != str(certificate):
-        raise RuntimeError("MOR-26 explicit TLS verification is missing")
+        raise FixtureControlError("explicit_tls_missing")
     return effective, {
         "ca_sha256": digest, "verify_full": True, "non_tls_parameters_preserved": True,
     }
@@ -69,12 +93,16 @@ def configured_runtime_dsn(dsn: str, ca_path: str) -> tuple[str, dict[str, Any]]
 def runtime_tls_control(dsn: str, approval: Any) -> dict[str, Any]:
     """Use production _open with real PostgreSQL, then only read our fixture."""
     ledger = PostgresAttemptLedger(dsn, approval)
+    stage = "readonly_cursor_failed"
     try:
         conn = ledger._open()
         try:
             with conn.cursor() as cur:
+                stage = "readonly_begin_failed"
                 cur.execute("SET TRANSACTION READ ONLY")
+                stage = "client_tls_read_failed"
                 client_tls = conn.pgconn.ssl_in_use
+                stage = "session_read_failed"
                 cur.execute(
                     "SELECT COALESCE((SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()),false),"
                     " session_user = 'mor26_runtime_login' AND current_user = session_user,"
@@ -83,9 +111,17 @@ def runtime_tls_control(dsn: str, approval: Any) -> dict[str, Any]:
                     " current_setting('lock_timeout')::interval = interval '5 seconds'"
                 )
                 backend_tls, runtime_role, read_only, statement_timeout, lock_timeout = cur.fetchone()
-                flags = (runtime_role, read_only, statement_timeout, lock_timeout)
-                if client_tls is not True or type(backend_tls) is not bool or not all(v is True for v in flags):
-                    raise RuntimeError("MOR-26 TLS session invariants failed")
+                if client_tls is not True:
+                    raise FixtureControlError("client_tls_not_active")
+                if type(backend_tls) is not bool:
+                    raise FixtureControlError("backend_tls_type_invalid")
+                for value, reason in (
+                    (runtime_role, "runtime_role_mismatch"), (read_only, "transaction_not_readonly"),
+                    (statement_timeout, "statement_timeout_mismatch"), (lock_timeout, "lock_timeout_mismatch"),
+                ):
+                    if value is not True:
+                        raise FixtureControlError(reason)
+                stage = "counts_read_failed"
                 cur.execute(
                     "SELECT"
                     " (SELECT count(*) FROM mor26_private.authorizations WHERE acquisition_id=%s AND budget_id=%s),"
@@ -95,18 +131,27 @@ def runtime_tls_control(dsn: str, approval: Any) -> dict[str, Any]:
                     ledger._key * 4,
                 )
                 counts = cur.fetchone()
+                stage = "fixture_counts_invalid"
                 if len(counts) != 4 or any(type(value) is not int or value < 0 for value in counts):
-                    raise RuntimeError("MOR-26 TLS fixture counts are invalid")
+                    raise FixtureControlError("fixture_counts_invalid")
+                stage = "readonly_cursor_failed"
         finally:
             try:
                 conn.rollback()
+            except Exception:
+                raise FixtureControlError("readonly_rollback_failed") from None
             finally:
-                conn.close()
+                try:
+                    conn.close()
+                except Exception:
+                    raise FixtureControlError("readonly_close_failed") from None
     except LedgerUnavailableError:
         # Production _open already reports only an allowlisted error reason.
         raise
+    except FixtureControlError:
+        raise
     except Exception:
-        raise RuntimeError("MOR-26 TLS read-only control failed") from None
+        raise FixtureControlError(stage) from None
     return {
         "client_tls_active": client_tls, "backend_tls_active": backend_tls,
         "expected_runtime_role": runtime_role, "transaction_read_only": read_only,
@@ -398,10 +443,13 @@ def run(phase: str, acq: str, head: str) -> dict:
         "budget_sha256": approval.sha256(), **tls_configuration,
         **runtime_tls_control(runtime_dsn, approval),
     }
-    validate_runtime_tls({
-        "phase": phase, "acquisition_id": approval.acquisition_id,
-        "budget_sha256": approval.sha256(), "runtime_tls": tls_evidence,
-    })
+    try:
+        validate_runtime_tls({
+            "phase": phase, "acquisition_id": approval.acquisition_id,
+            "budget_sha256": approval.sha256(), "runtime_tls": tls_evidence,
+        })
+    except ValueError:
+        raise FixtureControlError("tls_evidence_invalid") from None
     print("[MOR26] pinned-CA verify-full read-only control PASS")
     if phase == "seed-a":
         authorizer = os.environ.get("MOR26_ACCEPTANCE_AUTH_DSN", "")
@@ -539,6 +587,11 @@ def main() -> None:
     args = parser.parse_args()
     try:
         payload = run(args.phase, args.acquisition_id, args.head)
+    except FixtureControlError as exc:
+        raise RuntimeError(
+            f"MOR-26 fixture failed: phase={args.phase} error=FixtureControlError"
+            f" reason={_control_reason(exc.reason)}"
+        ) from None
     except Exception as exc:
         raise RuntimeError(
             f"MOR-26 fixture failed: phase={args.phase} error={type(exc).__name__}"

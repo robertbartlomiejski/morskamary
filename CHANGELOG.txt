@@ -30,6 +30,7 @@ Reviewer if any
 
 Entries
 Unreleased
+- 2026-12-03 Distinguish rejected MOR-26 TLS/session controls with fixed reason codes, preserving secret sanitization and all connection parameters, timeout requirements, read-only checks and fail-closed gates.
 - 2026-12-03 Provision the pinned public Supabase CA for the MOR-26 acceptance fixture with explicit verify-full TLS, preserving all other DSN parameters. Require a bounded read-only check through the production connection path before fixture creation, then use the same TLS configuration on every acceptance runner. Sanitize fixture errors, including rendezvous connection and cleanup failures.
 - 2026-12-03 Integrate MOR-31 Scopus page diagnostics with the physical-attempt governor, preserving pre-request reservation, fatal budget stops, and retained response provenance.
 - 2026-12-03 Reject invalid audit UTC timestamps and refusal counts inconsistent with reservation history; verify complete SQLite protection-trigger definitions. Require correlated PostgreSQL lock-contention evidence from the two MOR-26 acceptance runners instead of rendezvous alone.
