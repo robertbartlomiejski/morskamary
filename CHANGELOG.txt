@@ -30,6 +30,10 @@ Reviewer if any
 
 Entries
 Unreleased
+- 2026-12-03 Integrate MOR-31 Scopus page diagnostics with the physical-attempt governor, preserving pre-request reservation, fatal budget stops, and retained response provenance.
+- 2026-12-03 Reject invalid audit UTC timestamps and refusal counts inconsistent with reservation history; verify complete SQLite protection-trigger definitions. Require correlated PostgreSQL lock-contention evidence from the two MOR-26 acceptance runners instead of rendezvous alone.
+- 2026-12-02 Classify protected MOR-25 database connection failures with fixed reason labels and keep driver messages out of workflow logs.
+- 2026-12-01 (fix) Record failed Scopus chunks in the pagination audit and require complete Scopus request evidence before exporting counts. Validate pre-network diagnostic numbers before accepting a configured provider's zero attempts. Follow-up to #307 / MOR-31.
 - 2026-12-01 Align the MOR-26 budget provider list with the acquisition plan. Preserve the sanitized budget and ledger audit after failure when both were generated for this run. The complete audit bundle requires a successfully archived run.
 - 2026-11-30 Reject boolean and floating-point authorization limits in the protected MOR-25 diagnostic. Regression tests cover pilot and control connections.
 - 2026-11-30 Deploy the read-only MOR-25 ledger diagnostic and its regression tests from PR #297.

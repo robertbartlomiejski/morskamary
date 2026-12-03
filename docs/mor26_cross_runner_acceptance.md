@@ -1,4 +1,4 @@
-# MOR-26 — staged PostgreSQL atomic ledger (NOT G2 approval)
+# MOR-26 — shared PostgreSQL ledger and acceptance evidence
 
 This implementation deliberately separates **approved authorization creation**
 from **runtime reservation**. A runner cannot create or enlarge a quota:
@@ -17,8 +17,10 @@ PostgresAttemptLedger.initialize() only verifies a pre-provisioned record.
 - Do not place the DSN in YAML, JSON artifacts, logs, comments or repository.
 - Configure the authorized secret ATTEMPT_LEDGER_DSN privately; opt in via
   ATTEMPT_LEDGER_BACKEND=postgres. An unset/missing DSN fails closed.
-- This code does not activate live providers; G2 freeze remains in all existing
-  live-provider workflows. No production secret has been provisioned.
+- Acceptance uses simulated provider transport. Production acquisition remains
+  a separate operation through the protected `live-research` environment and
+  its exact approved commit, plan and budget. A passing acceptance run does not
+  grant a general live-provider authorization.
 
 ## Semantics
 
@@ -28,16 +30,61 @@ insertion and COMMIT happen under that lock; only then may the fake or real
 transport be called. Workflow run ID and attempt are excluded from stable
 budget sha256. A timeout, abort or 429 never refunds a counted attempt.
 
-## Acceptance evidence missing
+## Verified historical acceptance
 
-The original 20-case RED source tests/test_physical_attempt_budget_v2.py
-(8116 bytes, SHA-256
-e94774bc07c0eda1403ea966dd0ff47de0c3cc0e11e17210af644d3429d1f3cf)
-is **not** present in accessible attached ZIP, PR or recovery commit.
-It must not be replaced silently with newly authored tests.
+[Run 46712030980](https://github.com/robertbartlomiejski/morskamary/actions/runs/46712030980)
+passed all nine jobs on `78ad2124614950828db906124ca63f46d789c29d`.
+It used real PostgreSQL and simulated provider transport. Runner A reserved
+K=3 out of N=7, runner B used the remaining four and was refused attempt eight.
+The provider ceiling and unavailable-store controls passed. Runtime checks
+confirmed active RLS on four tables and SQLSTATE `42501` for forbidden writes.
 
-No PostgreSQL DSN or shared hosted-runner acceptance evidence is yet
-available. Until independently hosted runner A (N=7,K=3), hosted runner B
-(N-K=4, attempt 8 refused), a concurrent N-1 race, provider ceilings,
-unavailable-store fail-closed, and exact-SHA sanitized audit are verified,
-status is MOR-26 IN PROGRESS; PR #297 DRAFT; G2 NOT APPROVED.
+That revision's race fixture proved rendezvous and final quota preservation;
+it did not record that both reservation calls were simultaneously in flight.
+The successful historical run is not evidence for a later source revision or
+the stronger contention requirement described below.
+
+## Required contention evidence on the current revision
+
+The race fixture subclasses the production ledger only to pause inside the
+normal authorization-row lock. It does not replace the reservation algorithm
+or change production database permissions.
+
+1. Both independent hosted runners rendezvous before attempting reservation.
+2. Contender `one` takes the real `FOR UPDATE` lock in `reserve()`.
+3. Contender `two` enters its own `reserve()` on the same authorization.
+4. The holder must observe the waiter's `wait_event_type=Lock` and its own PID
+   in `pg_blocking_pids(waiter_pid)` before proceeding and releasing the lock.
+5. Evidence from the database clock must establish
+   `holder_locked_at <= request_started_at < observed_at < request_finished_at`.
+   Backend PIDs must be distinct and agree across both documents, and the
+   acquisition identity must match the current run.
+
+The workflow executes `validate_race_overlap` against the collected artifacts.
+Missing, sequential or mismatched evidence fails even when all final counts
+look correct. Regression tests execute the actual workflow verifier and
+confirm rejection of the previously accepted rendezvous-only fixture.
+Only a fresh hosted run on the new exact SHA establishes the revised claim.
+
+Use a new workflow run ID after integration. The acquisition identity includes
+`github.run_id`, not `github.run_attempt`; rerunning a consumed acceptance run
+does not reset its append-only quota and must not be used to manufacture a
+fresh acceptance. Do not delete reservations or enlarge budgets to rerun it.
+
+## Audit and offline-ledger controls
+
+Audit timestamps must be valid UTC ISO 8601 values with `Z` or `+00:00`.
+Each refusal's provider count must match the reservation-history prefix at
+its recorded global count. SQLite protection triggers are checked against
+their full canonical definitions, including predicates and protected columns.
+These controls have negative regressions; fixture passes establish software
+behaviour and are not evidence of live scientific acquisition.
+
+The original 20-case source `test_physical_attempt_budget_v2.py` was recovered
+from the maintainer's supplied project attachment on 2026-12-03. Its 8116 bytes
+match SHA256
+`e94774bc07c0eda1403ea966dd0ff47de0c3cc0e11e17210af644d3429d1f3cf`.
+It remains a historical artifact: its inputs omit the now-required
+`plan_sha256`. The current regression suite is separately identified; neither
+the recovered source nor newly authored tests are presented as a passing
+execution of that unchanged historical suite.

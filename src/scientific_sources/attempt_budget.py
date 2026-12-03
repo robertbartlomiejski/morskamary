@@ -274,6 +274,14 @@ _EXPECTED_TRIGGERS = {
 }
 
 
+def _trigger_sql_tokens(sql: str) -> tuple[str, ...]:
+    """Normalize layout and unquoted SQL case while preserving predicate literals."""
+    tokens = re.findall(r"'(?:''|[^'])*'|[A-Za-z_][A-Za-z_0-9]*|[^\s]", sql)
+    if tokens and tokens[-1] == ";":
+        tokens.pop()  # sqlite_master omits the statement's trailing terminator.
+    return tuple(token if token.startswith("'") else token.lower() for token in tokens)
+
+
 @dataclass(frozen=True)
 class Reservation:
     attempt_id: str
@@ -372,22 +380,16 @@ class AttemptLedger:
                 "SELECT name, tbl_name, sql FROM sqlite_master WHERE type='trigger'"
             )
         }
-        required_fragments = {
-            "attempts_no_delete": ("BEFORE DELETE ON ATTEMPTS", "RAISE(ABORT"),
-            "attempts_immutable_identity": (
-                "BEFORE UPDATE OF", "ON ATTEMPTS", "RAISE(ABORT",
-            ),
-            "attempts_no_reopen": (
-                "BEFORE UPDATE ON ATTEMPTS",
-                "WHEN OLD.STATUS = 'COMPLETED'",
-                "RAISE(ABORT",
-            ),
+        expected_definitions = {
+            statement.split()[2]: _trigger_sql_tokens(statement)
+            for statement in _split_ddl(_LEDGER_DDL)
+            if statement.startswith("CREATE TRIGGER ")
         }
         for name in _EXPECTED_TRIGGERS:
             target, sql = trigger_rows.get(name, ("", ""))
-            normalized = " ".join(str(sql).upper().split())
-            if target != "attempts" or any(
-                fragment not in normalized for fragment in required_fragments[name]
+            if (
+                target != "attempts"
+                or _trigger_sql_tokens(str(sql)) != expected_definitions[name]
             ):
                 raise LedgerCorruptError(
                     f"attempt ledger protection is missing or ineffective: {name}"

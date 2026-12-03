@@ -254,6 +254,90 @@ def test_audit_rejects_impossible_global_refusal_counts(tmp_path):
     assert "audit global refusal does not show exhausted ceiling" in errors
 
 
+def _audit_with_global_refusal(tmp_path):
+    raw = _raw()
+    raw.update(maximum_total_physical_attempts=1, provider_ceilings={"openalex": 1})
+    governor = ab.AttemptGovernor(ab.parse_budget(raw), tmp_path / "ledger.sqlite")
+    governor.ledger.initialize()
+    reservation = governor.ledger.reserve("openalex", "acquisition")
+    governor.ledger.complete(reservation, "success", 200)
+    with pytest.raises(ab.AttemptBudgetExhausted):
+        governor.ledger.reserve("openalex", "acquisition")
+    return ab.build_audit(governor, repo_root=tmp_path)
+
+
+@pytest.mark.parametrize("field", [
+    "reserved_at_utc", "completed_at_utc", "refused_at_utc",
+])
+@pytest.mark.parametrize("value", [
+    "Basic YWJj",
+    "2026-02-30T00:00:00+00:00",
+    "2026-12-03T19:00:00",
+    "2026-12-03T19:00:00+01:00",
+    "2026-12-03T19:00:00+00:00\nBasic YWJj",
+])
+def test_audit_rejects_invalid_or_credential_like_utc_timestamps(tmp_path, field, value):
+    payload = _audit_with_global_refusal(tmp_path)
+    rows = payload["refusals" if field == "refused_at_utc" else "reservations"]
+    rows[0][field] = value
+    file = tmp_path / "audit-timestamp.json"
+    file.write_text(json.dumps(payload), encoding="utf-8")
+    errors = verify_audit_file(file)
+    assert errors
+    assert value not in "\n".join(errors)
+
+
+@pytest.mark.parametrize("field", [
+    "reserved_at_utc", "completed_at_utc", "refused_at_utc",
+])
+@pytest.mark.parametrize("value", [
+    "2026-12-03T19:00:00+00:00",
+    "2026-12-03T19:00:00.123456+00:00",
+    "2026-12-03T19:00:00Z",
+    "2026-12-03T19:00:00.1Z",
+])
+def test_audit_preserves_valid_utc_timestamp_formats(tmp_path, field, value):
+    payload = _audit_with_global_refusal(tmp_path)
+    rows = payload["refusals" if field == "refused_at_utc" else "reservations"]
+    rows[0][field] = value
+    file = tmp_path / "audit-valid-timestamp.json"
+    file.write_text(json.dumps(payload), encoding="utf-8")
+    assert verify_audit_file(file) == []
+
+
+def test_audit_rejects_global_refusal_with_understated_provider_history(tmp_path):
+    payload = _audit_with_global_refusal(tmp_path)
+    payload["refusals"][0]["provider_count"] = 0
+    file = tmp_path / "audit-global-history.json"
+    file.write_text(json.dumps(payload), encoding="utf-8")
+    assert "audit refusal counts contradict reservation history" in verify_audit_file(file)
+
+
+@pytest.mark.parametrize("global_count,valid", [(2, True), (1, False)])
+def test_audit_provider_refusal_matches_its_reservation_prefix(tmp_path, global_count, valid):
+    raw = _raw()
+    raw.update(
+        maximum_total_physical_attempts=3,
+        provider_ceilings={"openalex": 1, "crossref": 2},
+    )
+    governor = ab.AttemptGovernor(ab.parse_budget(raw), tmp_path / "ledger.sqlite")
+    governor.ledger.initialize()
+    governor.ledger.reserve("crossref", "acquisition")
+    governor.ledger.reserve("openalex", "acquisition")
+    with pytest.raises(ab.AttemptBudgetExhausted):
+        governor.ledger.reserve("openalex", "acquisition")
+    governor.ledger.reserve("crossref", "acquisition")
+    payload = ab.build_audit(governor, repo_root=tmp_path)
+    payload["refusals"][0]["global_count"] = global_count
+    file = tmp_path / "audit-provider-history.json"
+    file.write_text(json.dumps(payload), encoding="utf-8")
+    errors = verify_audit_file(file)
+    if valid:
+        assert errors == []  # Later reservations do not invalidate an earlier refusal.
+    else:
+        assert "audit refusal counts contradict reservation history" in errors
+
+
 def test_sqlite_same_named_ineffective_trigger_is_rejected(tmp_path):
     approved = ab.parse_budget(_raw())
     path = tmp_path / "ledger.sqlite"
@@ -267,6 +351,69 @@ def test_sqlite_same_named_ineffective_trigger_is_rejected(tmp_path):
         )
     with pytest.raises(ab.LedgerCorruptError):
         ledger.verify()
+
+
+@pytest.mark.parametrize("name,definition", [
+    (
+        "attempts_no_delete",
+        "BEFORE DELETE ON attempts WHEN 0 "
+        "BEGIN SELECT RAISE(ABORT, 'attempts are append-only: no refunds'); END",
+    ),
+    (
+        "attempts_immutable_identity",
+        "BEFORE UPDATE OF attempt_id ON attempts "
+        "BEGIN SELECT RAISE(ABORT, 'attempt reservation fields are immutable'); END",
+    ),
+    (
+        "attempts_no_reopen",
+        "BEFORE UPDATE ON attempts WHEN OLD.status = 'completed' AND 0 "
+        "BEGIN SELECT RAISE(ABORT, 'completed attempts are immutable'); END",
+    ),
+    (
+        "attempts_no_reopen",
+        "BEFORE UPDATE ON attempts WHEN OLD.status = 'COMPLETED' "
+        "BEGIN SELECT RAISE(ABORT, 'completed attempts are immutable'); END",
+    ),
+], ids=["delete-when-zero", "identity-missing-columns", "reopen-when-zero", "reopen-literal-case"])
+def test_sqlite_rejects_weakened_complete_trigger_definitions(tmp_path, name, definition):
+    path = tmp_path / "ledger.sqlite"
+    ledger = ab.AttemptLedger(path, ab.parse_budget(_raw()))
+    ledger.initialize()
+    reservation = ledger.reserve("openalex", "acquisition")
+    ledger.complete(reservation, "success", 200)
+    with sqlite3.connect(path) as conn:
+        conn.execute(f"DROP TRIGGER {name}")
+        conn.execute(f"CREATE TRIGGER {name} {definition}")
+    with pytest.raises(ab.LedgerCorruptError, match="protection"):
+        ledger.verify()
+    # Cached prior verification cannot permit another grant under a weakened trigger.
+    with pytest.raises(ab.LedgerCorruptError, match="protection"):
+        ledger.reserve("openalex", "acquisition")
+    with sqlite3.connect(path) as conn:
+        assert conn.execute("SELECT count(*) FROM attempts").fetchone() == (1,)
+
+
+def test_sqlite_accepts_complete_trigger_definitions_with_harmless_formatting(tmp_path):
+    path = tmp_path / "ledger.sqlite"
+    ledger = ab.AttemptLedger(path, ab.parse_budget(_raw()))
+    ledger.initialize()
+    with sqlite3.connect(path) as conn:
+        definitions = conn.execute(
+            "SELECT name, sql FROM sqlite_master WHERE type='trigger'"
+        ).fetchall()
+        for name, definition in definitions:
+            conn.execute(f"DROP TRIGGER {name}")
+            # SQLite preserves SQL casing and internal whitespace but omits the final ';'.
+            conn.execute("\n" + definition.lower().replace(" before ", "\nbefore\n") + ";\n")
+    ledger.verify()
+    reservation = ledger.reserve("openalex", "acquisition")
+    ledger.complete(reservation, "success", 200)
+    with sqlite3.connect(path) as conn:
+        with pytest.raises(sqlite3.IntegrityError, match="no refunds"):
+            conn.execute("DELETE FROM attempts")
+        with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+            conn.execute("UPDATE attempts SET status='reserved'")
+    assert len(ledger.snapshot()["attempts"]) == 1
 
 
 def test_sqlite_reservation_revalidates_protections_after_prior_success(tmp_path):

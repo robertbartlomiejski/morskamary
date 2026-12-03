@@ -1,0 +1,158 @@
+"""MOR-26 must prove in-flight PostgreSQL contention, not just rendezvous."""
+import copy
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+import yaml
+
+from scripts import mor26_runner_fixture as fixture
+
+
+def _overlap_documents():
+    common = {
+        "schema": "mor26_lock_overlap/1",
+        "acquisition_id": "mor26-123-race",
+        "holder_pid": 101,
+        "waiter_pid": 102,
+    }
+    return [
+        {"lock_overlap": {
+            **common, "contender": "one", "wait_event_type": "Lock",
+            "blocking_pids": [101],
+            "holder_locked_at": "2026-12-03T20:00:00+00:00",
+            "observed_at": "2026-12-03T20:00:02+00:00",
+        }},
+        {"lock_overlap": {
+            **common, "contender": "two",
+            "request_started_at": "2026-12-03T20:00:01+00:00",
+            "request_finished_at": "2026-12-03T20:00:03+00:00",
+        }},
+    ]
+
+
+def test_correlated_postgres_contention_evidence_is_accepted():
+    fixture.validate_race_overlap(_overlap_documents(), "mor26-123-race")
+
+
+@pytest.mark.parametrize("side,field,value", [
+    (0, "blocking_pids", []),
+    (0, "blocking_pids", [999]),
+    (0, "wait_event_type", "Client"),
+    (1, "holder_pid", 999),
+    (1, "waiter_pid", 999),
+    (1, "holder_pid", True),
+    (1, "acquisition_id", "another-acquisition"),
+    (1, "request_started_at", "2026-12-03T20:00:04+00:00"),
+    (1, "request_finished_at", "2026-12-03T20:00:01+00:00"),
+    (0, "observed_at", "2026-12-03T20:00:02"),
+])
+def test_unproven_or_sequential_contention_is_rejected(side, field, value):
+    docs = _overlap_documents()
+    docs[side]["lock_overlap"][field] = value
+    with pytest.raises(ValueError):
+        fixture.validate_race_overlap(docs, "mor26-123-race")
+
+
+def test_one_database_backend_cannot_prove_cross_runner_overlap():
+    docs = _overlap_documents()
+    for doc in docs:
+        doc["lock_overlap"]["waiter_pid"] = 101
+    with pytest.raises(ValueError, match="distinct backends"):
+        fixture.validate_race_overlap(docs, "mor26-123-race")
+
+
+@pytest.mark.parametrize("wait_type,blocking", [("Client", []), ("Lock", [999])])
+def test_observer_times_out_without_its_own_reservation_blocker(monkeypatch, wait_type, blocking):
+    ledger = fixture.ObservedRaceLedger("unused", fixture.budget("mor26-123", "one", "race"))
+    ledger.lock_overlap = {"holder_pid": 101}
+    cursor = MagicMock()
+    cursor.fetchall.return_value = [(102, wait_type, blocking, datetime.now(timezone.utc))]
+    ticks = iter([0.0, 0.1, 21.0])
+    monkeypatch.setattr(fixture.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(fixture.time, "sleep", lambda seconds: None)
+    with pytest.raises(RuntimeError, match="overlap was not observed"):
+        ledger._wait_for_session(cursor, "fixture-waiter", blocked=True)
+
+
+def test_observer_returns_only_a_session_blocked_by_the_holder(monkeypatch):
+    ledger = fixture.ObservedRaceLedger("unused", fixture.budget("mor26-123", "one", "race"))
+    ledger.lock_overlap = {"holder_pid": 101}
+    row = (102, "Lock", [101], datetime.now(timezone.utc))
+    cursor = MagicMock()
+    cursor.fetchall.return_value = [row]
+    monkeypatch.setattr(fixture.time, "monotonic", lambda: 0.0)
+    assert ledger._wait_for_session(cursor, "fixture-waiter", blocked=True) == row
+
+
+def _write_workflow_evidence(tmp_path, *, overlap):
+    evidence = tmp_path / "mor26-evidence"
+    route = tmp_path / "mor26-route"
+    evidence.mkdir()
+    route.mkdir()
+    head = "a" * 40
+    common = {
+        "schema": "mor26_two_runner_acceptance/2", "commit_sha": head,
+        "github_run_id": "123", "budget_sha256": "b" * 64,
+        "acquisition_id": "mor26-123",
+    }
+    docs = {
+        "runner-a.json": {
+            "phase": "seed-a", "github_job": "runner-a", "before": 0,
+            "reserved_total": 3, "fake_dispatches": 3, "refused_total": 0,
+        },
+        "runner-b.json": {
+            "phase": "b", "github_job": "runner-b", "before": 3,
+            "reserved_total": 7, "fake_dispatches": 4, "refused_total": 1,
+            "attempt_n_plus_1_denied": True, "fake_completions": 4,
+            "runtime_privileges": {
+                "rls_active_tables": 4,
+                "denied_sqlstates": dict.fromkeys(
+                    ("create_budget", "increase_budget", "delete_attempt"), "42501"
+                ),
+            },
+        },
+        "provider.json": {
+            "phase": "provider", "github_job": "provider-ceiling",
+            "acquisition_id": "mor26-123-provider", "reserved_total": 1,
+            "fake_dispatches": 1, "refused_total": 1, "provider_ceiling_denied": True,
+        },
+        "outage.json": {
+            "phase": "outage", "github_job": "outage-fail-closed",
+            "reserved_total": 0, "fake_dispatches": 0, "unavailable_store_denied": True,
+        },
+    }
+    for index, name in enumerate(("one", "two")):
+        docs[f"race-{name}.json"] = {
+            "phase": "race", "github_job": "race", "acquisition_id": "mor26-123-race",
+            "rendezvous_count": 2, "before": 0, "reserved_total": 1,
+            "fake_dispatches": 1 - index, "refused_total": index,
+            **(copy.deepcopy(_overlap_documents()[index]) if overlap else {}),
+        }
+    for name, doc in docs.items():
+        (evidence / name).write_text(json.dumps({**common, **doc}), encoding="utf-8")
+    (route / "mor26-route-audit.json").write_text(json.dumps({
+        "schema": "mor26_route_audit/2", "commit_sha": head, "github_run_id": "123", "errors": [],
+    }), encoding="utf-8")
+    return head
+
+
+@pytest.mark.parametrize("overlap", [False, True])
+def test_actual_workflow_verifier_requires_contention_beyond_correct_counts(tmp_path, monkeypatch, overlap):
+    workflow = yaml.safe_load((
+        Path(__file__).resolve().parents[1] / ".github/workflows/mor26-runner-acceptance.yml"
+    ).read_text(encoding="utf-8"))
+    verify = next(step["run"] for step in workflow["jobs"]["verify"]["steps"] if "run" in step)
+    head = _write_workflow_evidence(tmp_path, overlap=overlap)
+    monkeypatch.setenv("MOR26_HEAD", head)
+    monkeypatch.setenv("GITHUB_RUN_ID", "123")
+    monkeypatch.chdir(tmp_path)
+    if overlap:
+        exec(compile(verify, "mor26-workflow-verify", "exec"), {})
+    else:
+        # All old invariants pass for these documents. A sequential execution
+        # must nevertheless fail the actual workflow's acceptance gate.
+        with pytest.raises(ValueError, match="overlap evidence is missing"):
+            exec(compile(verify, "mor26-workflow-verify", "exec"), {})

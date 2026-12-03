@@ -163,7 +163,7 @@ def _normalise_page_diagnostics(
         if isinstance(diagnostic, Mapping):
             row = dict(diagnostic)
             status = str(row.get("pagination_status", "")).strip().lower()
-            if status in {"provider_not_configured", "not_configured", "no_credentials", "skipped"}:
+            if status in _ZERO_ATTEMPT_STATUSES:
                 row.setdefault("provider", provider_canonical)
                 row.setdefault("query", query)
                 row.setdefault("logical_page", 0)
@@ -172,8 +172,6 @@ def _normalise_page_diagnostics(
                 row.setdefault("requested_rows", 0)
                 row.setdefault("returned_rows", 0)
                 row.setdefault("normalized_rows", 0)
-                normalised.append(row)
-                continue
             numeric_valid = True
             for field in required_fields[:-1]:
                 value = row.get(field)
@@ -187,7 +185,11 @@ def _normalise_page_diagnostics(
                 else:
                     numeric_valid = False
                     break
-                if parsed < 0:
+                if parsed < 0 or (
+                    status in _ZERO_ATTEMPT_STATUSES
+                    and field in {"physical_request_index", "returned_rows", "normalized_rows"}
+                    and parsed != 0
+                ):
                     numeric_valid = False
                     break
             status_valid = bool(str(row.get("pagination_status", "")).strip())
@@ -300,6 +302,20 @@ def _validate_provider_physical_request_count(
             "physical_request_count=0 without a canonical skipped/pre-network "
             "outcome"
         )
+    if count and normalize_provider_name(provider_name) == "scopus":
+        # Scopus issues one physical request per chunk and numbers them across pages.
+        if len(page_diagnostics) != count:
+            raise PhysicalRequestCountContractError("Incomplete Scopus page diagnostics")
+        previous_page = 0
+        for index, row in enumerate(page_diagnostics, start=1):
+            page = _safe_page_int(row.get("logical_page"))
+            if (
+                page < 1 or not previous_page <= page <= previous_page + 1
+                or _safe_page_int(row.get("physical_request_index")) != index
+                or str(row.get("pagination_status", "")).strip().lower() in _ZERO_ATTEMPT_STATUSES
+            ):
+                raise PhysicalRequestCountContractError("Invalid Scopus page or request sequence")
+            previous_page = page
     return count
 
 
@@ -858,6 +874,12 @@ def _apply_query_constraint(
         for row in diagnostics
         if str(row.get("pagination_status", "")) in {"applied", "end_of_results"}
     }
+    # A Scopus logical page can span several chunks. A later failed chunk leaves it incomplete.
+    if provider_key == "scopus":
+        logical_pages.difference_update(
+            _safe_page_int(row.get("logical_page")) for row in diagnostics
+            if row.get("pagination_status") in {"failed", "rate_limited"}
+        )
     completed_pages = len({page for page in logical_pages if page > 0})
     pagination_warning_count = sum(
         1

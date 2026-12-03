@@ -22,6 +22,7 @@ from scripts.export_live_research_records import (
     PROTOCOL_PROJECTED_QUERY_FILE_NAME,
     STAGE1_CSV_FIELDS,
     _apply_query_constraint,
+    _attempted_logical_pages,
     _lookup_provider_sort_strategy_full,
     _normalise_page_diagnostics,
     _resolve_effective_sampling_request,
@@ -40,6 +41,7 @@ from scripts.export_live_research_records import (
     normalize_title,
     triangulate_identity_loop,
 )
+from src.scientific_sources.elsevier_scopus import ElsevierScopusProvider
 from src.scientific_sources.live_query_protocol import load_live_query_protocol
 from src.scientific_sources.models import (
     LiteratureRecord,
@@ -93,6 +95,19 @@ def _make_capability(*names: str) -> list:
         cap.configured = True
         caps.append(cap)
     return caps
+
+
+def _scopus_page_result(records, provenance=()):
+    return ProviderResult(
+        records=records,
+        provenance=list(provenance),
+        physical_request_count=1,
+        page_diagnostics=[{
+            "logical_page": 1, "physical_request_index": 1, "requested_rows": 5,
+            "returned_rows": len(records), "normalized_rows": len(records),
+            "pagination_status": "end_of_results",
+        }],
+    )
 
 
 def _adapt_legacy_search_for_paginated_dispatch(legacy_search):
@@ -1920,9 +1935,7 @@ query_groups:
         mock_result_cr = ProviderResult(
             records=[crossref_rec], provenance=[mock_evidence], physical_request_count=1
         )
-        mock_result_sc = ProviderResult(
-            records=[scopus_rec], provenance=[mock_evidence], physical_request_count=1
-        )
+        mock_result_sc = _scopus_page_result([scopus_rec], [mock_evidence])
 
         def mock_search(query, max_results, providers):
             return [mock_result_cr, mock_result_sc]
@@ -2212,9 +2225,7 @@ query_groups:
         crossref_result = ProviderResult(
             records=[crossref_rec], provenance=[], physical_request_count=1
         )
-        scopus_result = ProviderResult(
-            records=[scopus_rec], provenance=[], physical_request_count=1
-        )
+        scopus_result = _scopus_page_result([scopus_rec])
 
         def mock_search(query, max_results, providers):
             assert providers == ["scopus", "crossref"]
@@ -2276,9 +2287,7 @@ query_groups:
             doi="10.1000/scopus.1",
             source_id="scopus:10.1000/scopus.1",
         )
-        scopus_result = ProviderResult(
-            records=[scopus_rec], provenance=[], physical_request_count=1
-        )
+        scopus_result = _scopus_page_result([scopus_rec])
 
         def mock_search(query, max_results, providers):
             assert providers == ["scopus"]
@@ -2452,7 +2461,7 @@ query_groups:
 
         def mock_search(query, max_results, providers):
             seen_providers.append(providers)
-            return [mock_result, mock_result]
+            return [mock_result, _scopus_page_result([])]
 
         with patch(
             "scripts.export_live_research_records.SourceRegistry"
@@ -2502,9 +2511,7 @@ query_groups:
         mock_result_crossref = ProviderResult(
             records=[], provenance=[], physical_request_count=1
         )
-        mock_result_scopus = ProviderResult(
-            records=[], provenance=[], physical_request_count=1
-        )
+        mock_result_scopus = _scopus_page_result([])
 
         def mock_search(query, max_results, providers):
             assert providers == ["crossref", "scopus"]
@@ -2862,3 +2869,94 @@ def test_page_diagnostic_preserves_non_negative_integer_counts():
         query="blue economy",
     )
     assert rows == [diagnostic]
+
+
+@pytest.mark.parametrize("fail_on,expected_pages", [(1, [1]), (2, [1, 1]), (3, [1, 1, 2])])
+def test_scopus_transport_failure_reaches_page_accounting(fail_on, expected_pages):
+    provider = ElsevierScopusProvider()
+    provider._api_key = "fixture"
+    entries = [{"dc:title": f"Port {i}", "prism:doi": f"10.1234/port{i}"} for i in range(25)]
+    replies = [{"search-results": {"entry": entries}}] * (fail_on - 1) + [TimeoutError()]
+    with patch.object(provider, "_request_json", side_effect=replies) as transport:
+        result = provider.search_paginated("ports", pages=2, rows_per_page=50)
+    rows = _normalise_page_diagnostics(result.page_diagnostics, provider_name="scopus", query="ports")
+    assert transport.call_count == result.physical_request_count == fail_on
+    assert [row["logical_page"] for row in rows] == expected_pages
+    assert [row["physical_request_index"] for row in rows] == list(range(1, fail_on + 1))
+    assert rows[-1]["pagination_status"] == "failed"
+    assert rows[-1]["cursor_or_offset"] == f"start:{25 * (fail_on - 1)}"
+    assert rows[-1]["requested_rows"] == 25
+    assert rows[-1]["returned_rows"] == rows[-1]["normalized_rows"] == 0
+    assert len(result.records) == len(entries) * (fail_on - 1)
+    count = _validate_provider_physical_request_count(
+        result, provider_name="scopus", provider_configured=True, page_diagnostics=rows
+    )
+    _, audit = _apply_query_constraint(
+        result.records, {"sampling_strategy": {"pages": 2, "rows_per_page": 50}},
+        "scopus", 100, page_diagnostics=rows, physical_request_count=count,
+        attempted_logical_pages=_attempted_logical_pages(rows),
+    )
+    assert audit["logical_pages_attempted"] == expected_pages[-1]
+    assert audit["logical_pages_completed"] == expected_pages[-1] - 1
+    legacy_page = provider._legacy_page_diagnostics(rows, 2, 50)[-1]
+    assert legacy_page["pagination_status"] == "failed"
+    assert legacy_page["physical_requests"] == expected_pages.count(expected_pages[-1])
+
+
+@pytest.mark.parametrize("indexes", [[], [(1, 1)], [(1, 1), (1, 3)], [(1, 1), (3, 2)]])
+def test_scopus_rejects_incomplete_page_evidence(indexes):
+    rows = [
+        {"logical_page": page, "physical_request_index": index, "pagination_status": "applied"}
+        for page, index in indexes
+    ]
+    with pytest.raises(PhysicalRequestCountContractError, match="Scopus"):
+        _validate_provider_physical_request_count(
+            ProviderResult(physical_request_count=2), provider_name="scopus",
+            provider_configured=True, page_diagnostics=rows,
+        )
+
+
+@pytest.mark.parametrize("status", ["skipped", "not_configured", "no_credentials", "provider_not_configured"])
+@pytest.mark.parametrize("field,value", [
+    ("physical_request_index", -1), ("requested_rows", 1.9), ("normalized_rows", False),
+    ("logical_page", None), ("returned_rows", "bad"), ("physical_request_index", 1),
+])
+def test_invalid_pre_network_row_cannot_establish_zero(status, field, value):
+    rows = _normalise_page_diagnostics(
+        [{"pagination_status": status, field: value}], provider_name="scopus", query="ports"
+    )
+    with pytest.raises(PhysicalRequestCountContractError, match="canonical skipped"):
+        _validate_provider_physical_request_count(
+            ProviderResult(physical_request_count=0), provider_name="scopus",
+            provider_configured=True, page_diagnostics=rows,
+        )
+
+
+def test_missing_pre_network_counts_receive_valid_defaults():
+    rows = _normalise_page_diagnostics(
+        [{"pagination_status": "skipped"}], provider_name="scopus", query="ports"
+    )
+    assert rows[0]["physical_request_index"] == 0
+    assert _validate_provider_physical_request_count(
+        ProviderResult(physical_request_count=0), provider_name="scopus",
+        provider_configured=True, page_diagnostics=rows,
+    ) == 0
+
+
+def test_export_writes_attempted_page_on_first_scopus_timeout(tmp_path, monkeypatch):
+    queries = tmp_path / "queries.yml"
+    queries.write_text("query_groups:\n  ports:\n    label: Ports\n    queries: [port skills]\n")
+    output = tmp_path / "results"
+    monkeypatch.setenv("SCOPUS_API_KEY", "fixture")
+    monkeypatch.setattr("sys.argv", [
+        "export_live_research_records.py", "--query-file", str(queries),
+        "--output-dir", str(output), "--offline", "false", "--providers", "scopus",
+    ])
+    with patch.object(ElsevierScopusProvider, "_request_json", side_effect=TimeoutError()) as request:
+        assert main() == 0
+    assert request.call_count == 1
+    with (output / "query_execution_log.csv").open(newline="") as stream:
+        row, = csv.DictReader(stream)
+    assert row["execution_status"] == "completed_with_errors"
+    assert row["logical_pages_attempted"] == row["physical_request_count"] == "1"
+    assert row["logical_pages_completed"] == "0"

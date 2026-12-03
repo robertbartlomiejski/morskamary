@@ -32,7 +32,9 @@ from src.scientific_sources.attempt_budget import (
     reset_governor_cache,
 )
 from src.scientific_sources.crossref import CrossrefProvider
+from src.scientific_sources.elsevier_scopus import ElsevierScopusProvider
 from src.scientific_sources.openalex import OpenAlexProvider
+from src.scientific_sources.retrieval_trace import RetrievalTrace, query_scope
 
 from tests.test_openalex_provider import _response  # noqa: E402
 
@@ -139,6 +141,88 @@ def test_zero_budget_dispatches_nothing(tmp_path, monkeypatch):
     audit = _audit(tmp_path)
     assert audit["counters"]["reserved_total"] == 0
     assert audit["stop_reasons"] == {ab.REFUSAL_GLOBAL: 1}
+
+
+def _scopus_response(index):
+    return _Response({"search-results": {
+        "opensearch:totalResults": "100",
+        "entry": [{
+            "dc:title": f"Fixture port {index}-{row}",
+            "prism:doi": f"10.0000/fixture-{index}-{row}",
+        } for row in range(25)],
+    }})
+
+
+@pytest.mark.parametrize("fail_on", [1, 2, 3])
+def test_scopus_governed_timeout_preserves_budget_pages_and_trace(tmp_path, monkeypatch, fail_on):
+    from scripts.export_live_research_records import (
+        _apply_query_constraint,
+        _attempted_logical_pages,
+        _normalise_page_diagnostics,
+        _validate_provider_physical_request_count,
+    )
+
+    _configure(tmp_path, monkeypatch, 4, {"scopus": 4})
+    provider = ElsevierScopusProvider()
+    provider._api_key = "fixture"
+
+    def reply(index):
+        # Observe the real governor's durable reservation before fake dispatch.
+        assert len(ab.require_governor().ledger.snapshot()["attempts"]) == index
+        if index == fail_on:
+            raise TimeoutError("fixture timeout")
+        return _scopus_response(index)
+
+    network = _install(monkeypatch, reply)
+    trace = RetrievalTrace(tmp_path / "retrieval.sqlite3", "fixture-run", [("Q1", "ports", "scopus", 50)])
+    with trace.activate(), query_scope("ports", "scopus"):
+        result = provider.search_paginated("ports", pages=2, rows_per_page=50)
+        assert trace.db.execute("SELECT count(*) FROM reservations").fetchone() == (fail_on,)
+        assert trace.db.execute("SELECT count(*) FROM responses").fetchone() == (fail_on - 1,)
+        assert trace.db.execute("SELECT count(*) FROM entries").fetchone() == (25 * (fail_on - 1),)
+    rows = _normalise_page_diagnostics(result.page_diagnostics, provider_name="scopus", query="ports")
+    assert network.calls == result.physical_request_count == fail_on
+    assert [row["physical_request_index"] for row in rows] == list(range(1, fail_on + 1))
+    assert rows[-1]["pagination_status"] == "failed"
+    assert len(result.records) == 25 * (fail_on - 1)
+    count = _validate_provider_physical_request_count(
+        result, provider_name="scopus", provider_configured=True, page_diagnostics=rows,
+    )
+    _, constraint = _apply_query_constraint(
+        result.records, {"sampling_strategy": {"pages": 2, "rows_per_page": 50}}, "scopus", 100,
+        page_diagnostics=rows, physical_request_count=count,
+        attempted_logical_pages=_attempted_logical_pages(rows),
+    )
+    assert constraint["logical_pages_attempted"] == (fail_on + 1) // 2
+    assert constraint["logical_pages_completed"] == (fail_on - 1) // 2
+    audit = _audit(tmp_path)
+    assert audit["counters"]["reserved_total"] == fail_on
+    assert [row["outcome"] for row in audit["reservations"]] == ["success"] * (fail_on - 1) + ["timeout"]
+
+
+@pytest.mark.parametrize("limit", [0, 1, 2])
+def test_scopus_budget_stop_preserves_only_dispatched_chunk_evidence(tmp_path, monkeypatch, limit):
+    _configure(tmp_path, monkeypatch, limit, {"scopus": limit})
+    provider = ElsevierScopusProvider()
+    provider._api_key = "fixture"
+
+    def reply(index):
+        assert len(ab.require_governor().ledger.snapshot()["attempts"]) == index
+        return _scopus_response(index)
+
+    network = _install(monkeypatch, reply)
+    trace = RetrievalTrace(tmp_path / "retrieval.sqlite3", "fixture-run", [("Q1", "ports", "scopus", 50)])
+    with trace.activate():
+        with pytest.raises(AttemptBudgetExhausted), query_scope("ports", "scopus"):
+            provider.search_paginated("ports", pages=2, rows_per_page=50)
+        assert network.calls == limit
+        assert trace.db.execute("SELECT count(*) FROM reservations").fetchone() == (limit,)
+        assert trace.db.execute("SELECT count(*) FROM responses").fetchone() == (limit,)
+        assert trace.db.execute("SELECT status FROM query_results").fetchone() == ("stopped",)
+    audit = _audit(tmp_path)
+    assert audit["counters"]["reserved_total"] == limit
+    assert audit["counters"]["refused_total"] == 1
+    assert audit["counters"]["remaining_global"] == 0
 
 
 @pytest.mark.parametrize("limit", [1, 3, 7])

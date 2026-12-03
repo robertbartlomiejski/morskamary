@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
+from bisect import bisect_right
+from datetime import datetime
 from pathlib import Path
 from typing import Any, List
 
@@ -36,6 +39,10 @@ _COUNTER_FIELDS = {
 }
 _PROVIDER_COUNTER_FIELDS = {"ceiling", "reserved", "refused", "outcomes"}
 _CONTROL_FIELDS = {"logical_page_budget", "attempts_are_never_refunded"}
+_UTC_TIMESTAMP = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]{1,6})?(?:Z|\+00:00)"
+)
 
 
 def _exact_fields(row: Any, expected: set[str]) -> bool:
@@ -44,6 +51,17 @@ def _exact_fields(row: Any, expected: set[str]) -> bool:
 
 def _plain_text(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
+
+
+def _utc_timestamp(value: Any) -> bool:
+    """Accept real UTC timestamps without arbitrary text or local-time ambiguity."""
+    if not isinstance(value, str) or _UTC_TIMESTAMP.fullmatch(value) is None:
+        return False
+    try:
+        datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    return True
 
 
 def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
@@ -105,6 +123,7 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
         errors.append("audit counters schema mismatch")
         return errors
     used_by_provider: dict[str, int] = {}
+    reservation_positions: dict[str, list[int]] = {}
     outcomes_by_provider: dict[str, dict[str, int]] = {}
     seen_ids: set[str] = set()
     completed = 0
@@ -123,10 +142,10 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
             or status not in ("reserved", "completed")
             or not _plain_text(attempt_id)
             or attempt_id in seen_ids
-            or not _plain_text(row.get("reserved_at_utc"))
+            or not _utc_timestamp(row.get("reserved_at_utc"))
             or (
                 row.get("completed_at_utc") is not None
-                and not _plain_text(row.get("completed_at_utc"))
+                and not _utc_timestamp(row.get("completed_at_utc"))
             )
             or (
                 row.get("http_status") is not None
@@ -142,6 +161,7 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
             continue
         seen_ids.add(attempt_id)
         used_by_provider[provider] = used_by_provider.get(provider, 0) + 1
+        reservation_positions.setdefault(provider, []).append(idx)
         if (
             row.get("global_count_after") != idx
             or row.get("provider_count_after") != used_by_provider[provider]
@@ -188,7 +208,7 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
             or reason not in (REFUSAL_GLOBAL, REFUSAL_PROVIDER)
             or not _count(row.get("global_count"))
             or not _count(row.get("provider_count"))
-            or not _plain_text(row.get("refused_at_utc"))
+            or not _utc_timestamp(row.get("refused_at_utc"))
         ):
             errors.append("audit refusal record invalid")
             continue
@@ -201,6 +221,11 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
             errors.append("audit refusal counts exceed recorded reservation history")
         if provider_count > global_count:
             errors.append("audit refusal provider count exceeds global count")
+        expected_provider_count = bisect_right(
+            reservation_positions.get(provider, []), global_count
+        )
+        if provider_count != expected_provider_count:
+            errors.append("audit refusal counts contradict reservation history")
         if (
             reason == REFUSAL_GLOBAL
             and global_count != budget.maximum_total_physical_attempts

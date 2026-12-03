@@ -9,6 +9,7 @@ on:
       - "sql/mor26_private_attempt_ledger.sql"
       - "config/mor26_route_dispositions.json"
       - "tests/test_mor26_security_contract.py"
+      - "tests/test_mor26_runner_overlap.py"
       - ".github/workflows/mor26-runner-acceptance.yml"
 
 permissions:
@@ -220,7 +221,16 @@ jobs:
   verify:
     needs: [runner-b, race, provider-ceiling, outage-fail-closed, route-audit]
     runs-on: ubuntu-latest
+    env:
+      MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.MOR26_HEAD }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
       - uses: actions/download-artifact@v4
         with:
           pattern: mor26-evidence-*-${{ github.run_attempt }}
@@ -239,6 +249,7 @@ jobs:
           import os
           import re
           from pathlib import Path
+          from scripts.mor26_runner_fixture import validate_race_overlap
 
           head = os.environ["MOR26_HEAD"]
           run_id = os.environ["GITHUB_RUN_ID"]
@@ -294,6 +305,7 @@ jobs:
           assert all(d["before"] == 0 and d["reserved_total"] == 1 for d in race)
           assert sorted(d["fake_dispatches"] for d in race) == [0, 1]
           assert next(d for d in race if d["fake_dispatches"] == 0)["refused_total"] == 1
+          validate_race_overlap(race, acquisition + "-race")
 
           assert provider["reserved_total"] == provider["fake_dispatches"] == 1
           assert provider["provider_ceiling_denied"] is True and provider["refused_total"] == 1

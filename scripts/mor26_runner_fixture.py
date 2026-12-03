@@ -6,11 +6,14 @@ except the explicit outage case, which targets an unreachable loopback port.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib
 import json
 import os
 import time
+from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from src.scientific_sources.attempt_budget import (
     AttemptBudgetExhausted,
@@ -18,6 +21,114 @@ from src.scientific_sources.attempt_budget import (
     parse_budget,
 )
 from src.scientific_sources.attempt_postgres_ledger import PostgresAttemptLedger
+
+
+class ObservedRaceLedger(PostgresAttemptLedger):
+    """Fixture-only pause inside the real reservation's authorization row lock.
+
+    Both runners use the same runtime role, so PostgreSQL exposes their own
+    sessions without pg_read_all_stats or any additional database privilege.
+    The production reserve/check/insert/commit implementation is unchanged.
+    """
+
+    contender = ""
+    lock_overlap: dict[str, Any]
+
+    def _wait_for_session(self, cur: Any, name: str, *, blocked: bool) -> Any:
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            cur.execute("SELECT pg_stat_clear_snapshot()")
+            cur.execute(
+                "SELECT pid, wait_event_type, pg_blocking_pids(pid), clock_timestamp()"
+                " FROM pg_stat_activity WHERE application_name=%s"
+                " AND usename=current_user AND datname=current_database()",
+                (name,),
+            )
+            rows = cur.fetchall()
+            if len(rows) > 1:
+                raise RuntimeError("ambiguous MOR-26 reservation session")
+            if rows:
+                row = rows[0]
+                if not blocked or (
+                    row[1] == "Lock" and self.lock_overlap["holder_pid"] in row[2]
+                ):
+                    return row
+            time.sleep(0.1)
+        raise RuntimeError("MOR-26 reservation lock overlap was not observed")
+
+    def _check_authorization(self, cur: Any, *, lock: bool = False) -> None:
+        if not self.contender or not lock:
+            return super()._check_authorization(cur, lock=lock)
+        identity = hashlib.sha256("\0".join(self._key).encode()).hexdigest()[:32]
+        holder_name = f"mor26-{identity}-held"
+        waiter_name = f"mor26-{identity}-waiter"
+        self.lock_overlap = {
+            "schema": "mor26_lock_overlap/1",
+            "acquisition_id": self.budget.acquisition_id,
+            "contender": self.contender,
+        }
+        if self.contender == "one":
+            super()._check_authorization(cur, lock=True)
+            cur.execute("SELECT pg_backend_pid(), clock_timestamp()")
+            pid, locked_at = cur.fetchone()
+            self.lock_overlap.update(holder_pid=pid, holder_locked_at=locked_at.isoformat())
+            cur.execute("SELECT set_config('application_name', %s, true)", (holder_name,))
+            waiter, wait_type, blocking, observed_at = self._wait_for_session(
+                cur, waiter_name, blocked=True
+            )
+            self.lock_overlap.update(
+                waiter_pid=waiter, wait_event_type=wait_type,
+                blocking_pids=blocking, observed_at=observed_at.isoformat(),
+            )
+        elif self.contender == "two":
+            holder, _, _, _ = self._wait_for_session(cur, holder_name, blocked=False)
+            cur.execute("SELECT set_config('application_name', %s, true)", (waiter_name,))
+            cur.execute("SELECT pg_backend_pid(), clock_timestamp()")
+            pid, started_at = cur.fetchone()
+            self.lock_overlap.update(
+                holder_pid=holder, waiter_pid=pid, request_started_at=started_at.isoformat(),
+            )
+            # This exact production FOR UPDATE must be in flight when runner one
+            # observes pg_blocking_pids, before it releases the row lock.
+            super()._check_authorization(cur, lock=True)
+            cur.execute("SELECT clock_timestamp()")
+            self.lock_overlap["request_finished_at"] = cur.fetchone()[0].isoformat()
+        else:
+            raise RuntimeError("unknown MOR-26 overlap contender")
+
+
+def validate_race_overlap(docs: list[dict[str, Any]], acquisition_id: str) -> None:
+    """Reject sequential/rendezvous-only evidence even with correct final counts."""
+    if len(docs) != 2:
+        raise ValueError("MOR-26 requires exactly two overlap documents")
+    probes = [doc.get("lock_overlap", {}) for doc in docs]
+    if {probe.get("contender") for probe in probes} != {"one", "two"}:
+        raise ValueError("MOR-26 reservation lock overlap evidence is missing")
+    holder = next(probe for probe in probes if probe["contender"] == "one")
+    waiter = next(probe for probe in probes if probe["contender"] == "two")
+    for probe in probes:
+        if probe.get("schema") != "mor26_lock_overlap/1" or probe.get("acquisition_id") != acquisition_id:
+            raise ValueError("MOR-26 lock overlap acquisition mismatch")
+        for field in ("holder_pid", "waiter_pid"):
+            if type(probe.get(field)) is not int or probe[field] <= 0 or probe[field] != holder.get(field):
+                raise ValueError("MOR-26 lock overlap backend mismatch")
+    if holder["holder_pid"] == holder["waiter_pid"]:
+        raise ValueError("MOR-26 lock overlap needs distinct backends")
+    if holder.get("wait_event_type") != "Lock" or holder["holder_pid"] not in holder.get("blocking_pids", []):
+        raise ValueError("MOR-26 reservation lock contention was not observed")
+    try:
+        locked, observed, started, finished = (
+            datetime.fromisoformat(value) for value in (
+                holder["holder_locked_at"], holder["observed_at"],
+                waiter["request_started_at"], waiter["request_finished_at"],
+            )
+        )
+        if any(value.tzinfo is None for value in (locked, observed, started, finished)):
+            raise ValueError()
+        if not (locked <= started < observed < finished):
+            raise ValueError()
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("MOR-26 reservation intervals do not overlap") from None
 
 
 def budget(acq: str, runner: str, profile: str = "global"):
@@ -164,12 +275,16 @@ def run(phase: str, acq: str, head: str) -> dict:
         seed(budget(acq, "runner-a", "provider"), authorizer)
 
     runtime_dsn = os.environ.get("MOR26_ACCEPTANCE_RUNTIME_DSN", "")
-    ledger = PostgresAttemptLedger(runtime_dsn, approval)
+    ledger = (
+        ObservedRaceLedger(runtime_dsn, approval)
+        if phase == "race" else PostgresAttemptLedger(runtime_dsn, approval)
+    )
     ledger.initialize()
     before = len(ledger.snapshot()["attempts"])
     grants = 0
     refused = False
     provider_denied = False
+    overlap = {}
 
     if phase == "seed-a":
         assert before == 0, "Runner A requires a fresh workflow run ID with an unused acquisition"
@@ -217,11 +332,16 @@ def run(phase: str, acq: str, head: str) -> dict:
             time.sleep(0.2)
         assert rendezvous_count == 2, "race contenders did not rendezvous"
         assert before == 0, "reservation occurred before both contenders arrived"
+        assert isinstance(ledger, ObservedRaceLedger)
+        ledger.contender = contender
         try:
             ledger.reserve("openalex", "acquisition")
             grants += 1
         except AttemptBudgetExhausted:
             refused = True
+        finally:
+            ledger.contender = ""
+        overlap = ledger.lock_overlap
     elif phase == "provider":
         assert before == 0
         ledger.reserve("openalex", "acquisition")
@@ -267,6 +387,7 @@ def run(phase: str, acq: str, head: str) -> dict:
         "provider_ceiling_denied": provider_denied if phase == "provider" else None,
         "unavailable_store_denied": None,
         "rendezvous_count": rendezvous_count if phase == "race" else None,
+        **({"lock_overlap": overlap} if phase == "race" else {}),
         **evidence,
     }
 
