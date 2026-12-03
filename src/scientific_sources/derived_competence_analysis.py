@@ -1748,6 +1748,55 @@ def _require_fragment_observed(
         )
 
 
+def validate_retained_observation_timeline(
+    *,
+    evidence_records: Sequence[Mapping[str, Any]],
+    evidence_observations: Sequence[Mapping[str, Any]],
+    reviewed_fragments: Sequence[Mapping[str, Any]] = (),
+) -> None:
+    """Apply Layer-4 observation invariants before publishing retained history."""
+    evidence_by_id = _index_lineage_rows(
+        evidence_records, field_name="evidence_id", table_name="evidence_records"
+    )
+    _require_exact_lineage_serialization(
+        evidence_observations,
+        table_name="evidence_observations",
+        scalar_fields=("evidence_id", "run_id", "observed_at_utc"),
+    )
+    observations_by_evidence: Dict[str, List[Tuple[str, str]]] = {}
+    for observation in evidence_observations:
+        evidence_id = _lineage_row_id(observation, "evidence_id")
+        timestamp = _lineage_row_id(observation, "observed_at_utc")
+        run_id = _lineage_row_id(observation, "run_id")
+        if (
+            evidence_id not in evidence_by_id
+            or not run_id
+            or _parse_lineage_utc(timestamp) is None
+        ):
+            raise DerivedAnalysisError(
+                f"invalid retained observation: {evidence_id}"
+            )
+        history = observations_by_evidence.setdefault(evidence_id, [])
+        # Distinct provider occurrences can project to the same timestamp/run.
+        # Preserve their multiplicity for the existing recurrence invariant.
+        history.append((timestamp, run_id))
+    for evidence_id, evidence in evidence_by_id.items():
+        try:
+            _accepted_lineage_observations(
+                evidence,
+                observations_by_evidence.get(evidence_id, []),
+                datetime.max.replace(tzinfo=timezone.utc),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise DerivedAnalysisError(
+                f"invalid observation recurrence count: {evidence_id}"
+            ) from exc
+    for fragment in reviewed_fragments:
+        _require_fragment_observed(
+            fragment, evidence_by_id, observations_by_evidence
+        )
+
+
 def _build_accepted_canonical_lineage_demands(
     *,
     evidence_records: Sequence[Mapping[str, Any]],
@@ -1808,6 +1857,12 @@ def _build_accepted_canonical_lineage_demands(
             raise DerivedAnalysisError(
                 "accepted canonical lineage decision has an invalid UTC "
                 f"timestamp: {decision_id}"
+            )
+        built_at = _parse_lineage_utc(analysis_timestamp_utc)
+        if built_at is not None and decision_at > built_at:
+            raise DerivedAnalysisError(
+                "accepted canonical lineage decision is dated after the "
+                f"database built_at_utc: {decision_id}"
             )
         reviewer = _lineage_row_id(decision, "reviewer")
         if not reviewer or not _lineage_row_id(decision, "decision_reason"):
@@ -2227,8 +2282,7 @@ def _build_accepted_canonical_lineage_demands(
             if not axis_group and not axis_code:
                 continue
             if (
-                not sector
-                or axis_group not in {
+                axis_group not in {
                     "MARINE", "MARITIME", "OCEANIC", "HYDRONIZATION"
                 }
                 or _axis_group_to_code(axis_group) != axis_code
@@ -2237,6 +2291,8 @@ def _build_accepted_canonical_lineage_demands(
                     "accepted canonical lineage semantic signal has an invalid "
                     f"sector-axis context: {candidate_id}:{fragment_id}"
                 )
+            if not sector:
+                continue
             contexts.add((sector, axis_group, axis_code))
         if set(_split_list(candidate.get("source_provenance_ids"))) != (
             expected_candidate_provenance_ids
@@ -2266,12 +2322,6 @@ def _build_accepted_canonical_lineage_demands(
             raise DerivedAnalysisError(
                 "accepted canonical lineage decision has an invalid UTC "
                 f"timestamp: {decision_id}"
-            )
-        built_at = _parse_lineage_utc(analysis_timestamp_utc)
-        if built_at is not None and decision_at > built_at:
-            raise DerivedAnalysisError(
-                "accepted canonical lineage decision is dated after the "
-                f"database built_at_utc: {decision_id}"
             )
         for fragment_id in decision_fragment_ids:
             retrieved_at = _parse_lineage_utc(
@@ -2333,7 +2383,7 @@ def _build_accepted_canonical_lineage_demands(
             sector = _lineage_row_id(reviewed_signal, "sector")
             axis_group = _lineage_row_id(reviewed_signal, "axis_group").upper()
             axis_code = _lineage_row_id(reviewed_signal, "axis_code").upper()
-            if not axis_group and not axis_code:
+            if not sector or (not axis_group and not axis_code):
                 continue
             decision_contexts.add((sector, axis_group, axis_code))
         expected_contexts_by_decision_id[decision_id] = decision_contexts

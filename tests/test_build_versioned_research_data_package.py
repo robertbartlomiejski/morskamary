@@ -117,18 +117,24 @@ def _seed_minimal_outputs(repo_root: Path) -> None:
     cumulative_database = out / "cumulative_database"
     cumulative_database.mkdir(parents=True, exist_ok=True)
     (cumulative_database / "evidence_records.csv").write_text(
-        "evidence_id,canonical_doi,canonical_title,first_seen_run_id,latest_seen_run_id,providers_seen,record_novelty_status\n"
-        "E-0001,10.1000/demo,Demo title,123-1,123-1,crossref,new_record\n",
+        "evidence_id,canonical_doi,canonical_title,first_seen_run_id,"
+        "latest_seen_run_id,providers_seen,record_novelty_status,"
+        "first_seen_at_utc,latest_seen_at_utc,record_recurrence_count\n"
+        "rec_001,10.1000/demo,Demo title,run-001,run-001,crossref,new_record,"
+        "2026-07-07T00:00:00+00:00,2026-07-07T00:00:00+00:00,1\n",
         encoding="utf-8",
     )
     (cumulative_database / "evidence_records.jsonl").write_text(
         json.dumps(
             {
-                "evidence_id": "E-0001",
+                "evidence_id": "rec_001",
                 "canonical_doi": "10.1000/demo",
                 "canonical_title": "Demo title",
-                "first_seen_run_id": "123-1",
-                "latest_seen_run_id": "123-1",
+                "first_seen_run_id": "run-001",
+                "latest_seen_run_id": "run-001",
+                "first_seen_at_utc": "2026-07-07T00:00:00+00:00",
+                "latest_seen_at_utc": "2026-07-07T00:00:00+00:00",
+                "record_recurrence_count": 1,
                 "providers_seen": "crossref",
                 "record_novelty_status": "new_record",
             }
@@ -140,9 +146,9 @@ def _seed_minimal_outputs(repo_root: Path) -> None:
     (cumulative_database / "evidence_observations.jsonl").write_text(
         json.dumps(
             {
-                "evidence_id": "E-0001",
-                "run_id": "123-1",
-                "observed_at_utc": "2026-07-01T00:00:00+00:00",
+                "evidence_id": "rec_001",
+                "run_id": "run-001",
+                "observed_at_utc": "2026-07-07T00:00:00+00:00",
             }
         )
         + "\n",
@@ -1575,7 +1581,13 @@ def test_preflight_requires_supporting_evidence_record_projections(
     ).exists()
 
 
-@pytest.mark.parametrize("corruption", ["missing", "malformed"])
+@pytest.mark.parametrize(
+    "corruption",
+    [
+        "missing", "malformed", "empty", "empty_object", "unknown_evidence",
+        "missing_run", "invalid_time", "wrong_endpoint", "duplicate_observation",
+    ],
+)
 def test_preflight_requires_parseable_observation_timeline(
     tmp_path: Path, corruption: str
 ) -> None:
@@ -1587,8 +1599,26 @@ def test_preflight_requires_parseable_observation_timeline(
     timeline = repo_root / "outputs/cumulative_database/evidence_observations.jsonl"
     if corruption == "missing":
         timeline.unlink()
-    else:
+    elif corruption == "malformed":
         timeline.write_text("{not json\n", encoding="utf-8")
+    elif corruption == "empty":
+        timeline.write_text("", encoding="utf-8")
+    elif corruption == "empty_object":
+        timeline.write_text("{}\n", encoding="utf-8")
+    else:
+        observation = json.loads(timeline.read_text(encoding="utf-8"))
+        if corruption == "unknown_evidence":
+            observation["evidence_id"] = "not-retained"
+        elif corruption == "missing_run":
+            del observation["run_id"]
+        elif corruption == "invalid_time":
+            observation["observed_at_utc"] = "not-a-timestamp"
+        elif corruption == "wrong_endpoint":
+            observation["observed_at_utc"] = "2026-07-02T00:00:00+00:00"
+        payload = json.dumps(observation) + "\n"
+        if corruption == "duplicate_observation":
+            payload += payload
+        timeline.write_text(payload, encoding="utf-8")
 
     output_dir = tmp_path / "release_out"
     exit_code = module.main(
@@ -1599,6 +1629,8 @@ def test_preflight_requires_parseable_observation_timeline(
             str(output_dir),
             "--version-tag",
             "v-timeline-required",
+            "--source-commit-sha",
+            "fixture-source-commit",
             "--include-xlsx",
             "false",
             "--include-sav",
@@ -1610,3 +1642,44 @@ def test_preflight_requires_parseable_observation_timeline(
     assert not (
         output_dir / "morskamary_cumulative_evidence_v-timeline-required.zip"
     ).exists()
+
+
+def test_empty_observation_timeline_requires_empty_evidence(tmp_path: Path) -> None:
+    module = _load_module()
+    timeline = tmp_path / "evidence_observations.jsonl"
+    timeline.write_text("", encoding="utf-8")
+    assert module._validate_observation_timeline(
+        timeline, evidence_records=[], reviewed_fragments=[]
+    ) == []
+
+
+def test_package_rejects_reviewed_fragment_outside_observation_history(
+    tmp_path: Path,
+) -> None:
+    module = _load_module()
+    timeline = tmp_path / "evidence_observations.jsonl"
+    timeline.write_text(
+        json.dumps({
+            "evidence_id": "rec_001", "run_id": "run-001",
+            "observed_at_utc": "2026-07-07T00:00:00+00:00",
+        }) + "\n", encoding="utf-8",
+    )
+    evidence = {
+        "evidence_id": "rec_001", "first_seen_run_id": "run-001",
+        "latest_seen_run_id": "run-001", "record_recurrence_count": 1,
+        "first_seen_at_utc": "2026-07-07T00:00:00+00:00",
+        "latest_seen_at_utc": "2026-07-07T00:00:00+00:00",
+    }
+    fragment = {
+        "fragment_id": "fragment:fixture", "evidence_id": "rec_001",
+        "run_id": "run-not-observed",
+        "source_retrieved_at_utc": "2026-07-07T00:00:00+00:00",
+    }
+    errors = module._validate_observation_timeline(
+        timeline, evidence_records=[evidence], reviewed_fragments=[fragment]
+    )
+    assert any("fragment is absent" in error for error in errors)
+    fragment["run_id"] = "run-001"
+    assert module._validate_observation_timeline(
+        timeline, evidence_records=[evidence], reviewed_fragments=[fragment]
+    ) == []

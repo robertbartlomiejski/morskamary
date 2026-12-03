@@ -566,6 +566,37 @@ def test_demand_strength_weights_sum_to_one() -> None:
     assert round(0.30 + 0.20 + 0.20 + 0.15 + 0.15, 6) == 1.0
 
 
+@pytest.mark.parametrize("status", ["rejected", "review_required", "superseded"])
+@pytest.mark.parametrize("future", [False, True])
+def test_layer4_checks_inactive_decision_time_before_status_filtering(
+    tmp_path: Path, status: str, future: bool
+) -> None:
+    rows = _accepted_canonical_lineage_rows()
+    prior = rows["validation_decisions"][0]
+    later = {
+        **prior,
+        "validation_decision_id": "decision:later:002",
+        "decision_status": status,
+        "decision_at_utc": (
+            "2026-07-20T00:00:00+00:00"
+            if future else "2026-07-12T00:00:00+00:00"
+        ),
+        "canonical_label": "",
+        "decision_reason": "Later review withdraws the accepted fixture.",
+        "superseded_validation_decision_id": prior["validation_decision_id"],
+    }
+    _rehash_decision(later)
+    rows["validation_decisions"].append(later)
+    rows["canonical_competences"] = []
+    rows["sector_competence_assignments"] = []
+    if future:
+        with pytest.raises(DerivedAnalysisError, match="dated after"):
+            _build_accepted_canonical_lineage(tmp_path, rows)
+    else:
+        result = _build_accepted_canonical_lineage(tmp_path, rows)
+        assert result.derived_demands == []
+
+
 def test_derived_demand_columns_are_deterministic() -> None:
     assert isinstance(DERIVED_DEMAND_COLUMNS, tuple)
     assert len(DERIVED_DEMAND_COLUMNS) >= 20

@@ -55,6 +55,10 @@ from pypdf import PdfReader  # noqa: E402
 from src.scientific_sources.cumulative_scientific_database import (  # noqa: E402
     EVIDENCE_OBSERVATIONS_JSONL,
 )
+from src.scientific_sources.derived_competence_analysis import (  # noqa: E402
+    DerivedAnalysisError,
+    validate_retained_observation_timeline,
+)
 from src.scientific_sources.publication_readiness import (  # noqa: E402
     aggregate_readiness,
     current_run_identity,
@@ -2703,12 +2707,30 @@ def main(argv: Optional[List[str]] = None) -> int:
         jsonl_rows[name] = rows
         jsonl_line_numbers[name] = line_numbers
         missing_required.extend(errors)
-    # The observation timeline is not a schema-v2 entity, but it must parse so
-    # Layer 4 cross-cutoff values stay reproducible from the package.
-    _, _, observation_errors = _load_jsonl_rows(
+    # Apply the same retained-history contract as Layer 4 before publication.
+    observation_rows, _, observation_errors = _load_jsonl_rows(
         database_dir / EVIDENCE_OBSERVATIONS_JSONL
     )
     missing_required.extend(observation_errors)
+    if not observation_errors:
+        reviewed_fragment_ids = {
+            fragment_id
+            for decision in jsonl_rows.get("validation_decisions.jsonl", [])
+            for fragment_id in str(decision.get("fragment_ids") or "").split("|")
+            if fragment_id
+        }
+        try:
+            validate_retained_observation_timeline(
+                evidence_records=jsonl_rows.get("evidence_records.jsonl", []),
+                evidence_observations=observation_rows,
+                reviewed_fragments=[
+                    fragment
+                    for fragment in jsonl_rows.get("evidence_fragments.jsonl", [])
+                    if fragment.get("fragment_id") in reviewed_fragment_ids
+                ],
+            )
+        except DerivedAnalysisError as exc:
+            missing_required.append(f"invalid_observation_timeline:{exc}")
 
     missing_required.extend(
         _validate_schema_v2_json_schema(

@@ -1,3 +1,10 @@
+2026-12-03 — validate MOR-32 retained lineage before publication
+- Retain accepted unbound evidence without inventing a sector-axis demand; malformed axis name/code pairs still fail closed.
+- Reuse Layer-4 observation endpoint, recurrence and reviewed-fragment checks in both cumulative release packagers, including empty-history and corrupt-history regressions.
+- Reject future-dated reviewer decisions before status or supersession filtering so historical materialization cannot silently apply a later rejection.
+- Cover source-occurrence multiplicity, identical text in distinct fields and observations, and an unbound match next to an unrelated axis-bearing sentence.
+- Preserve classifier rules, retained source inputs, archives, existing decisions and H1/H2/H3 claims; existing regenerated-output PR #321 remains a separate integration dependency.
+
 2026-11-19 — address remaining PR #308 review findings
 - Stage the first static reproducibility run into failure diagnostics when it exists.
 - Require a present, parseable, checksummed evidence_observations.jsonl in both release packagers; absence or malformed lines fail before publication.
