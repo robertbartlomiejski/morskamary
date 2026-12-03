@@ -30,6 +30,9 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, cast
 
+from src.scientific_sources.retrieval_trace import record_page
+
+from src.scientific_sources.attempt_budget import governed_urlopen
 from src.scientific_sources.base import BaseProvider
 from src.scientific_sources.models import (
     LiteratureRecord,
@@ -102,7 +105,7 @@ class ElsevierScopusProvider(BaseProvider):
         req = urllib.request.Request(
             url, headers={"X-ELS-APIKey": self._api_key, "Accept": "application/json"}
         )
-        with urllib.request.urlopen(req, timeout=12) as resp:
+        with governed_urlopen(req, timeout=12, provider="scopus") as resp:
             payload = json.loads(resp.read().decode())
         return cast(Dict[str, Any], payload)
 
@@ -624,16 +627,19 @@ class ElsevierScopusProvider(BaseProvider):
                 try:
                     physical_request_count += 1
                     payload = self._request_json(url)
-                except urllib.error.HTTPError as exc:
-                    result = self._http_error_result(
-                        f"search projected_query={projected_query!r}",
-                        exc,
-                        physical_request_count=physical_request_count,
-                    )
-                    _pag_status = (
-                        "rate_limited"
-                        if result.rate_limit_status == "rate-limited"
-                        else "failed"
+                except Exception as exc:
+                    if isinstance(exc, urllib.error.HTTPError):
+                        result = self._http_error_result(
+                            f"search projected_query={projected_query!r}", exc,
+                            physical_request_count=physical_request_count,
+                        )
+                    else:
+                        result = ProviderResult(
+                            errors=[f"Scopus search error: {exc} (projected_query={projected_query!r})"],
+                            physical_request_count=physical_request_count,
+                        )
+                    failure_status = (
+                        "rate_limited" if result.rate_limit_status == "rate-limited" else "failed"
                     )
                     page_diagnostics.append(
                         {
@@ -645,7 +651,7 @@ class ElsevierScopusProvider(BaseProvider):
                             "requested_rows": count,
                             "returned_rows": 0,
                             "normalized_rows": 0,
-                            "pagination_status": _pag_status,
+                            "pagination_status": failure_status,
                             "rate_limit_status": result.rate_limit_status,
                             "errors": "|".join(result.errors),
                             "warnings": "|".join(result.warnings),
@@ -668,30 +674,7 @@ class ElsevierScopusProvider(BaseProvider):
                             page_diagnostics, safe_pages, safe_rows
                         )
                     return result
-                except Exception as exc:
-                    result = ProviderResult(
-                        records=records,
-                        errors=[
-                            f"Scopus search error: {exc} (projected_query={projected_query!r})"
-                        ],
-                        warnings=warnings,
-                        provenance=provenance,
-                        raw_payload=(
-                            {
-                                "payload_kind": _SCOPUS_PAYLOAD_KIND,
-                                "physical_requests": raw_pages,
-                            }
-                            if raw_pages
-                            else None
-                        ),
-                        page_diagnostics=page_diagnostics,
-                        physical_request_count=physical_request_count,
-                    )
-                    if legacy_api:
-                        return result, self._legacy_page_diagnostics(
-                            page_diagnostics, safe_pages, safe_rows
-                        )
-                    return result
+                record_page("scopus", logical_page, chunk_index, count, start, payload)
                 items = payload.get("search-results", {}).get("entry", [])
                 if not isinstance(items, list):
                     items = []
@@ -771,6 +754,10 @@ class ElsevierScopusProvider(BaseProvider):
             if not entries:
                 continue
             first = dict(entries[0])
+            terminal = entries[-1]
+            if terminal["pagination_status"] in {"failed", "rate_limited"}:
+                for field in ("pagination_status", "rate_limit_status", "errors", "warnings"):
+                    first[field] = terminal[field]
             first["physical_requests"] = len(entries)
             first["returned_rows"] = sum(
                 int(row.get("returned_rows", 0) or 0) for row in entries
