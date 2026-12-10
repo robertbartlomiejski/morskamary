@@ -55,6 +55,7 @@ jobs:
               raise SystemExit("\n".join(errors))
           print(f"MOR-26 route audit: PASS ({len(findings)} reviewed findings)")
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: mor26-route-audit-${{ github.run_attempt }}
           path: mor26-route-audit.json

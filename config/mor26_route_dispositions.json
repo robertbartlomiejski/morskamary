@@ -38,6 +38,13 @@
       "source_git_blob_sha1": "d93bdd9ca4a16a0baf19377699a2ee115d783552"
     },
     {
+      "key": "scripts/retain_failed_acquisition.py|UNVERIFIED argv",
+      "classification": "NON_NETWORK_LOCAL_PROCESS",
+      "scientific_provider_http_reachable": false,
+      "rationale": "The only subprocess executable is openssl. Call sites are local x509 parsing/expiry checks and CMS AES-256-GCM encryption using local certificate/archive paths or bytes. No network client, URL, provider request or arbitrary executable is accepted.",
+      "source_git_blob_sha1": "6d1a33d07a1f0e7ea59159f92e7cb0f3ab7f9bb7"
+    },
+    {
       "key": "scripts/sync_audit.py|UNVERIFIED argv",
       "classification": "NON_NETWORK_LOCAL_PROCESS",
       "scientific_provider_http_reachable": false,

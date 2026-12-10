@@ -35,11 +35,12 @@ REVOKE ALL (acquisition_id, budget_id, schema_version, budget_sha256,
     ON mor26_private.authorizations
     FROM mor26_acceptance_runtime, mor26_acceptance_authorizer;
 REVOKE ALL (acquisition_id, budget_id, seq, attempt_id, provider, purpose, status,
-    outcome, http_status, reserved_at, completed_at, global_count_after, provider_count_after)
+    outcome, http_status, reserved_at, completed_at, global_count_after, provider_count_after,
+    workflow_run_id, run_attempt)
     ON mor26_private.attempts
     FROM mor26_acceptance_runtime, mor26_acceptance_authorizer;
 REVOKE ALL (id, acquisition_id, budget_id, provider, purpose, reason, refused_at,
-    global_count, provider_count) ON mor26_private.refusals
+    global_count, provider_count, workflow_run_id, run_attempt) ON mor26_private.refusals
     FROM mor26_acceptance_runtime, mor26_acceptance_authorizer;
 REVOKE ALL (acquisition_id, budget_id, contender, reached_at)
     ON mor26_private.rendezvous

@@ -26,6 +26,8 @@ from src.scientific_sources.attempt_budget import (
     Reservation,
     _PROVIDER_RE,
     _utc_now,
+    _valid_completion_metadata,
+    _valid_execution_origin,
 )
 
 
@@ -129,7 +131,8 @@ class PostgresAttemptLedger:
     def _validated_counts(self, cur: Any) -> tuple[int, Dict[str, int]]:
         cur.execute(
             "SELECT seq, provider, purpose, status, outcome,"
-            " global_count_after, provider_count_after"
+            " global_count_after, provider_count_after, http_status, reserved_at, completed_at,"
+            " attempt_id, workflow_run_id, run_attempt"
             " FROM mor26_private.attempts"
             " WHERE acquisition_id=%s AND budget_id=%s ORDER BY seq",
             self._key,
@@ -137,24 +140,34 @@ class PostgresAttemptLedger:
         rows = cur.fetchall()
         per_provider: Dict[str, int] = {}
         for index, row in enumerate(rows, 1):
-            seq, provider, purpose, status, outcome, global_count, provider_count = row
+            (seq, provider, purpose, status, outcome, global_count, provider_count,
+             http_status, reserved_at, completed_at, attempt_id, workflow_run_id, run_attempt) = row
+            if not isinstance(provider, str) or not _PROVIDER_RE.fullmatch(provider):
+                raise LedgerCorruptError("shared ledger provider label is invalid")
             per_provider[provider] = per_provider.get(provider, 0) + 1
             if (
                 seq != index
                 or global_count != index
                 or provider_count != per_provider[provider]
-                or provider not in self.budget.provider_ceilings
                 or purpose not in PURPOSES
-                or status not in ("reserved", "completed")
-                or (status == "completed" and outcome not in OUTCOMES)
-                or (status == "reserved" and outcome is not None)
+                or attempt_id != f"{self.budget.budget_id}:{index:06d}"
+                or not _valid_completion_metadata(status, outcome, http_status, reserved_at, completed_at)
+                or not _valid_execution_origin(workflow_run_id, run_attempt)
             ):
                 raise LedgerCorruptError("shared ledger attempt rows are inconsistent")
         if len(rows) > self.budget.maximum_total_physical_attempts:
             raise LedgerCorruptError("shared ledger exceeds global ceiling")
         for provider, used in per_provider.items():
-            if used > self.budget.provider_ceilings[provider]:
+            ceiling = self.budget.provider_ceilings.get(provider)
+            if ceiling is not None and used > ceiling:
                 raise LedgerCorruptError("shared ledger exceeds provider ceiling")
+        cur.execute(
+            "SELECT workflow_run_id, run_attempt FROM mor26_private.refusals"
+            " WHERE acquisition_id=%s AND budget_id=%s",
+            self._key,
+        )
+        if any(not _valid_execution_origin(*row) for row in cur.fetchall()):
+            raise LedgerCorruptError("shared ledger refusal execution provenance is invalid")
         return len(rows), per_provider
 
     def initialize(self) -> None:
@@ -177,13 +190,12 @@ class PostgresAttemptLedger:
 
     def reserve(self, provider: str, purpose: str) -> Reservation:
         """Commit a counted reservation before returning control to HTTP transport."""
+        if not _valid_execution_origin(self.budget.workflow_run_id, self.budget.run_attempt):
+            raise BudgetConfigurationError("attempt execution provenance is invalid")
         if purpose not in PURPOSES:
             raise BudgetConfigurationError("unknown physical attempt purpose")
-        if (
-            not _PROVIDER_RE.fullmatch(provider)
-            or provider not in self.budget.provider_ceilings
-        ):
-            raise BudgetConfigurationError("provider lacks an approved ceiling")
+        if not isinstance(provider, str) or not _PROVIDER_RE.fullmatch(provider):
+            raise BudgetConfigurationError("attempt provider label is invalid")
         if not self._verified:
             self.verify()
         result: Optional[Reservation] = None
@@ -196,19 +208,20 @@ class PostgresAttemptLedger:
                     self._check_authorization(cur, lock=True)
                     total, per_provider = self._validated_counts(cur)
                     used = per_provider.get(provider, 0)
+                    ceiling = self.budget.provider_ceilings.get(provider)
                     reason = None
                     if total >= self.budget.maximum_total_physical_attempts:
                         reason = REFUSAL_GLOBAL
-                    elif used >= self.budget.provider_ceilings[provider]:
+                    elif ceiling is not None and used >= ceiling:
                         reason = REFUSAL_PROVIDER
                     if reason is not None:
                         cur.execute(
                             "INSERT INTO mor26_private.refusals"
                             " (acquisition_id,budget_id,provider,purpose,reason,"
-                            " refused_at,global_count,provider_count)"
-                            " VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
+                            " refused_at,global_count,provider_count,workflow_run_id,run_attempt)"
+                            " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                             (*self._key, provider, purpose, reason,
-                             _utc_now(), total, used),
+                             _utc_now(), total, used, self.budget.workflow_run_id, self.budget.run_attempt),
                         )
                         refusal = reason, total
                     else:
@@ -217,10 +230,11 @@ class PostgresAttemptLedger:
                             "INSERT INTO mor26_private.attempts"
                             " (acquisition_id,budget_id,seq,attempt_id,provider,"
                             " purpose,status,reserved_at,global_count_after,"
-                            " provider_count_after)"
-                            " VALUES (%s,%s,%s,%s,%s,%s,'reserved',%s,%s,%s)",
+                            " provider_count_after,workflow_run_id,run_attempt)"
+                            " VALUES (%s,%s,%s,%s,%s,%s,'reserved',%s,%s,%s,%s,%s)",
                             (*self._key, total + 1, attempt_id, provider, purpose,
-                             _utc_now(), total + 1, used + 1),
+                             _utc_now(), total + 1, used + 1,
+                             self.budget.workflow_run_id, self.budget.run_attempt),
                         )
                         result = Reservation(
                             attempt_id, provider, purpose, total + 1, used + 1
@@ -282,7 +296,7 @@ class PostgresAttemptLedger:
                     cur.execute(
                         "SELECT attempt_id,provider,purpose,status,outcome,"
                         " http_status,reserved_at,completed_at,"
-                        " global_count_after,provider_count_after"
+                        " global_count_after,provider_count_after,workflow_run_id,run_attempt"
                         " FROM mor26_private.attempts"
                         " WHERE acquisition_id=%s AND budget_id=%s ORDER BY seq",
                         self._key,
@@ -290,7 +304,7 @@ class PostgresAttemptLedger:
                     attempts = cur.fetchall()
                     cur.execute(
                         "SELECT provider,purpose,reason,refused_at,"
-                        " global_count,provider_count"
+                        " global_count,provider_count,workflow_run_id,run_attempt"
                         " FROM mor26_private.refusals"
                         " WHERE acquisition_id=%s AND budget_id=%s ORDER BY id",
                         self._key,

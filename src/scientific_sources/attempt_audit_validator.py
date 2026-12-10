@@ -6,7 +6,7 @@ import os
 import re
 from bisect import bisect_right
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, List
 
 from src.scientific_sources.attempt_budget import (
@@ -33,6 +33,7 @@ _REFUSAL_FIELDS = {
     "provider", "purpose", "stop_reason", "refused_at_utc",
     "global_count", "provider_count",
 }
+_ORIGIN_FIELDS = {"workflow_run_id", "run_attempt"}
 _COUNTER_FIELDS = {
     "reserved_total", "remaining_global", "completed", "unresolved",
     "refused_total", "by_provider",
@@ -40,7 +41,9 @@ _COUNTER_FIELDS = {
 _PROVIDER_COUNTER_FIELDS = {"ceiling", "reserved", "refused", "outcomes"}
 _CONTROL_FIELDS = {"logical_page_budget", "attempts_are_never_refunded"}
 _PROVIDER_LABEL = re.compile(r"[a-z][a-z0-9_]{0,63}")
-# Fixed v2 producer statement; a valid audit never claims empirical support.
+_RUN_ID = re.compile(r"[A-Za-z0-9._-]{1,128}")
+_LEGACY_AUDIT_SCHEMA_VERSION = "physical_attempt_audit/2"
+# Fixed producer statement; a valid audit never claims empirical support.
 _EVIDENCE_BOUNDARY = (
     "Operational acquisition-control audit only; contains no query text, "
     "URLs, headers, credentials or provider payloads and makes no "
@@ -64,6 +67,20 @@ def _provider_label(value: Any) -> bool:
     return isinstance(value, str) and _PROVIDER_LABEL.fullmatch(value) is not None
 
 
+def _execution_origin(row: dict[str, Any]) -> bool:
+    """Validate stored origin without relabelling earlier runs as the audit run.
+
+    Empty run identity and attempt zero may represent explicitly unknown legacy
+    provenance. They do not claim that the current runner made the reservation.
+    """
+    run_id = row.get("workflow_run_id")
+    return (
+        isinstance(run_id, str)
+        and (not run_id or _RUN_ID.fullmatch(run_id) is not None)
+        and _count(row.get("run_attempt"))
+    )
+
+
 def _utc_timestamp(value: Any) -> bool:
     """Accept real UTC timestamps without arbitrary text or local-time ambiguity."""
     match = _UTC_TIMESTAMP.fullmatch(value) if isinstance(value, str) else None
@@ -80,8 +97,15 @@ def _utc_timestamp(value: Any) -> bool:
     return True
 
 
-def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
-    """Return human-readable errors only, never raw or secret-bearing content."""
+def verify_audit_file(
+    path: str | os.PathLike[str], *, allow_legacy: bool = False,
+) -> List[str]:
+    """Validate current audits; opt in explicitly to read-only historical v2 checks.
+
+    Operational callers remain strict by default. Legacy validation retains the
+    original row schema and does not invent per-execution provenance. Errors
+    contain neither raw nor secret-bearing content.
+    """
     try:
         raw = Path(path).read_bytes()
         text = raw.decode("utf-8", errors="strict")
@@ -99,7 +123,11 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
     }
     if set(audit) != expected_keys:
         errors.append("audit top-level keys mismatch")
-    if audit.get("schema_version") != AUDIT_SCHEMA_VERSION:
+    legacy = (
+        allow_legacy
+        and audit.get("schema_version") == _LEGACY_AUDIT_SCHEMA_VERSION
+    )
+    if audit.get("schema_version") != AUDIT_SCHEMA_VERSION and not legacy:
         errors.append("audit schema mismatch")
     if audit.get("evidence_boundary") != _EVIDENCE_BOUNDARY:
         errors.append("audit operational evidence boundary mismatch")
@@ -120,6 +148,7 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
         audit.get("acquisition_id") != budget.acquisition_id
         or audit.get("budget_id") != budget.budget_id
         or audit.get("workflow_run_id") != budget.workflow_run_id
+        or not _count(audit.get("run_attempt"))
         or audit.get("run_attempt") != budget.run_attempt
         or audit.get("budget_sha256") != budget.sha256()
     ):
@@ -128,7 +157,8 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
     if (
         not isinstance(location, str)
         or location.startswith(("/", "\\"))
-        or ".." in location.split("/")
+        or bool(PureWindowsPath(location).drive)
+        or ".." in location.replace("\\", "/").split("/")
     ):
         errors.append("audit ledger path is invalid")
     reservations = audit.get("reservations")
@@ -145,8 +175,9 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
     outcomes_by_provider: dict[str, dict[str, int]] = {}
     seen_ids: set[str] = set()
     completed = 0
+    origin_fields = set() if legacy else _ORIGIN_FIELDS
     for idx, row in enumerate(reservations, 1):
-        if not _exact_fields(row, _RESERVATION_FIELDS):
+        if not _exact_fields(row, _RESERVATION_FIELDS | origin_fields):
             errors.append("audit reservation schema mismatch")
             continue
         provider = row.get("provider")
@@ -158,7 +189,9 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
             or purpose not in PURPOSES
             or status not in ("reserved", "completed")
             or not _plain_text(attempt_id)
+            or attempt_id != f"{budget.budget_id}:{idx:06d}"
             or attempt_id in seen_ids
+            or (not legacy and not _execution_origin(row))
             or not _utc_timestamp(row.get("reserved_at_utc"))
             or (
                 status == "completed"
@@ -224,13 +257,14 @@ def verify_audit_file(path: str | os.PathLike[str]) -> List[str]:
     refused_by_provider: dict[str, int] = {}
     previous_global_count = 0
     for row in refusals:
-        if not _exact_fields(row, _REFUSAL_FIELDS):
+        if not _exact_fields(row, _REFUSAL_FIELDS | origin_fields):
             errors.append("audit refusal schema mismatch")
             continue
         provider = row.get("provider")
         reason = row.get("stop_reason")
         if (
             not _provider_label(provider)
+            or (not legacy and not _execution_origin(row))
             or row.get("purpose") not in PURPOSES
             or reason not in (REFUSAL_GLOBAL, REFUSAL_PROVIDER)
             or not _count(row.get("global_count"))

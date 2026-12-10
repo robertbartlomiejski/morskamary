@@ -23,8 +23,8 @@ from typing import Any, Dict, List, Optional, cast
 
 from src.scientific_sources.retrieval_trace import record_page
 
-from src.scientific_sources.attempt_budget import attempt_context, governed_urlopen
-from src.scientific_sources.base import BaseProvider
+from src.scientific_sources.attempt_budget import AttemptBudgetError, attempt_context, governed_urlopen
+from src.scientific_sources.base import BaseProvider, retain_provider_partial
 from src.scientific_sources.models import (
     LiteratureRecord,
     ProviderResult,
@@ -348,6 +348,12 @@ class OpenAlexProvider(BaseProvider):
                 ):
                     payload = self._request_json(url)
                 return payload, warnings, None, None, physical_request_count
+            except AttemptBudgetError as exc:
+                # Preserve actual dispatched retries; the refused request did
+                # not cross the physical HTTP boundary.
+                setattr(exc, "budget_stop_request_count", physical_request_count - 1)
+                setattr(exc, "budget_stop_retry_warnings", list(warnings))
+                raise
             except urllib.error.HTTPError as exc:
                 if exc.code == 429:
                     retry_after = self._retry_after_seconds(
@@ -523,16 +529,29 @@ class OpenAlexProvider(BaseProvider):
                 sort_strategy=sort_strategy,
                 time_window=time_window,
             )
-            (
-                payload,
-                retry_warnings,
-                terminal_error,
-                rate_status,
-                page_physical_request_count,
-            ) = self._request_json_with_backoff(
-                url=url,
-                context_label=f"search page {logical_page}",
-            )
+            try:
+                (
+                    payload,
+                    retry_warnings,
+                    terminal_error,
+                    rate_status,
+                    page_physical_request_count,
+                ) = self._request_json_with_backoff(
+                    url=url,
+                    context_label=f"search page {logical_page}",
+                )
+            except AttemptBudgetError as exc:
+                retain_provider_partial(exc, ProviderResult(
+                    records=records,
+                    provenance=provenance,
+                    warnings=warnings + getattr(exc, "budget_stop_retry_warnings", []),
+                    raw_payload={"payload_kind": _PAYLOAD_KIND, "pages": retained_pages} if retained_pages else None,
+                    page_diagnostics=page_diagnostics,
+                    physical_request_count=physical_request_count + getattr(
+                        exc, "budget_stop_request_count", 0
+                    ),
+                ))
+                raise
             physical_request_count += page_physical_request_count
             warnings.extend(retry_warnings)
             if terminal_error:

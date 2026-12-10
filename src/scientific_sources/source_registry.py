@@ -38,7 +38,7 @@ from src.scientific_sources.web_of_science import WebOfScienceProvider
 
 
 class ProviderBatchBudgetStop(AttemptBudgetError):
-    """Budget stop carrying provider results completed before the stop."""
+    """Fatal budget stop carrying completed pages, including an interrupted provider."""
 
     code = "provider_batch_budget_stop"
 
@@ -159,6 +159,9 @@ class SourceRegistry:
                             status = "completed"
                         trace.status(name, status)
             except AttemptBudgetError as exc:
+                partial = getattr(exc, "partial_provider_result", None)
+                if isinstance(partial, ProviderResult):
+                    completed.append((provider.capability.name, partial))
                 raise ProviderBatchBudgetStop(exc, completed) from None
             completed.append((provider.capability.name, result))
         return [result for _, result in completed]

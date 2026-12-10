@@ -39,7 +39,7 @@ from src.scientific_sources.retrieval_trace import record_reservation
 
 BUDGET_SCHEMA_VERSION = "physical_attempt_budget/2"
 LEDGER_SCHEMA_VERSION = "physical_attempt_ledger/2"
-AUDIT_SCHEMA_VERSION = "physical_attempt_audit/2"
+AUDIT_SCHEMA_VERSION = "physical_attempt_audit/3"
 
 ENV_BUDGET_FILE = "ATTEMPT_BUDGET_FILE"
 ENV_LEDGER_PATH = "ATTEMPT_LEDGER_PATH"
@@ -120,6 +120,51 @@ def _strict_count(value: object, label: str) -> int:
 
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
+_UTC_TIMESTAMP_RE = re.compile(
+    r"(?P<seconds>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})"
+    r"(?:\.(?P<fraction>[0-9]{1,6}))?(?:Z|\+00:00)"
+)
+
+
+def _ledger_timestamp(value: Any) -> Optional[datetime]:
+    """Parse bounded UTC syntax without accepting arbitrary persisted text."""
+    match = _UTC_TIMESTAMP_RE.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        return None
+    fraction = (match.group("fraction") or "").ljust(6, "0")
+    try:
+        return datetime.fromisoformat(f"{match.group('seconds')}.{fraction}+00:00")
+    except ValueError:
+        return None
+
+
+def _valid_execution_origin(workflow_run_id: Any, run_attempt: Any) -> bool:
+    """Empty/zero preserves unknown legacy provenance, never the current run."""
+    return (
+        isinstance(workflow_run_id, str)
+        and (not workflow_run_id or _TOKEN_RE.fullmatch(workflow_run_id) is not None)
+        and type(run_attempt) is int
+        and run_attempt >= 0
+    )
+
+
+def _valid_completion_metadata(
+    status: Any, outcome: Any, http_status: Any, reserved_at: Any, completed_at: Any
+) -> bool:
+    reserved = _ledger_timestamp(reserved_at)
+    if reserved is None:
+        return False
+    if status == "reserved":
+        return outcome is None and http_status is None and completed_at is None
+    completed = _ledger_timestamp(completed_at)
+    return (
+        status == "completed"
+        and isinstance(outcome, str)
+        and outcome in OUTCOMES
+        and (http_status is None or (type(http_status) is int and 100 <= http_status <= 599))
+        and completed is not None
+        and completed >= reserved
+    )
 
 
 @dataclass(frozen=True)
@@ -245,7 +290,9 @@ CREATE TABLE attempts(
     reserved_at TEXT NOT NULL,
     completed_at TEXT,
     global_count_after INTEGER NOT NULL,
-    provider_count_after INTEGER NOT NULL
+    provider_count_after INTEGER NOT NULL,
+    workflow_run_id TEXT NOT NULL DEFAULT '',
+    run_attempt INTEGER NOT NULL DEFAULT 0 CHECK(run_attempt >= 0)
 );
 CREATE TABLE refusals(
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -254,7 +301,9 @@ CREATE TABLE refusals(
     reason TEXT NOT NULL,
     refused_at TEXT NOT NULL,
     global_count INTEGER NOT NULL,
-    provider_count INTEGER NOT NULL
+    provider_count INTEGER NOT NULL,
+    workflow_run_id TEXT NOT NULL DEFAULT '',
+    run_attempt INTEGER NOT NULL DEFAULT 0 CHECK(run_attempt >= 0)
 );
 CREATE TRIGGER attempts_no_delete BEFORE DELETE ON attempts
 BEGIN SELECT RAISE(ABORT, 'attempts are append-only: no refunds'); END;
@@ -265,13 +314,24 @@ BEGIN SELECT RAISE(ABORT, 'attempt reservation fields are immutable'); END;
 CREATE TRIGGER attempts_no_reopen BEFORE UPDATE ON attempts
 WHEN OLD.status = 'completed'
 BEGIN SELECT RAISE(ABORT, 'completed attempts are immutable'); END;
+CREATE TRIGGER attempts_immutable_origin
+BEFORE UPDATE OF workflow_run_id, run_attempt ON attempts
+BEGIN SELECT RAISE(ABORT, 'attempt execution origin is immutable'); END;
+CREATE TRIGGER refusals_no_update BEFORE UPDATE ON refusals
+BEGIN SELECT RAISE(ABORT, 'refusal history is immutable'); END;
+CREATE TRIGGER refusals_no_delete BEFORE DELETE ON refusals
+BEGIN SELECT RAISE(ABORT, 'refusal history is immutable'); END;
 """
 
 _EXPECTED_TRIGGERS = {
-    "attempts_no_delete",
-    "attempts_immutable_identity",
-    "attempts_no_reopen",
+    "attempts_no_delete": "attempts",
+    "attempts_immutable_identity": "attempts",
+    "attempts_no_reopen": "attempts",
+    "attempts_immutable_origin": "attempts",
+    "refusals_no_update": "refusals",
+    "refusals_no_delete": "refusals",
 }
+_ORIGIN_TRIGGERS = {"attempts_immutable_origin", "refusals_no_update", "refusals_no_delete"}
 
 
 def _trigger_sql_tokens(sql: str) -> tuple[str, ...]:
@@ -340,7 +400,26 @@ class AttemptLedger:
                         ("created_at", _utc_now()),
                     ],
                 )
+            else:
+                # Only this explicit initializer may upgrade a known legacy
+                # schema. Validate its existing history and authorization first;
+                # ALTER preserves all counters and records unknown old origins.
+                self._verify_connection(conn, allow_legacy_origin=True)
+                if self._legacy_origin_schema(conn):
+                    for table in ("attempts", "refusals"):
+                        conn.execute(f"ALTER TABLE {table} ADD COLUMN workflow_run_id TEXT NOT NULL DEFAULT ''")
+                        conn.execute(
+                            f"ALTER TABLE {table} ADD COLUMN run_attempt INTEGER NOT NULL DEFAULT 0"
+                            " CHECK(run_attempt >= 0)"
+                        )
+                    for statement in _split_ddl(_LEDGER_DDL):
+                        if statement.startswith("CREATE TRIGGER ") and statement.split()[2] in _ORIGIN_TRIGGERS:
+                            conn.execute(statement)
             conn.execute("COMMIT")
+        except AttemptBudgetError:
+            with contextlib.suppress(sqlite3.Error):
+                conn.execute("ROLLBACK")
+            raise
         except sqlite3.Error:
             with contextlib.suppress(sqlite3.Error):
                 conn.execute("ROLLBACK")
@@ -363,7 +442,20 @@ class AttemptLedger:
             conn.close()
         self._verified = True
 
-    def _verify_connection(self, conn: sqlite3.Connection) -> None:
+    @staticmethod
+    def _legacy_origin_schema(conn: sqlite3.Connection) -> bool:
+        present = [
+            {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+            & {"workflow_run_id", "run_attempt"}
+            for table in ("attempts", "refusals")
+        ]
+        if all(not columns for columns in present):
+            return True
+        if any(columns != {"workflow_run_id", "run_attempt"} for columns in present):
+            raise LedgerCorruptError("attempt ledger execution provenance schema is incomplete")
+        return False
+
+    def _verify_connection(self, conn: sqlite3.Connection, *, allow_legacy_origin: bool = False) -> None:
         if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise LedgerCorruptError("attempt ledger failed integrity_check")
         tables = {
@@ -374,6 +466,9 @@ class AttemptLedger:
         }
         if not {"meta", "attempts", "refusals"} <= tables:
             raise LedgerCorruptError("attempt ledger schema is incomplete")
+        legacy_origin = self._legacy_origin_schema(conn)
+        if legacy_origin and not allow_legacy_origin:
+            raise LedgerCorruptError("attempt ledger requires explicit execution provenance migration")
         trigger_rows = {
             row[0]: (row[1], row[2] or "")
             for row in conn.execute(
@@ -385,32 +480,39 @@ class AttemptLedger:
             for statement in _split_ddl(_LEDGER_DDL)
             if statement.startswith("CREATE TRIGGER ")
         }
-        for name in _EXPECTED_TRIGGERS:
+        for name, expected_target in _EXPECTED_TRIGGERS.items():
+            if legacy_origin and name in _ORIGIN_TRIGGERS:
+                continue
             target, sql = trigger_rows.get(name, ("", ""))
             if (
-                target != "attempts"
+                target != expected_target
                 or _trigger_sql_tokens(str(sql)) != expected_definitions[name]
             ):
                 raise LedgerCorruptError(
                     f"attempt ledger protection is missing or ineffective: {name}"
                 )
         self._check_meta(conn)
+        origin_columns = "'', 0" if legacy_origin else "workflow_run_id, run_attempt"
         rows = conn.execute(
             "SELECT seq, provider, purpose, status, outcome, global_count_after,"
-            " provider_count_after FROM attempts ORDER BY seq"
+            " provider_count_after, http_status, reserved_at, completed_at, attempt_id,"
+            f" {origin_columns} FROM attempts ORDER BY seq"
         ).fetchall()
         per_provider: Dict[str, int] = {}
-        for index, (seq, provider, purpose, status, outcome, gca, pca) in enumerate(
-            rows, start=1
-        ):
+        for index, row in enumerate(rows, start=1):
+            (seq, provider, purpose, status, outcome, gca, pca, http_status,
+             reserved_at, completed_at, attempt_id, workflow_run_id, run_attempt) = row
+            if not isinstance(provider, str) or not _PROVIDER_RE.fullmatch(provider):
+                raise LedgerCorruptError("attempt ledger provider label is invalid")
             per_provider[provider] = per_provider.get(provider, 0) + 1
             if (
                 seq != index
                 or gca != index
                 or pca != per_provider[provider]
                 or purpose not in PURPOSES
-                or status not in ("reserved", "completed")
-                or (status == "completed" and outcome not in OUTCOMES)
+                or attempt_id != f"{self.budget.budget_id}:{index:06d}"
+                or not _valid_completion_metadata(status, outcome, http_status, reserved_at, completed_at)
+                or not _valid_execution_origin(workflow_run_id, run_attempt)
             ):
                 raise LedgerCorruptError("attempt ledger rows are inconsistent")
         if len(rows) > self.budget.maximum_total_physical_attempts:
@@ -419,6 +521,9 @@ class AttemptLedger:
             ceiling = self.budget.provider_ceilings.get(provider)
             if ceiling is not None and count > ceiling:
                 raise LedgerCorruptError("attempt ledger exceeds a provider ceiling")
+        for workflow_run_id, run_attempt in conn.execute(f"SELECT {origin_columns} FROM refusals"):
+            if not _valid_execution_origin(workflow_run_id, run_attempt):
+                raise LedgerCorruptError("attempt ledger refusal execution provenance is invalid")
 
     def _check_meta(self, conn: sqlite3.Connection) -> None:
         meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
@@ -434,9 +539,11 @@ class AttemptLedger:
 
     def reserve(self, provider: str, purpose: str) -> Reservation:
         """Atomically reserve one physical attempt or raise without dispatching."""
+        if not _valid_execution_origin(self.budget.workflow_run_id, self.budget.run_attempt):
+            raise BudgetConfigurationError("attempt execution provenance is invalid")
         if purpose not in PURPOSES:
             raise BudgetConfigurationError(f"unknown attempt purpose: {purpose!r}")
-        if not _PROVIDER_RE.fullmatch(provider):
+        if not isinstance(provider, str) or not _PROVIDER_RE.fullmatch(provider):
             raise BudgetConfigurationError("attempt provider label is invalid")
         if not self._verified:
             self.verify()
@@ -458,8 +565,9 @@ class AttemptLedger:
                 if reason is not None:
                     conn.execute(
                         "INSERT INTO refusals(provider, purpose, reason, refused_at,"
-                        " global_count, provider_count) VALUES (?,?,?,?,?,?)",
-                        (provider, purpose, reason, _utc_now(), total, used),
+                        " global_count, provider_count, workflow_run_id, run_attempt) VALUES (?,?,?,?,?,?,?,?)",
+                        (provider, purpose, reason, _utc_now(), total, used,
+                         self.budget.workflow_run_id, self.budget.run_attempt),
                     )
                     conn.execute("COMMIT")
                     raise AttemptBudgetExhausted(
@@ -471,9 +579,10 @@ class AttemptLedger:
                 attempt_id = f"{self.budget.budget_id}:{total + 1:06d}"
                 conn.execute(
                     "INSERT INTO attempts(attempt_id, provider, purpose, status,"
-                    " reserved_at, global_count_after, provider_count_after)"
-                    " VALUES (?,?,?,'reserved',?,?,?)",
-                    (attempt_id, provider, purpose, _utc_now(), total + 1, used + 1),
+                    " reserved_at, global_count_after, provider_count_after,workflow_run_id,run_attempt)"
+                    " VALUES (?,?,?,'reserved',?,?,?,?,?)",
+                    (attempt_id, provider, purpose, _utc_now(), total + 1, used + 1,
+                     self.budget.workflow_run_id, self.budget.run_attempt),
                 )
                 conn.execute("COMMIT")
             except AttemptBudgetError:
@@ -518,12 +627,12 @@ class AttemptLedger:
             self._verify_connection(conn)
             attempts = conn.execute(
                 "SELECT attempt_id, provider, purpose, status, outcome, http_status,"
-                " reserved_at, completed_at, global_count_after, provider_count_after"
+                " reserved_at, completed_at, global_count_after, provider_count_after,workflow_run_id,run_attempt"
                 " FROM attempts ORDER BY seq"
             ).fetchall()
             refusals = conn.execute(
                 "SELECT provider, purpose, reason, refused_at, global_count,"
-                " provider_count FROM refusals ORDER BY seq"
+                " provider_count,workflow_run_id,run_attempt FROM refusals ORDER BY seq"
             ).fetchall()
             conn.execute("COMMIT")
         except AttemptBudgetError:
@@ -899,6 +1008,8 @@ def build_audit(
             "completed_at_utc": a[7],
             "global_count_after": a[8],
             "provider_count_after": a[9],
+            "workflow_run_id": a[10],
+            "run_attempt": a[11],
         }
         for a in snap["attempts"]
     ]
@@ -910,6 +1021,8 @@ def build_audit(
             "refused_at_utc": r[3],
             "global_count": r[4],
             "provider_count": r[5],
+            "workflow_run_id": r[6],
+            "run_attempt": r[7],
         }
         for r in snap["refusals"]
     ]

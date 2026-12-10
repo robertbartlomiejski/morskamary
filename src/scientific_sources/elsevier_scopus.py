@@ -32,8 +32,8 @@ from typing import Any, Dict, List, Optional, cast
 
 from src.scientific_sources.retrieval_trace import record_page
 
-from src.scientific_sources.attempt_budget import governed_urlopen
-from src.scientific_sources.base import BaseProvider
+from src.scientific_sources.attempt_budget import AttemptBudgetError, governed_urlopen
+from src.scientific_sources.base import BaseProvider, retain_provider_partial
 from src.scientific_sources.models import (
     LiteratureRecord,
     ProviderResult,
@@ -627,6 +627,20 @@ class ElsevierScopusProvider(BaseProvider):
                 try:
                     physical_request_count += 1
                     payload = self._request_json(url)
+                except AttemptBudgetError as exc:
+                    retain_provider_partial(exc, ProviderResult(
+                        records=records,
+                        provenance=provenance,
+                        warnings=warnings,
+                        raw_payload={
+                            "payload_kind": _SCOPUS_PAYLOAD_KIND,
+                            "physical_requests": raw_pages,
+                        } if raw_pages else None,
+                        page_diagnostics=page_diagnostics,
+                        # The governor rejected this request before dispatch.
+                        physical_request_count=physical_request_count - 1,
+                    ))
+                    raise
                 except Exception as exc:
                     if isinstance(exc, urllib.error.HTTPError):
                         result = self._http_error_result(

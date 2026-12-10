@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS mor26_private.attempts (
     completed_at text,
     global_count_after integer NOT NULL CHECK(global_count_after > 0),
     provider_count_after integer NOT NULL CHECK(provider_count_after > 0),
+    workflow_run_id text NOT NULL DEFAULT ''
+        CHECK(workflow_run_id = '' OR workflow_run_id ~ '^[A-Za-z0-9._-]{1,128}$'),
+    run_attempt integer NOT NULL DEFAULT 0 CHECK(run_attempt >= 0),
     PRIMARY KEY(acquisition_id,budget_id,seq),
     UNIQUE(acquisition_id,budget_id,attempt_id),
     FOREIGN KEY(acquisition_id,budget_id)
@@ -50,9 +53,24 @@ CREATE TABLE IF NOT EXISTS mor26_private.refusals (
     refused_at text NOT NULL,
     global_count integer NOT NULL,
     provider_count integer NOT NULL,
+    workflow_run_id text NOT NULL DEFAULT ''
+        CHECK(workflow_run_id = '' OR workflow_run_id ~ '^[A-Za-z0-9._-]{1,128}$'),
+    run_attempt integer NOT NULL DEFAULT 0 CHECK(run_attempt >= 0),
     FOREIGN KEY(acquisition_id,budget_id)
         REFERENCES mor26_private.authorizations(acquisition_id,budget_id)
 );
+
+-- Additive upgrade for already provisioned ledgers. Existing authorization
+-- hashes, reservations and quota totals are unchanged. Empty/zero origin means
+-- the historical execution was not recorded; never infer it from today's run.
+ALTER TABLE mor26_private.attempts
+    ADD COLUMN IF NOT EXISTS workflow_run_id text NOT NULL DEFAULT ''
+        CHECK(workflow_run_id = '' OR workflow_run_id ~ '^[A-Za-z0-9._-]{1,128}$'),
+    ADD COLUMN IF NOT EXISTS run_attempt integer NOT NULL DEFAULT 0 CHECK(run_attempt >= 0);
+ALTER TABLE mor26_private.refusals
+    ADD COLUMN IF NOT EXISTS workflow_run_id text NOT NULL DEFAULT ''
+        CHECK(workflow_run_id = '' OR workflow_run_id ~ '^[A-Za-z0-9._-]{1,128}$'),
+    ADD COLUMN IF NOT EXISTS run_attempt integer NOT NULL DEFAULT 0 CHECK(run_attempt >= 0);
 
 CREATE TABLE IF NOT EXISTS mor26_private.rendezvous (
     acquisition_id text NOT NULL,

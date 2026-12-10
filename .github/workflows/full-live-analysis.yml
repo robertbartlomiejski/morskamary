@@ -279,6 +279,11 @@ jobs:
           rm -f outputs/research_sources/query_execution_log.csv
           rm -f outputs/cumulative_database/novelty_gate_report.json
 
+      - name: Validate restricted failure-evidence retention before provider calls
+        env:
+          BLOCKED_EVIDENCE_ARCHIVE_CERT: ${{ vars.BLOCKED_EVIDENCE_ARCHIVE_CERT }}
+        run: python scripts/retain_failed_acquisition.py preflight
+
       - name: Project and validate authoritative live query protocol
         run: |
           set -euo pipefail
@@ -337,6 +342,7 @@ jobs:
           python scripts/export_research_source_capabilities.py
 
       - name: Export live research records
+        id: export_live_records
         env:
           ATTEMPT_LEDGER_DSN: ${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}
         run: |
@@ -363,6 +369,29 @@ jobs:
           python scripts/manage_physical_attempt_budget.py audit \
             --budget "$ATTEMPT_BUDGET_FILE" \
             --output outputs/governance/physical_attempt_audit.json
+
+      - name: Encrypt current-run publication-blocked evidence after acquisition failure
+        id: retain_blocked_evidence
+        if: ${{ !cancelled() && steps.export_live_records.outcome == 'failure' }}
+        env:
+          BLOCKED_EVIDENCE_ARCHIVE_CERT: ${{ vars.BLOCKED_EVIDENCE_ARCHIVE_CERT }}
+        run: |
+          set -euo pipefail
+          python scripts/retain_failed_acquisition.py package \
+            --sources-dir outputs/research_sources \
+            --run-id "$CURRENT_RUN_ID" \
+            --output-dir "restricted-evidence/${CURRENT_RUN_ID}"
+
+      - name: Retain encrypted publication-blocked evidence
+        if: ${{ !cancelled() && steps.retain_blocked_evidence.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: publication-blocked-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            restricted-evidence/${{ github.run_id }}-${{ github.run_attempt }}/blocked-evidence.tar.gz.cms
+            restricted-evidence/${{ github.run_id }}-${{ github.run_attempt }}/retention_manifest.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Enforce post-acquisition logical-request budget ceiling
         run: |
@@ -634,6 +663,7 @@ jobs:
           path: |
             outputs/research_sources/
             !outputs/research_sources/raw_api_payloads/**
+            !outputs/research_sources/partial_acquisition_failed/**
             outputs/cumulative_database/
             !outputs/cumulative_database/**/raw_api_payloads/**
             outputs/layer4_statistics/

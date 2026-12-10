@@ -277,6 +277,8 @@ def test_audit_rejects_impossible_global_refusal_counts(tmp_path):
         "refused_at_utc": "2026-11-16T00:00:00+00:00",
         "global_count": 0,
         "provider_count": 0,
+        "workflow_run_id": payload["workflow_run_id"],
+        "run_attempt": payload["run_attempt"],
     }]
     payload["counters"]["refused_total"] = 1
     payload["counters"]["by_provider"]["openalex"]["refused"] = 1

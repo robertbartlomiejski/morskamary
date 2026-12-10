@@ -4,7 +4,9 @@
 explicit shape), initialises the shared SQLite ledger, verifies that no network
 route bypasses the governed boundary, and optionally exports the environment
 variables consumed by provider entrypoints. ``audit`` writes the sanitized
-audit. Neither subcommand performs any network request.
+audit. ``verify`` checks an existing audit without opening a ledger; historical
+v2 verification requires ``--allow-legacy``. No subcommand dispatches provider
+HTTP requests.
 
 The physical budget is separate from, and does not replace, the post-acquisition
 logical-page budget in ``scripts/check_budget_ceiling.py``.
@@ -206,6 +208,22 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_verify(args: argparse.Namespace) -> int:
+    """Inspect an existing artifact without changing it or contacting a ledger."""
+    from src.scientific_sources.attempt_audit_validator import verify_audit_file
+    problems = verify_audit_file(args.audit, allow_legacy=args.allow_legacy)
+    if problems:
+        print("[ERROR] physical attempt audit validation failed: "
+              + "; ".join(problems), file=sys.stderr)
+        return 1
+    if args.allow_legacy:
+        print("[OK] audit verified with historical v2 compatibility enabled; "
+              "this does not establish current-run acceptance")
+    else:
+        print("[OK] current-schema physical attempt audit verified")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -226,10 +244,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     audit.add_argument("--budget", required=True)
     audit.add_argument("--ledger", help="SQLite path; ignored for PostgreSQL")
     audit.add_argument("--output", required=True)
+    verify = sub.add_parser("verify")
+    verify.add_argument("--audit", required=True, help="Existing audit JSON to inspect")
+    verify.add_argument(
+        "--allow-legacy", action="store_true",
+        help="Permit historical v2 artifacts; never use for current-run acceptance",
+    )
     args = parser.parse_args(argv)
     try:
         if args.command == "init":
             return _cmd_init(args)
+        if args.command == "verify":
+            return _cmd_verify(args)
         return _cmd_audit(args)
     except AttemptBudgetError as exc:
         print(f"[ERROR] {exc.code}: {exc}", file=sys.stderr)

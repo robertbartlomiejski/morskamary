@@ -2816,7 +2816,7 @@ def test_budget_stop_partial_evidence_is_preserved_but_not_publishable(tmp_path)
         query_id="q-1",
         output_dir=tmp_path,
     )
-    partial = tmp_path / "partial_acquisition_failed"
+    partial = tmp_path / "partial_acquisition_failed" / "fixture-run-1"
     assert (partial / "completed_records.jsonl").is_file()
     assert (partial / "raw_occurrences.jsonl").is_file()
     assert (partial / "provider_payload_index.jsonl").is_file()
@@ -2975,12 +2975,12 @@ def _assert_budget_stop_query_retention(
 
     expected = [(f"ad_hoc:retention:{index:03d}", name, query)
                 for index, query in enumerate(queries, 1) for name in providers][:maximum]
-    partial = output / "partial_acquisition_failed"
+    partial = output / "partial_acquisition_failed" / run_id
     assert (partial / "PUBLICATION_BLOCKED").is_file()
     assert not (output / "live_records.json").exists()
     assert not (output / "live_provenance.json").exists()
     if empty_result:
-        assert {path.name for path in partial.iterdir()} == {"PUBLICATION_BLOCKED"}
+        assert {path.name for path in partial.iterdir()} == {"PUBLICATION_BLOCKED", "run_manifest.json", "provider_results.jsonl"}
         return
     for filename in ("completed_records.jsonl", "provenance.jsonl", "raw_occurrences.jsonl",
                      "provider_payload_index.jsonl"):

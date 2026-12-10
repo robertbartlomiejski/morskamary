@@ -53,6 +53,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from src.scientific_sources.attempt_budget import (  # noqa: E402
     AttemptBudgetError,
+    BudgetConfigurationError,
     require_governor,
 )
 from src.scientific_sources.retrieval_trace import RetrievalTrace  # noqa: E402
@@ -1564,6 +1565,8 @@ def export_coverage_csv(coverage: List[Dict[str, Any]], output_path: Path) -> No
 def export_raw_api_payloads(
     payload_triples: List[Dict[str, Any]],
     output_dir: Path,
+    *,
+    exclusive: bool = False,
 ) -> int:
     """Write raw API payloads to *output_dir*/raw_api_payloads/ for cold-cache archiving.
 
@@ -1581,14 +1584,16 @@ def export_raw_api_payloads(
         }
 
     The filename is ``<provider>_<sha256(query)[:8]>.json`` so different
-    queries for the same provider produce distinct files.  If two calls
-    produce identical (provider, query) pairs the later one overwrites the
-    earlier — within a single run this indicates a duplicate query.
+    queries for the same provider produce distinct files. The historical
+    success export replaces duplicate pairs. Recovery exports set ``exclusive``
+    to use the full query digest and fail on an existing destination, preserving
+    the original payload/index binding.
 
     Args:
         payload_triples: List of ``{"provider", "query", "raw_payload"}`` dicts
             collected during the provider search loop.
         output_dir: Base output directory (e.g. ``outputs/research_sources``).
+        exclusive: Reject any existing payload file in an immutable recovery run.
 
     Returns:
         Number of payload files written.
@@ -1607,7 +1612,9 @@ def export_raw_api_payloads(
         raw_payload = triple.get("raw_payload")
         if raw_payload is None:
             continue
-        query_hash = hashlib.sha256(query.encode("utf-8")).hexdigest()[:8]
+        query_hash = hashlib.sha256(query.encode("utf-8")).hexdigest()
+        if not exclusive:
+            query_hash = query_hash[:8]
         filename = f"{provider}_{query_hash}.json"
         serialised = json.dumps(raw_payload, ensure_ascii=False, sort_keys=True)
         payload_sha256 = hashlib.sha256(serialised.encode("utf-8")).hexdigest()
@@ -1619,8 +1626,14 @@ def export_raw_api_payloads(
             "payload": raw_payload,
         }
         dest = raw_dir / filename
-        with open(dest, "w", encoding="utf-8") as fh:
-            json.dump(envelope, fh, indent=2, ensure_ascii=False)
+        try:
+            with open(dest, "x" if exclusive else "w", encoding="utf-8") as fh:
+                json.dump(envelope, fh, indent=2, ensure_ascii=False)
+                if exclusive:
+                    fh.flush()
+                    os.fsync(fh.fileno())
+        except FileExistsError:
+            raise BudgetConfigurationError("partial payload destination already exists") from None
         written += 1
     print(f"Exported {written} raw API payload file(s) to {raw_dir}")
     return written
@@ -1639,19 +1652,65 @@ def _append_jsonl(path: Path, rows: Sequence[Mapping[str, Any]]) -> None:
         os.fsync(handle.fileno())
 
 
+def _claim_partial_evidence_dir(output_dir: Path, run_id: str) -> Path:
+    """Exclusively reserve one recovery destination before acquisition begins."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", run_id):
+        raise BudgetConfigurationError("partial evidence requires a safe current run identity")
+    partial = output_dir / "partial_acquisition_failed" / run_id
+    try:
+        partial.mkdir(parents=True, exist_ok=False)
+    except FileExistsError:
+        raise BudgetConfigurationError("partial evidence run destination already exists") from None
+    return partial
+
+
+def _release_unused_partial_destination(
+    partial: Path, *, output_existed: bool, partial_root_existed: bool,
+) -> None:
+    """Remove only an empty reservation and parents created for that export."""
+    try:
+        partial.rmdir()
+    except OSError:
+        return  # Written evidence, including a failure marker, is immutable.
+    if not partial_root_existed:
+        try:
+            partial.parent.rmdir()
+        except OSError:
+            return
+    if not output_existed:
+        try:
+            partial.parent.parent.rmdir()
+        except OSError:
+            pass
+
+
 def _persist_completed_results_before_budget_stop(
     completed: Sequence[Tuple[str, Any]],
     *,
     query: str,
     query_id: str,
     output_dir: Path,
+    run_id: Optional[str] = None,
+    partial_dir: Optional[Path] = None,
 ) -> None:
-    """Preserve completed provider evidence without creating publishable outputs."""
-    if not completed:
-        return
-    partial = output_dir / "partial_acquisition_failed"
-    partial.mkdir(parents=True, exist_ok=True)
-    run_id = os.environ.get("CURRENT_RUN_ID", "")
+    """Preserve completed/partial provider evidence in an exclusively owned run."""
+    if run_id is None:
+        run_id = os.environ.get("CURRENT_RUN_ID", "") or require_governor().budget.workflow_run_id
+    partial = partial_dir if partial_dir is not None else _claim_partial_evidence_dir(output_dir, run_id)
+    manifest_path = partial / "run_manifest.json"
+    if not manifest_path.exists():
+        with manifest_path.open("x", encoding="utf-8") as handle:
+            json.dump({
+                "schema_version": "partial_acquisition/1",
+                "run_id": run_id,
+                "status": "physical_attempt_budget_stop",
+                "publication_allowed": False,
+                "evidence_scope": "retained_completed_pages_and_queries",
+            }, handle, sort_keys=True, indent=2)
+    # Install the block marker before any evidence write can fail.
+    (partial / "PUBLICATION_BLOCKED").write_text(
+        "physical attempt budget stop; partial evidence only\n", encoding="utf-8",
+    )
     record_rows: List[Dict[str, Any]] = []
     provenance_rows: List[Dict[str, Any]] = []
     occurrence_rows: List[Dict[str, Any]] = []
@@ -1688,6 +1747,10 @@ def _persist_completed_results_before_budget_stop(
                 "payload_sha256": hashlib.sha256(
                     serialised.encode("utf-8")
                 ).hexdigest(),
+                "payload_path": (
+                    f"raw_api_payloads/{provider_key}_"
+                    f"{hashlib.sha256(query.encode('utf-8')).hexdigest()}.json"
+                ),
             })
             export_raw_api_payloads(
                 [{
@@ -1696,15 +1759,20 @@ def _persist_completed_results_before_budget_stop(
                     "raw_payload": result.raw_payload,
                 }],
                 partial,
+                exclusive=True,
             )
+    _append_jsonl(partial / "provider_results.jsonl", [{
+        "run_id": run_id,
+        "query_id": query_id,
+        "provider": normalize_provider_name(provider_name),
+        "physical_request_count": result.physical_request_count,
+        "errors": result.errors,
+        "page_diagnostics": result.page_diagnostics,
+    } for provider_name, result in completed])
     _append_jsonl(partial / "completed_records.jsonl", record_rows)
     _append_jsonl(partial / "provenance.jsonl", provenance_rows)
     _append_jsonl(partial / "raw_occurrences.jsonl", occurrence_rows)
     _append_jsonl(partial / "provider_payload_index.jsonl", payload_rows)
-    (partial / "PUBLICATION_BLOCKED").write_text(
-        "physical attempt budget stop; partial evidence only\n",
-        encoding="utf-8",
-    )
 
 
 def main() -> int:
@@ -1821,9 +1889,11 @@ def _run_export(stack: ExitStack) -> int:
 
     # Parse offline mode
     offline = args.offline.lower() in ("true", "1", "yes")
+    recovery_run_id = ""
     if not offline:
         # Reject missing/invalid budget or ledger before any provider request.
-        require_governor()
+        governor = require_governor()
+        recovery_run_id = os.environ.get("CURRENT_RUN_ID", "") or governor.budget.workflow_run_id
 
     # Load query file
     query_file_path = Path(args.query_file)
@@ -1859,6 +1929,7 @@ def _run_export(stack: ExitStack) -> int:
         return 1
 
     validated_query_groups: Dict[str, Dict[str, Any]] = {}
+    normalized_query_identities: Set[str] = set()
     runnable_query_count = 0
     for group_name, sector_data in query_groups.items():
         if not isinstance(sector_data, dict):
@@ -1899,6 +1970,19 @@ def _run_export(stack: ExitStack) -> int:
                 file=sys.stderr,
             )
             return 1
+
+        # Constraints and payload identity are keyed by normalized query text.
+        # Reject repeats before HTTP rather than merge distinct occurrences or
+        # overwrite one query's evidence during failure recovery.
+        for query in normalized_queries:
+            identity = query.lower()
+            if identity in normalized_query_identities:
+                print(
+                    "Error: Duplicate normalized query identity; query texts must "
+                    "be unique across all sectors before acquisition.", file=sys.stderr,
+                )
+                return 1
+            normalized_query_identities.add(identity)
 
         validated_query_groups[group_name] = dict(sector_data)
         validated_query_groups[group_name]["queries"] = normalized_queries
@@ -2041,6 +2125,17 @@ def _run_export(stack: ExitStack) -> int:
             for err in completeness_errors:
                 print(f"  - {err}", file=sys.stderr)
             return 1
+
+    partial_dir = None
+    if not offline:
+        recovery_output = Path(args.output_dir)
+        output_existed = recovery_output.exists()
+        partial_root_existed = (recovery_output / "partial_acquisition_failed").exists()
+        partial_dir = _claim_partial_evidence_dir(recovery_output, recovery_run_id)
+        stack.callback(
+            _release_unused_partial_destination, partial_dir,
+            output_existed=output_existed, partial_root_existed=partial_root_existed,
+        )
 
     if args.retrieval_trace:
         planned_pairs: list[tuple[str, str, str, int]] = []
@@ -2202,20 +2297,59 @@ def _run_export(stack: ExitStack) -> int:
                         time_window=time_window,
                     )
                 except ProviderBatchBudgetStop as exc:
-                    for completed_query, completed_query_id, completed_results in completed_queries:
+                    try:
+                        for completed_query, completed_query_id, completed_results in completed_queries:
+                            _persist_completed_results_before_budget_stop(
+                                completed_results,
+                                query=completed_query,
+                                query_id=completed_query_id,
+                                output_dir=Path(args.output_dir),
+                                run_id=recovery_run_id,
+                                partial_dir=partial_dir,
+                            )
                         _persist_completed_results_before_budget_stop(
-                            completed_results,
-                            query=completed_query,
-                            query_id=completed_query_id,
+                            exc.completed,
+                            query=query,
+                            query_id=str(constraint["query_id"]),
                             output_dir=Path(args.output_dir),
+                            run_id=recovery_run_id,
+                            partial_dir=partial_dir,
                         )
-                    _persist_completed_results_before_budget_stop(
-                        exc.completed,
-                        query=query,
-                        query_id=str(constraint["query_id"]),
-                        output_dir=Path(args.output_dir),
-                    )
-                    raise exc.cause
+                    except (Exception, AttemptBudgetError) as recovery_error:
+                        if isinstance(recovery_error, OSError):
+                            recovery_reason = "io_error"
+                        elif isinstance(recovery_error, (TypeError, ValueError)):
+                            recovery_reason = "evidence_validation_error"
+                        elif isinstance(recovery_error, AttemptBudgetError):
+                            recovery_reason = "budget_error"
+                        else:
+                            recovery_reason = "unexpected_error"
+                        print(
+                            f"[ERROR] partial evidence recovery failed: {recovery_reason}",
+                            file=sys.stderr,
+                        )
+                        # Failure to persist evidence must neither replace the
+                        # original fatal refusal nor imply complete retention.
+                        if partial_dir is not None:
+                            try:
+                                (partial_dir / "PUBLICATION_BLOCKED").write_text(
+                                    "physical attempt budget stop; recovery incomplete\n",
+                                    encoding="utf-8",
+                                )
+                                with (partial_dir / "RECOVERY_INCOMPLETE.json").open(
+                                    "x", encoding="utf-8",
+                                ) as handle:
+                                    json.dump({
+                                        "schema_version": "partial_acquisition_recovery/1",
+                                        "run_id": recovery_run_id,
+                                        "status": "incomplete",
+                                        "publication_allowed": False,
+                                        "reason": recovery_reason,
+                                        "original_budget_stop_code": exc.cause.code,
+                                    }, handle, sort_keys=True, indent=2)
+                            except OSError:
+                                pass  # The bounded diagnostic remains in stderr.
+                    raise exc.cause from None
                 except PaginatedDispatchContractError as exc:
                     print(
                         "Error: paginated acquisition dispatch contract failed: "
