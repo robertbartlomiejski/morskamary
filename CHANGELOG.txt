@@ -1,3 +1,8 @@
+2026-12-10 — regenerate retained-source exploratory coverage
+- Regenerate gap, credential, pathway and report outputs using retained live-enriched inputs and the source-grounded matcher.
+- Remove five R&I/OCEANIC coverage matches based on generated labels rather than retained source text; coverage remains exploratory lexical screening, not validated educational supply.
+- Preserve retained inputs, hypothesis artifacts, archives and the four QMBD axes; no provider acquisition.
+
 2026-12-10
 Change type fix
 Scope Source-grounded exploratory competence coverage

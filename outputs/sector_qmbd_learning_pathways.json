@@ -28,7 +28,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Blue Biotech|MARINE",
-          "priority_score": 0.55,
+          "priority_score": 0.5499,
           "gap_ratio": 1.0,
           "missing_count": 39
         }
@@ -109,7 +109,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Blue Biotech|MARITIME",
-          "priority_score": 0.5518,
+          "priority_score": 0.5517,
           "gap_ratio": 1.0,
           "missing_count": 57
         }
@@ -207,7 +207,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Blue Biotech|OCEANIC",
-          "priority_score": 0.7915,
+          "priority_score": 0.7904,
           "gap_ratio": 1.0,
           "missing_count": 487
         }
@@ -231,7 +231,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
           "evidence_count": 487,
-          "priority_score": 0.7915,
+          "priority_score": 0.7904,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         }
       ],
@@ -855,7 +855,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Coastal Tourism|MARITIME",
-          "priority_score": 0.5556,
+          "priority_score": 0.5555,
           "gap_ratio": 1.0,
           "missing_count": 73
         }
@@ -965,7 +965,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Coastal Tourism|OCEANIC",
-          "priority_score": 0.7609,
+          "priority_score": 0.7599,
           "gap_ratio": 1.0,
           "missing_count": 426
         }
@@ -985,7 +985,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
           "evidence_count": 426,
-          "priority_score": 0.7609,
+          "priority_score": 0.7599,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
@@ -993,7 +993,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
           "evidence_count": 426,
-          "priority_score": 0.7609,
+          "priority_score": 0.7599,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],
@@ -1547,7 +1547,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Desalination|MARITIME",
-          "priority_score": 0.5543,
+          "priority_score": 0.5542,
           "gap_ratio": 1.0,
           "missing_count": 60
         }
@@ -1649,7 +1649,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Desalination|OCEANIC",
-          "priority_score": 0.764,
+          "priority_score": 0.763,
           "gap_ratio": 1.0,
           "missing_count": 428
         }
@@ -1673,7 +1673,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
           "evidence_count": 428,
-          "priority_score": 0.764,
+          "priority_score": 0.763,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         }
       ],
@@ -2233,7 +2233,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Infra & Robotics|MARITIME",
-          "priority_score": 0.5789,
+          "priority_score": 0.5787,
           "gap_ratio": 1.0,
           "missing_count": 90
         }
@@ -2356,7 +2356,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Infra & Robotics|OCEANIC",
-          "priority_score": 0.7582,
+          "priority_score": 0.7572,
           "gap_ratio": 1.0,
           "missing_count": 419
         }
@@ -2371,7 +2371,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
           "evidence_count": 419,
-          "priority_score": 0.7582,
+          "priority_score": 0.7572,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
@@ -2379,7 +2379,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
           "evidence_count": 419,
-          "priority_score": 0.7582,
+          "priority_score": 0.7572,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         },
         {
@@ -2387,7 +2387,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF7.",
           "evidence_count": 419,
-          "priority_score": 0.7582,
+          "priority_score": 0.7572,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF7 credential design is required."
         }
       ],
@@ -2833,7 +2833,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Infra & Robotics|HYDRONIZATION",
-          "priority_score": 0.5574,
+          "priority_score": 0.5573,
           "gap_ratio": 1.0,
           "missing_count": 41
         }
@@ -2906,7 +2906,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Living Res.|MARINE",
-          "priority_score": 0.5532,
+          "priority_score": 0.5531,
           "gap_ratio": 1.0,
           "missing_count": 53
         }
@@ -2997,7 +2997,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Living Res.|MARITIME",
-          "priority_score": 0.5525,
+          "priority_score": 0.5524,
           "gap_ratio": 1.0,
           "missing_count": 63
         }
@@ -3098,7 +3098,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Living Res.|OCEANIC",
-          "priority_score": 0.7897,
+          "priority_score": 0.7885,
           "gap_ratio": 1.0,
           "missing_count": 480
         }
@@ -3118,7 +3118,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
           "evidence_count": 480,
-          "priority_score": 0.7897,
+          "priority_score": 0.7885,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
@@ -3126,7 +3126,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
           "evidence_count": 480,
-          "priority_score": 0.7897,
+          "priority_score": 0.7885,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],
@@ -3683,7 +3683,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Non-living Res.|MARINE",
-          "priority_score": 0.5365,
+          "priority_score": 0.5364,
           "gap_ratio": 1.0,
           "missing_count": 23
         }
@@ -3747,7 +3747,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Non-living Res.|MARITIME",
-          "priority_score": 0.549,
+          "priority_score": 0.5489,
           "gap_ratio": 1.0,
           "missing_count": 54
         }
@@ -3842,7 +3842,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Non-living Res.|OCEANIC",
-          "priority_score": 0.7783,
+          "priority_score": 0.7772,
           "gap_ratio": 1.0,
           "missing_count": 459
         }
@@ -3866,7 +3866,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
           "evidence_count": 459,
-          "priority_score": 0.7783,
+          "priority_score": 0.7772,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         }
       ],
@@ -4406,7 +4406,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Renewable Energy|MARINE",
-          "priority_score": 0.5417,
+          "priority_score": 0.5416,
           "gap_ratio": 1.0,
           "missing_count": 29
         }
@@ -4477,7 +4477,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Renewable Energy|MARITIME",
-          "priority_score": 0.5492,
+          "priority_score": 0.5491,
           "gap_ratio": 1.0,
           "missing_count": 56
         }
@@ -4572,7 +4572,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Renewable Energy|OCEANIC",
-          "priority_score": 0.7767,
+          "priority_score": 0.7756,
           "gap_ratio": 1.0,
           "missing_count": 454
         }
@@ -4596,7 +4596,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
           "evidence_count": 454,
-          "priority_score": 0.7767,
+          "priority_score": 0.7756,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         }
       ],
@@ -5077,7 +5077,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Renewable Energy|HYDRONIZATION",
-          "priority_score": 0.5327,
+          "priority_score": 0.5326,
           "gap_ratio": 1.0,
           "missing_count": 17
         }
@@ -5173,7 +5173,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Maritime Defence|MARITIME",
-          "priority_score": 0.5958,
+          "priority_score": 0.5955,
           "gap_ratio": 1.0,
           "missing_count": 125
         }
@@ -5336,7 +5336,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Maritime Defence|OCEANIC",
-          "priority_score": 0.7401,
+          "priority_score": 0.7392,
           "gap_ratio": 1.0,
           "missing_count": 384
         }
@@ -5356,7 +5356,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
           "evidence_count": 384,
-          "priority_score": 0.7401,
+          "priority_score": 0.7392,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
@@ -5364,7 +5364,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
           "evidence_count": 384,
-          "priority_score": 0.7401,
+          "priority_score": 0.7392,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],
@@ -5863,9 +5863,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Maritime Transport|MARITIME",
-          "priority_score": 0.6353,
-          "gap_ratio": 1.0,
-          "missing_count": 205
+          "priority_score": 0.6339,
+          "gap_ratio": 0.9951,
+          "missing_count": 204
         }
       ],
       "generated_credentials": [
@@ -6106,7 +6106,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Maritime Transport|OCEANIC",
-          "priority_score": 0.7556,
+          "priority_score": 0.7547,
           "gap_ratio": 1.0,
           "missing_count": 413
         }
@@ -6126,7 +6126,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
           "evidence_count": 413,
-          "priority_score": 0.7556,
+          "priority_score": 0.7547,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
@@ -6134,7 +6134,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
           "evidence_count": 413,
-          "priority_score": 0.7556,
+          "priority_score": 0.7547,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],
@@ -6669,9 +6669,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Port Activities|MARITIME",
-          "priority_score": 0.6648,
-          "gap_ratio": 1.0,
-          "missing_count": 254
+          "priority_score": 0.6634,
+          "gap_ratio": 0.9961,
+          "missing_count": 253
         }
       ],
       "generated_credentials": [
@@ -6961,9 +6961,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Port Activities|OCEANIC",
-          "priority_score": 0.7303,
-          "gap_ratio": 1.0,
-          "missing_count": 368
+          "priority_score": 0.7288,
+          "gap_ratio": 0.9973,
+          "missing_count": 367
         }
       ],
       "generated_credentials": [
@@ -6980,16 +6980,16 @@
           "sector": "Port Activities",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 368,
-          "priority_score": 0.7303,
+          "evidence_count": 367,
+          "priority_score": 0.7288,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
           "sector": "Port Activities",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
-          "evidence_count": 368,
-          "priority_score": 0.7303,
+          "evidence_count": 367,
+          "priority_score": 0.7288,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],
@@ -7440,7 +7440,7 @@
       "gap_clusters": [
         {
           "cluster_id": "R&I|MARINE",
-          "priority_score": 0.5446,
+          "priority_score": 0.5445,
           "gap_ratio": 1.0,
           "missing_count": 35
         }
@@ -7517,7 +7517,7 @@
       "gap_clusters": [
         {
           "cluster_id": "R&I|MARITIME",
-          "priority_score": 0.5592,
+          "priority_score": 0.559,
           "gap_ratio": 1.0,
           "missing_count": 65
         }
@@ -7624,9 +7624,9 @@
       "gap_clusters": [
         {
           "cluster_id": "R&I|OCEANIC",
-          "priority_score": 0.8235,
-          "gap_ratio": 0.9909,
-          "missing_count": 544
+          "priority_score": 0.8248,
+          "gap_ratio": 1.0,
+          "missing_count": 549
         }
       ],
       "generated_credentials": [
@@ -7647,8 +7647,8 @@
           "sector": "R&I",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 544,
-          "priority_score": 0.8235,
+          "evidence_count": 549,
+          "priority_score": 0.8248,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         }
       ],
@@ -8319,7 +8319,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Ship Repair|MARITIME",
-          "priority_score": 0.5653,
+          "priority_score": 0.5651,
           "gap_ratio": 1.0,
           "missing_count": 83
         }
@@ -8439,7 +8439,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Ship Repair|OCEANIC",
-          "priority_score": 0.7524,
+          "priority_score": 0.7514,
           "gap_ratio": 1.0,
           "missing_count": 407
         }
@@ -8459,7 +8459,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
           "evidence_count": 407,
-          "priority_score": 0.7524,
+          "priority_score": 0.7514,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
@@ -8467,7 +8467,7 @@
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
           "evidence_count": 407,
-          "priority_score": 0.7524,
+          "priority_score": 0.7514,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],

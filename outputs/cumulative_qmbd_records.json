@@ -5,10 +5,10 @@
         "static_recovery_reason": "",
         "allow_static_recovery_mode_env": "ALLOW_STATIC_RECOVERY_MODE",
         "provider_set": "",
-        "github_run_id": "",
-        "github_run_attempt": "",
-        "commit_sha": "081d313f07343fb11b3bdff485d7d7188d839bde",
-        "timestamp_utc": "2026-12-03T13:08:25+00:00",
+        "github_run_id": "48452878461",
+        "github_run_attempt": "1",
+        "commit_sha": "501e6f8c22578e6c89b6a44dc291244adf03c547",
+        "timestamp_utc": "2026-12-10T02:04:35+00:00",
         "warnings": []
     },
     "records": [
