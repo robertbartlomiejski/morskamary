@@ -1,0 +1,61 @@
+name: MOR-26 credential-free route audit
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "*.py"
+      - "src/**/*.py"
+      - "scripts/**/*.py"
+      - "config/mor26_route_dispositions.json"
+      - "tests/test_mor26_review_contract.py"
+      - ".github/workflows/mor26-route-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  route-audit:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: ${{ github.workspace }}
+      MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.MOR26_HEAD }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Prove every conservative dynamic-route finding is dispositioned
+        shell: python
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          from src.scientific_sources.attempt_route_inventory import (
+              find_unverified_network_routes,
+              validate_route_dispositions,
+          )
+          root = Path(".").resolve()
+          findings = find_unverified_network_routes(root)
+          errors = validate_route_dispositions(root)
+          payload = {
+              "schema": "mor26_route_audit/2",
+              "commit_sha": os.environ["MOR26_HEAD"],
+              "github_run_id": os.environ["GITHUB_RUN_ID"],
+              "findings": findings,
+              "errors": errors,
+          }
+          Path("mor26-route-audit.json").write_text(
+              json.dumps(payload, indent=2, sort_keys=True) + "\n",
+              encoding="utf-8",
+          )
+          if errors:
+              raise SystemExit("\n".join(errors))
+          print(f"MOR-26 route audit: PASS ({len(findings)} reviewed findings)")
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: mor26-route-audit-${{ github.run_attempt }}
+          path: mor26-route-audit.json

@@ -22,7 +22,10 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, Dict, List
 
-from src.scientific_sources.base import BaseProvider
+from src.scientific_sources.retrieval_trace import record_page
+
+from src.scientific_sources.attempt_budget import AttemptBudgetError, governed_urlopen
+from src.scientific_sources.base import BaseProvider, retain_provider_partial
 from src.scientific_sources.models import (
     LiteratureRecord,
     ProviderResult,
@@ -218,13 +221,24 @@ class CrossrefProvider(BaseProvider):
                 # Count immediately before urlopen so response-read, timeout, and
                 # transport failures are retained as initiated HTTP attempts.
                 physical_request_count += 1
-                with urllib.request.urlopen(req, timeout=10) as resp:
+                with governed_urlopen(
+                    req,
+                    timeout=10,
+                    provider="crossref",
+                    purpose="retry" if attempt > 1 else "acquisition",
+                ) as resp:
                     data = json.loads(resp.read().decode())
                 if warnings:
                     warnings.append(
                         f"Crossref retry terminal_status=success attempt={attempt}"
                     )
                 return data, warnings, None, physical_request_count
+            except AttemptBudgetError as exc:
+                # Preserve actual dispatched retries; the refused request did
+                # not cross the physical HTTP boundary.
+                setattr(exc, "budget_stop_request_count", physical_request_count - 1)
+                setattr(exc, "budget_stop_retry_warnings", list(warnings))
+                raise
             except urllib.error.HTTPError as exc:
                 if (
                     exc.code != 429
@@ -412,16 +426,29 @@ class CrossrefProvider(BaseProvider):
                     filters.append(f"until-pub-date:{to_year:04d}-12-31")
                 if filters:
                     url += f"&filter={urllib.parse.quote(','.join(filters), safe=':,')}"
-            (
-                data,
-                retry_warnings,
-                terminal_error,
-                page_physical_request_count,
-            ) = self._request_json_with_backoff(
-                url=url,
-                context_label=f"search page {logical_page}",
-                jitter_seed=f"{query}|{logical_page}",
-            )
+            try:
+                (
+                    data,
+                    retry_warnings,
+                    terminal_error,
+                    page_physical_request_count,
+                ) = self._request_json_with_backoff(
+                    url=url,
+                    context_label=f"search page {logical_page}",
+                    jitter_seed=f"{query}|{logical_page}",
+                )
+            except AttemptBudgetError as exc:
+                retain_provider_partial(exc, ProviderResult(
+                    records=records,
+                    provenance=provenance,
+                    warnings=warnings + getattr(exc, "budget_stop_retry_warnings", []),
+                    raw_payload={"pages": raw_pages} if raw_pages else None,
+                    page_diagnostics=page_diagnostics,
+                    physical_request_count=physical_request_count + getattr(
+                        exc, "budget_stop_request_count", 0
+                    ),
+                ))
+                raise
             physical_request_count += page_physical_request_count
             warnings.extend(retry_warnings)
             if terminal_error:
@@ -456,6 +483,7 @@ class CrossrefProvider(BaseProvider):
                     return result, page_diagnostics
                 return result
             assert data is not None
+            record_page("crossref", logical_page, 1, safe_rows, offset, data)
             message = data.get("message", {})
             items = message.get("items", [])
             if not isinstance(items, list):

@@ -16,9 +16,20 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from typing import Any
 
+from src.scientific_sources.attempt_budget import AttemptBudgetError
 from src.scientific_sources.models import ProviderResult, SourceCapability
 
 _PAGINATION_UNSUPPORTED = "pagination_not_supported_by_provider"
+
+
+def retain_provider_partial(cause: AttemptBudgetError, result: ProviderResult) -> None:
+    """Attach completed pages without changing the fatal governor exception.
+
+    This is recovery evidence only. Callers must re-raise ``cause``; the registry
+    carries the bundle to the exporter's publication-blocked failure handler.
+    """
+    result.errors.append("physical_attempt_budget_stop")
+    setattr(cause, "partial_provider_result", result)
 
 
 class BaseProvider(ABC):

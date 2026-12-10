@@ -30,7 +30,10 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, cast
 
-from src.scientific_sources.base import BaseProvider
+from src.scientific_sources.retrieval_trace import record_page
+
+from src.scientific_sources.attempt_budget import AttemptBudgetError, governed_urlopen
+from src.scientific_sources.base import BaseProvider, retain_provider_partial
 from src.scientific_sources.models import (
     LiteratureRecord,
     ProviderResult,
@@ -102,7 +105,7 @@ class ElsevierScopusProvider(BaseProvider):
         req = urllib.request.Request(
             url, headers={"X-ELS-APIKey": self._api_key, "Accept": "application/json"}
         )
-        with urllib.request.urlopen(req, timeout=12) as resp:
+        with governed_urlopen(req, timeout=12, provider="scopus") as resp:
             payload = json.loads(resp.read().decode())
         return cast(Dict[str, Any], payload)
 
@@ -624,6 +627,20 @@ class ElsevierScopusProvider(BaseProvider):
                 try:
                     physical_request_count += 1
                     payload = self._request_json(url)
+                except AttemptBudgetError as exc:
+                    retain_provider_partial(exc, ProviderResult(
+                        records=records,
+                        provenance=provenance,
+                        warnings=warnings,
+                        raw_payload={
+                            "payload_kind": _SCOPUS_PAYLOAD_KIND,
+                            "physical_requests": raw_pages,
+                        } if raw_pages else None,
+                        page_diagnostics=page_diagnostics,
+                        # The governor rejected this request before dispatch.
+                        physical_request_count=physical_request_count - 1,
+                    ))
+                    raise
                 except Exception as exc:
                     if isinstance(exc, urllib.error.HTTPError):
                         result = self._http_error_result(
@@ -671,6 +688,7 @@ class ElsevierScopusProvider(BaseProvider):
                             page_diagnostics, safe_pages, safe_rows
                         )
                     return result
+                record_page("scopus", logical_page, chunk_index, count, start, payload)
                 items = payload.get("search-results", {}).get("entry", [])
                 if not isinstance(items, list):
                     items = []
