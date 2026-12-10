@@ -3,8 +3,9 @@ name: ABRP Gold Corpus Governance
 on:
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review]
-  pull_request_review:
-    types: [submitted, dismissed]
+  workflow_run:
+    workflows: ["ABRP Gold Corpus Review Signal"]
+    types: [completed]
 
 permissions:
   contents: read
@@ -12,24 +13,28 @@ permissions:
 
 jobs:
   require-current-head-approval:
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'pull_request_review' &&
+       github.event.workflow_run.repository.full_name == github.repository)
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
-      PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+      HEAD_BRANCH: ${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch || '' }}
+      HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.event.workflow_run.head_repository.full_name || '' }}
     steps:
       - name: Require one non-author approval for governed gold-corpus changes
         shell: python
         run: |
           import json
           import os
+          import urllib.parse
           import urllib.request
 
           repo = os.environ["GITHUB_REPOSITORY"]
           pr = os.environ["PR_NUMBER"]
-          author = os.environ["PR_AUTHOR"]
-          head = os.environ["HEAD_SHA"]
           token = os.environ["GH_TOKEN"]
 
           protected_prefixes = (
@@ -39,7 +44,7 @@ jobs:
               "scripts/validate_abrp_gold_corpus.py",
           )
 
-          def get_page(path):
+          def get_json(path):
               request = urllib.request.Request(
                   f"https://api.github.com/repos/{repo}{path}",
                   headers={
@@ -49,23 +54,48 @@ jobs:
                   },
               )
               with urllib.request.urlopen(request, timeout=20) as response:
-                  payload = json.load(response)
-              if not isinstance(payload, list):
-                  raise SystemExit(f"GitHub API returned non-list payload for {path}")
-              return payload
+                  return json.load(response)
 
           def get_all(path):
               rows = []
               page = 1
               while True:
                   sep = "&" if "?" in path else "?"
-                  batch = get_page(f"{path}{sep}per_page=100&page={page}")
+                  batch = get_json(f"{path}{sep}per_page=100&page={page}")
+                  if not isinstance(batch, list):
+                      raise SystemExit(
+                          f"GitHub API returned non-list payload for {path}"
+                      )
                   rows.extend(batch)
                   if len(batch) < 100:
                       return rows
                   page += 1
                   if page > 100:
                       raise SystemExit(f"GitHub API pagination exceeded safety bound: {path}")
+
+          if not pr:
+              head_repository = os.environ["HEAD_REPOSITORY"]
+              head_branch = os.environ["HEAD_BRANCH"]
+              if "/" not in head_repository or not head_branch:
+                  raise SystemExit("Review event is missing its pull-request head.")
+              head_owner = head_repository.split("/", 1)[0]
+              query = urllib.parse.urlencode(
+                  {"state": "open", "head": f"{head_owner}:{head_branch}"}
+              )
+              candidates = get_all(f"/pulls?{query}")
+              if len(candidates) != 1:
+                  raise SystemExit(
+                      "Review event did not identify exactly one open pull request."
+                  )
+              pr = str(candidates[0]["number"])
+
+          pull_request = get_json(f"/pulls/{pr}")
+          if not isinstance(pull_request, dict):
+              raise SystemExit("GitHub API returned a non-object pull request.")
+          author = (pull_request.get("user") or {}).get("login", "")
+          head = (pull_request.get("head") or {}).get("sha", "")
+          if not author or not head:
+              raise SystemExit("Pull request author or current HEAD is unavailable.")
 
           files = get_all(f"/pulls/{pr}/files")
           protected = []

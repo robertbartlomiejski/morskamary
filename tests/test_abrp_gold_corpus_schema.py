@@ -348,10 +348,24 @@ def test_governance_workflow_paginates_and_checks_renames() -> None:
     ).read_text(encoding="utf-8")
     assert "pull_request_target:" in text
     assert "types: [opened, synchronize, reopened, ready_for_review]" in text
-    assert "types: [submitted, dismissed]" in text
+    assert "workflow_run:" in text
+    assert 'workflows: ["ABRP Gold Corpus Review Signal"]' in text
+    assert "github.event.workflow_run.event == 'pull_request_review'" in text
+    assert "github.event.workflow_run.head_branch" in text
+    assert "\n  pull_request_review:" not in text
     assert "def get_all(path):" in text
     assert "per_page=100&page={page}" in text
     assert "files = get_all" in text
     assert "reviews = get_all" in text
     assert 'previous_filename = row.get("previous_filename")' in text
     assert '"COMMENTED"' not in text.split("decision_states =", 1)[1].split("\n", 1)[0]
+
+
+def test_review_signal_has_no_permissions_and_only_notifies_trusted_gate() -> None:
+    text = (
+        ROOT / ".github" / "workflows" / "abrp-gold-corpus-review-signal.yml"
+    ).read_text(encoding="utf-8")
+    assert "pull_request_review:" in text
+    assert "types: [submitted, dismissed]" in text
+    assert "permissions: {}" in text
+    assert "trusted governance workflow verifies current PR state" in text
