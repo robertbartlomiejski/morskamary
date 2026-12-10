@@ -1,3 +1,24 @@
+2026-11-17 — close current technical debt inherited from historical PR #217
+- Treat empty derived contributing-provider profiles as unavailable for cross-run comparability.
+- Recognize canonical LIVE_API and Microsoft Graph graph: provenance in stability snapshots.
+- Accept schema-valid empty sensitivity signals/demands as not-computable outcomes rather than input corruption.
+- Recompute sensitivity query diversity from retained evidence query-family history and bind every supported protocol-declared hypothesis to config/live_query_protocol.yml; reject unsupported declarations before report publication.
+- Validate the canonical derived-demand CSV schema, including header-only inputs, and publish results for every declared supported hypothesis.
+- Exclude unimplemented Google Drive acquisition from providers=all and fail closed on explicit requests.
+- Clear checkout-state audit evidence immediately after checkout, before Python/tool setup can fail.
+- Upload the current-run audit artifact only after successful execution and archive validation.
+- Reject malformed mapping-shaped pagination diagnostics and count actual attempted logical pages, preserving zero attempts.
+- Legacy OpenAlex export live-routing debt is not duplicated here because PR #297 supersedes that route under the MOR-26 fail-closed ledger programme.
+- No retained empirical inputs, archive, or H1/H2/H3 claim is rewritten by this hardening PR.
+
+2026-11-16 — MOR-15A governed ABRP gold-corpus foundation
+- Add a Draft-2020-12 ABRP annotation schema, fail-closed semantic validator, deterministic positive/negative fixtures, and codebook.
+- Enforce no-exact-action-span -> no validated human capability, Phase-A sector/QMBD/candidate blindness, paired QMBD group/code values, explicit deficit polarity, and adjudicated-only gold status.
+- Preserve Pilot-v7 only as non-gold seed metadata because the 24 case-level evidence IDs are not present in the repository; no IDs or labels are fabricated.
+- Add an auditable PR approval check for governed gold-corpus paths. Canonical main currently has no ruleset requiring this check, so branch-admin enforcement remains a separate repository-control step.
+- Couple the legacy QMBD gold-review axis group/code schema to eliminate contradictory accepted pairs.
+- No retained empirical outputs, archive, live-provider acquisition, or H1/H2/H3 result is changed.
+
 CHANGELOG.txt
 
 Purpose
@@ -17,6 +38,27 @@ Reviewer if any
 
 Entries
 Unreleased
+- 2026-12-10 Require all ABRP capability components explicitly in the validated-capability schema condition and regression-test omission rejection.
+- 2026-12-10 Publish ABRP governance success/failure on the current PR head, validate the review-triggered PR identity against the API, and require review for changes to either governance workflow.
+- 2026-12-10 Fail closed when the GitHub changed-file list is incomplete; exercise paginated governance and missing mandatory ABRP components in regression tests.
+- 2026-12-10 Verify review submissions and dismissals through a trusted workflow_run gate, using an unprivileged review-signal workflow and querying current GitHub PR/review state.
+- 2026-12-10 Reject whitespace-only validated ABRP components, check integer-valued float offsets, and require QMBD axis and fit in revealed phases.
+- 2026-12-10 Require the ADJUDICATED annotation phase for gold ABRP records, preventing blind or revealed coder surfaces from being promoted to gold.
+- 2026-12-10 Record the 24 recovered Pilot-v7 evidence IDs with the immutable PR #303 fixture locator and SHA-256 after exact comparison with attached WIP copies. Preserve retrospective, review-required, non-gold and analysis-ineligible status; mark aggregate counts as historical and Phase-A ratings as unavailable. Update codebook and provenance/schema-rejection guards without importing the retired fixture format or changing scientific outputs.
+- 2026-12-10 Merge current main into the existing MOR-15A branch; preserve both changelog histories and reconcile the generated source manifest without changing the ABRP schema, validation rules, non-gold seed metadata, retained scientific outputs or approval requirement.
+- 2026-12-02 Classify protected MOR-25 database connection failures with fixed reason labels and keep driver messages out of workflow logs.
+- 2026-11-30 Reject boolean and floating-point authorization limits in the protected MOR-25 diagnostic. Regression tests cover pilot and control connections.
+- 2026-11-30 Deploy the read-only MOR-25 ledger diagnostic and its regression tests from PR #297.
+- 2026-11-26 (fix: restore deterministic source manifest and CI)
+  Change type fix
+  Scope governance manifest inventory and CI reproducibility
+  Files affected MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Adds the generator-derived CLAUDE.md row so MANIFEST_SOURCES.csv matches Git-tracked files.
+  Reason The governance-and-repro check failed on main a523da7 because CLAUDE.md was tracked without a corresponding manifest entry.
+  Impact Governance inventory only; no analysis code, research data, generated outputs, or database records changed.
+  Provenance main a523da7; failing CI run 44414659956 (governance-and-repro).
+  Quality checks On candidate SHA ca7e8db (superseded by this review correction), PASS: python3 scripts/generate_manifest.py plus git diff --exit-code -- MANIFEST_SOURCES.csv; python3 scripts/changelog_guard.py --base-ref main; python -m flake8 src scripts tests run_full_analysis.py main.py; python -m mypy src scripts run_full_analysis.py main.py; CI pytest with coverage on Python 3.10, 3.11, and 3.12 (1,892 passed on each); Full Analysis; and CodeQL. Codecov upload reported a missing token but was non-blocking (fail_ci_if_error=false). No local checks or live/provider API calls were run; Supabase Preview was skipped. This changelog correction triggers a fresh exact-head validation.
+
 Use this section for changes in progress that are not yet merged into the main branch. Move items to dated entries when merged.
 
 - 2026-11-08 (add: MOR-23 offline live-readiness evidence package)
@@ -28,6 +70,26 @@ Use this section for changes in progress that are not yet merged into the main b
   Impact Documentation only; no new empirical corpus, provider call, hypothesis-status change, archival rewrite or release.
   Provenance main 504318bd27813553b0840d96d62b3c29eed19c13, GitHub #291, Linear MOR-23, official provider terms.
   Quality checks Parsed 120 unique queries, 12 sectors, six query families; computed logical request arithmetic. Previously existing exact-SHA CI passed; dedicated hardening_dry_run was not dispatched by this task.
+
+- 2026-11-13 (fix: explicit authorization for research-pipeline provider smoke)
+  Change type fix
+  Scope GitHub Actions live-search workflow security and parsed-YAML regression
+  Files affected .github/workflows/research-pipeline.yml tests/test_workflow_security.py CHANGELOG.txt
+  Summary Defaults workflow_dispatch provider smoke to off, requires a secret-free prerequisite job to case-sensitively verify live_api_tests=true, AUTHORIZE_LIVE_PROVIDER_CALLS, and the main ref, and restricts the provider-smoke job to live-research. Ordinary quality-and-tests dispatch remains available without provider calls.
+  Reason The former live-search-smoke job ran on every manual research-pipeline dispatch without a dedicated provider-call opt-in.
+  Impact No scientific inputs, outputs, query protocol or archives changed. This does not implement a pre-request physical HTTP/currency ceiling and does not authorize G2 live acquisition.
+  Provenance GitHub #291, merged PR #294, Linear MOR-23; main baseline 3ecde866e837cea5a7723476c85d1b5a2bfab8f4.
+  Quality checks Parsed-YAML and mixed-case authorization regressions added; exact-HEAD CI, mypy, flake8, pytest and archive validation must be checked before merge. No live API dispatch.
+
+- 2026-11-11 (fix: MOR-23 provider-smoke offline gate and OpenAlex wiring)
+  Change type fix
+  Scope GitHub Actions research API smoke security and workflow regression tests
+  Files affected .github/workflows/research-api-smoke.yml scripts/validate_research_source_outputs.py tests/test_workflow_security.py tests/test_smoke_scientific_bridge.py tests/test_research_support_scripts.py CHANGELOG.txt
+  Summary Removes unconditional provider health HTTP probe; only the explicitly opted-in live step can probe; gates secret propagation by opt-in; adds OpenAlex key; splits source validation for offline versus live modes; clears the checked-in provider-health snapshot from the run checkout to prevent stale HTTP 200 claims in offline artifacts; enforces --require-health/--require-live CLI arguments and tests their fail-closed behavior even when the entire outputs/ directory is absent.
+  Reason Prevent provider calls and secret availability when live_api_tests=false while preserving checked, protected API smoke under true.
+  Impact No real provider calls or scientific data changes. Does not enforce a full live acquisition physical HTTP or financial cap; that remains a separate unresolved preflight blocker in MOR-23.
+  Provenance GitHub issue #291 / Linear MOR-23; code baseline 504318bd27813553b0840d96d62b3c29eed19c13.
+  Quality checks Negative YAML, stale-health-artifact and CLI-argument fail-closed regressions added; legacy direct-call validator tests now pass explicit empty argv rather than pytest runner flags; exact-HEAD CI revalidation required. No provider calls.
 
 - 2026-11-08 (update: align pytest pin and development-extra minimum)
   Change type update
