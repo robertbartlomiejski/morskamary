@@ -1,3 +1,64 @@
+2026-12-10 — regenerate retained-source exploratory coverage
+- Regenerate gap, credential, pathway and report outputs using retained live-enriched inputs and the source-grounded matcher.
+- Remove five R&I/OCEANIC coverage matches based on generated labels rather than retained source text; coverage remains exploratory lexical screening, not validated educational supply.
+- Preserve retained inputs, hypothesis artifacts, archives and the four QMBD axes; no provider acquisition.
+
+2026-12-10
+Change type fix
+Scope Source-grounded exploratory competence coverage
+Files affected src/gap_model.py run_full_analysis.py tests/test_gap_model.py tests/test_source_grounded_gap_matching.py docs/STATISTICAL_REPORT_METHODOLOGY.md MANIFEST_SOURCES.csv
+Summary Match demand and supply using retained original source fields and checksums, with explicit record and curriculum-fragment locators; generated display labels and credentials cannot supply match evidence.
+Reason Five retained positive matches depended on a generated FAIR/open-science display prefix absent from the source titles and abstracts. Existing exact-ID matching also lacked source-content verification.
+Impact Original-source identity remains available for short names such as GIS, duplicate competence IDs retain evidence-specific outcomes, and source URLs no longer turn logical record numbers into false physical-line anchors. Reports label the result as lexical screening and withhold independently validated H2 supply claims.
+Provenance Retained repository source files only; original titles remain untruncated, curriculum fragments replay to their CSV record, column and fragment index. No provider acquisition, raw-source changes, hypothesis output changes, archive rewrites or human decisions.
+Quality checks Eight essential regressions fail on the original df12b76d implementation; 216 focused tests pass after independent review corrections. Complete branch checks are recorded in the accompanying review evidence.
+Reviewer Codex automated implementation and independent review; content validation and maintainer landing remain separate gates.
+
+2026-12-10
+Change type fix
+Scope Full Analysis successful-run diagnostic retention
+Files affected .github/workflows/full-analysis.yml tests/test_full_analysis_success_artifact.py MANIFEST_SOURCES.csv
+Summary Retain exactly 42 first-static-run generated outputs in successful main/dispatch artifacts for 30 days, after final validation, without copying retained inputs or historical archives.
+Reason PR #311's independent successful-run retention requirement remained outside the integrated #308 temporal fix; the supplied bounded patch avoids copying an unrestricted snapshot.
+Impact Missing files, unsafe source symlinks, and pre-existing or unsafe destinations fail closed. Existing one-day PR failure diagnostics remain unchanged.
+Provenance User-supplied mor311-static-baseline-retention.patch, SHA256 bb996efdc7dff778bac81826be7feed5ed5e27c8cddc66d28064a276713e752f; independently applied to PR #308.
+Quality checks 10 new regressions fail on the original workflow and pass on the corrected workflow; 31 focused workflow tests pass. No provider acquisition or hypothesis output changed.
+Reviewer Codex automated review; maintainer landing decision remains separate.
+
+2026-12-03 — retain diagnostics for late Full Analysis failures
+- Capture whitelisted regenerated outputs after restored-output and final retained-database validation, covering early and late failures with one guarded artifact upload.
+- Exercise failure-path ordering and the actual baseline staging shell with positive and absent-baseline controls; retained provider inputs and archives remain excluded from diagnostics.
+
+2026-12-03 — validate MOR-32 retained lineage before publication
+- Retain accepted unbound evidence without inventing a sector-axis demand; malformed axis name/code pairs still fail closed.
+- Reuse Layer-4 observation endpoint, recurrence and reviewed-fragment checks in both cumulative release packagers, including empty-history and corrupt-history regressions.
+- Reject future-dated reviewer decisions before status or supersession filtering so historical materialization cannot silently apply a later rejection.
+- Cover source-occurrence multiplicity, identical text in distinct fields and observations, and an unbound match next to an unrelated axis-bearing sentence.
+- Preserve classifier rules, retained source inputs, archives, existing decisions and H1/H2/H3 claims; existing regenerated-output PR #321 remains a separate integration dependency.
+
+2026-11-19 — address remaining PR #308 review findings
+- Stage the first static reproducibility run into failure diagnostics when it exists.
+- Require a present, parseable, checksummed evidence_observations.jsonl in both release packagers; absence or malformed lines fail before publication.
+- Fail closed in Layer 4 when a reviewed fragment is absent from retained observation history or outside the first/latest observation interval.
+
+2026-11-19 — preserve reviewed Layer-4 timestamps and tighten PR #308 diagnostics
+- Retain a checksummed observation timeline and pair each decision-time timestamp with its corresponding run ID.
+- Freeze accepted-demand provider diversity against the contributing decisions' fragment snapshots.
+- Classify semantic matches by containing sentence and advance the classifier identity to v5.
+- Capture regenerated PR outputs after the static reproducibility check, gated on successful snapshot preparation.
+
+2026-11-16 — close current scientific-validity debt inherited from historical PR #245
+- Aggregate multiple accepted reviewer decisions for one canonical competence without collapsing immutable per-decision lineage.
+- Derive provider diversity from reviewed fragment provenance and freeze accepted-demand metrics to reviewed snapshots.
+- Normalize equivalent CSV/JSONL scalar values before cross-projection parity checks.
+- Remove prior conventional package directory and ZIP before preflight; require supporting evidence-record projections fail closed.
+- Derive expected sector-axis contexts from immutable decision.fragment_ids rather than mutable candidate fragments.
+- Exclude review-required cross-axis overlap from substantive QMBD evidence and classify broad blue-planetaryism as a boundary case before generic no-signal.
+- Bind validation decisions to a SHA-256 over the full immutable decision + evidence/fragment/provenance snapshot and verify that hash before Layer-4 aggregation.
+- Derive schema-v2 analytical QMBD axis from retained evidence rather than retrieval/query targets; query targeting remains provenance only.
+- Retain deficit language such as "lacks digital skills" as review-required demand evidence rather than dropping it as negation.
+- The legacy QMBD gold-review group/code coupling fix is staged separately in PR #304.
+- This PR changes validation/measurement code and tests only; it does not rewrite retained empirical inputs, archives, or H1/H2/H3 outputs.
 2026-11-17 — close current technical debt inherited from historical PR #217
 - Treat empty derived contributing-provider profiles as unavailable for cross-run comparability.
 - Recognize canonical LIVE_API and Microsoft Graph graph: provenance in stability snapshots.
@@ -38,6 +99,16 @@ Reviewer if any
 
 Entries
 Unreleased
+- 2026-12-03 (fix: record retained-input output regeneration for PR #321)
+  Change type fix
+  Scope generated analysis outputs and reproducibility provenance
+  Files affected outputs/competences_full_database.json outputs/credentials_database.json outputs/credentials_dynamic_database.json outputs/credentials_generation_rationale.json outputs/credentials_matrix.html outputs/cumulative_qmbd_records.json outputs/gap_priority_ranking.csv outputs/gaps_by_sector.html outputs/gaps_by_sector_axis.csv outputs/gaps_detailed.json outputs/gaps_summary.csv outputs/literature_integration.html outputs/report_index.html outputs/sector_dictionaries/blue_biotech_tmbd_dictionary.json outputs/sector_dictionaries/coastal_tourism_tmbd_dictionary.json outputs/sector_dictionaries/desalination_tmbd_dictionary.json outputs/sector_dictionaries/infra_robotics_tmbd_dictionary.json outputs/sector_dictionaries/living_res_tmbd_dictionary.json outputs/sector_dictionaries/maritime_defence_tmbd_dictionary.json outputs/sector_dictionaries/maritime_transport_tmbd_dictionary.json outputs/sector_dictionaries/non_living_res_tmbd_dictionary.json outputs/sector_dictionaries/port_activities_tmbd_dictionary.json outputs/sector_dictionaries/r_i_tmbd_dictionary.json outputs/sector_dictionaries/renewable_energy_tmbd_dictionary.json outputs/sector_dictionaries/ship_repair_tmbd_dictionary.json outputs/sector_qmbd_learning_pathways.json CHANGELOG.txt
+  Summary Refreshes 26 committed generated outputs from retained live-enriched evidence to address the stale-output check reported in parent Full Analysis run 46960158386.
+  Reason Align committed outputs with the existing pipeline code and document the generated-artifact change required by the CHANGELOG guard.
+  Impact Classification, gap/priority and candidate-credential/pathway projections change; generated credential proposals remain subject to review and are not validated supply or adjudicated human capability.
+  Provenance Parent 081d313f07343fb11b3bdff485d7d7188d839bde; regenerated candidate 90f27712c48506b331c4b6781c757692ee8fc3fa; retained outputs/research_sources/live_records_triangulated.json and outputs/cumulative_database.
+  Quality checks This entry claims no additional successful run. Acceptance requires completed semantic reconciliation, preserved audit evidence and CI, Full Analysis, offline Research Pipeline and CodeQL on the final exact HEAD; combined PR #308 PR-event checks remain required.
+  Reviewer Pending maintainer acceptance; no merge or provider acquisition is authorized by this entry.
 - 2026-12-10 Require all ABRP capability components explicitly in the validated-capability schema condition and regression-test omission rejection.
 - 2026-12-10 Publish ABRP governance success/failure on the current PR head, validate the review-triggered PR identity against the API, and require review for changes to either governance workflow.
 - 2026-12-10 Fail closed when the GitHub changed-file list is incomplete; exercise paginated governance and missing mandatory ABRP components in regression tests.
@@ -47,6 +118,7 @@ Unreleased
 - 2026-12-10 Record the 24 recovered Pilot-v7 evidence IDs with the immutable PR #303 fixture locator and SHA-256 after exact comparison with attached WIP copies. Preserve retrospective, review-required, non-gold and analysis-ineligible status; mark aggregate counts as historical and Phase-A ratings as unavailable. Update codebook and provenance/schema-rejection guards without importing the retired fixture format or changing scientific outputs.
 - 2026-12-10 Merge current main into the existing MOR-15A branch; preserve both changelog histories and reconcile the generated source manifest without changing the ABRP schema, validation rules, non-gold seed metadata, retained scientific outputs or approval requirement.
 - 2026-12-02 Classify protected MOR-25 database connection failures with fixed reason labels and keep driver messages out of workflow logs.
+- 2026-12-01 (fix) Record failed Scopus chunks in the pagination audit and require complete Scopus request evidence before exporting counts. Validate pre-network diagnostic numbers before accepting a configured provider's zero attempts. Follow-up to #307 / MOR-31.
 - 2026-11-30 Reject boolean and floating-point authorization limits in the protected MOR-25 diagnostic. Regression tests cover pilot and control connections.
 - 2026-11-30 Deploy the read-only MOR-25 ledger diagnostic and its regression tests from PR #297.
 - 2026-11-26 (fix: restore deterministic source manifest and CI)
@@ -70,6 +142,14 @@ Use this section for changes in progress that are not yet merged into the main b
   Impact Documentation only; no new empirical corpus, provider call, hypothesis-status change, archival rewrite or release.
   Provenance main 504318bd27813553b0840d96d62b3c29eed19c13, GitHub #291, Linear MOR-23, official provider terms.
   Quality checks Parsed 120 unique queries, 12 sectors, six query families; computed logical request arithmetic. Previously existing exact-SHA CI passed; dedicated hardening_dry_run was not dispatched by this task.
+
+- 2026-11-17 (fix: close six scientific-validity review findings for PR #308)
+  Change type fix
+  Scope schema-v2 semantic classification, reviewed Layer-4 lineage, and release validation
+  Files affected src/scientific_sources/schema_v2_identity.py src/scientific_sources/cumulative_scientific_database.py src/scientific_sources/derived_competence_analysis.py scripts/build_live_cumulative_release_package.py scripts/build_versioned_research_data_package.py tests/test_cumulative_scientific_database.py tests/test_derived_competence_analysis.py tests/test_validate_csv_bundle.py CHANGELOG.txt
+  Summary Advances the semantic classifier identity version, excludes retained unclassified fragments from assignment contexts, scopes reviewed provider metrics by demand context, verifies decision digests before analysis and publication, and caches retained-field axis classification per observation. Decisions bound to prior classifier identities require explicit migration or re-review.
+  Reason Closes six requested review findings concerning mixed candidate fragments, stale classifier approvals, context-specific provider evidence, immutable-decision integrity, repeated classification work, and filtered-out tampered decisions.
+  Impact No retained empirical inputs, run archives, or hypothesis results are rewritten. Existing approvals for candidates reclassified under the new version must be explicitly migrated or reviewed again; the four canonical QMBD identities and display codes remain unchanged.
 
 - 2026-11-13 (fix: explicit authorization for research-pipeline provider smoke)
   Change type fix
