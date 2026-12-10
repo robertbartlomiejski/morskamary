@@ -137,18 +137,13 @@ def test_gold_requires_adjudicated_phase(tmp_path: Path) -> None:
     _assert_semantic_errors(payload, [])
 
 
-def test_whitespace_only_action_span_is_not_an_exact_action() -> None:
+def test_whitespace_only_action_span_fails_schema_validation() -> None:
     payload = json.loads(
         (FIXTURES / "abrp_gold_corpus_valid_phase_a.json").read_text(encoding="utf-8")
     )
     payload["records"][0]["action_span"] = " "
-    _assert_semantic_errors(
-        payload,
-        [
-            "records[0]: no exact action span -> no validated human capability",
-            "records[0]: PASS requires a non-empty exact action span",
-        ],
-    )
+    errors = list(Draft202012Validator(_schema()).iter_errors(payload))
+    assert any(list(error.path)[-1] == "action_span" for error in errors)
 
 
 def test_phase_a_rejects_axis_or_candidate_leakage() -> None:
@@ -307,7 +302,7 @@ def test_validated_capability_rejects_whitespace_only_components() -> None:
     assert validate_payload(payload, schema) == []
     row = payload["records"][0]
     for field in (
-        "actor_span", "actor", "primary_action", "action_object_span",
+        "actor_span", "actor", "action_span", "primary_action", "action_object_span",
         "action_object", "transformation_span", "transformation_driver",
         "affected_relation",
     ):

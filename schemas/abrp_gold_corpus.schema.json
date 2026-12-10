@@ -85,7 +85,7 @@
           "then":{"properties":{
             "actor_span":{"minLength":1,"pattern":"\\S"},
             "actor":{"minLength":1,"pattern":"\\S"},
-            "action_span":{"minLength":1},
+            "action_span":{"minLength":1,"pattern":"\\S"},
             "primary_action":{"minLength":1,"pattern":"\\S"},
             "action_object_span":{"minLength":1,"pattern":"\\S"},
             "action_object":{"minLength":1,"pattern":"\\S"},
