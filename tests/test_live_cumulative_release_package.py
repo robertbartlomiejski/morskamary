@@ -536,6 +536,12 @@ def _write_min_bundle(db: Path, reports: Path) -> None:
             jsonl_payload = schema_rows[name.removesuffix(".jsonl")]
         elif name == "competence_demand_signals.jsonl":
             jsonl_payload = {"signal_id": "S-0001", "evidence_id": "E-0001"}
+        elif name == "evidence_observations.jsonl":
+            jsonl_payload = {
+                "evidence_id": "E-0001",
+                "run_id": "RUN-1",
+                "observed_at_utc": "2026-07-07T00:00:00+00:00",
+            }
         else:
             jsonl_payload = {"evidence_id": "E-0001"}
         (db / name).write_text(
@@ -864,6 +870,28 @@ def test_package_contains_required_files(tmp_path: Path) -> None:
         (None, "evidence_observations.jsonl"),
         ("", "empty_jsonl:evidence_observations.jsonl"),
         ("not-json\n", "malformed_jsonl:evidence_observations.jsonl:L1"),
+        (
+            '{"run_id":"RUN-1","observed_at_utc":"2026-07-07T00:00:00+00:00"}\n',
+            "observation_missing_evidence_id:evidence_observations.jsonl:L1",
+        ),
+        (
+            '{"evidence_id":"E-0001"}\n',
+            "observation_missing_run_id:evidence_observations.jsonl:L1",
+        ),
+        (
+            '{"evidence_id":"E-0001","run_id":"RUN-1"}\n',
+            "invalid_observation_utc_timestamp:evidence_observations.jsonl:L1",
+        ),
+        (
+            '{"evidence_id":"E-0001","run_id":"RUN-1",'
+            '"observed_at_utc":"2026-07-07T00:00:00+01:00"}\n',
+            "invalid_observation_utc_timestamp:evidence_observations.jsonl:L1",
+        ),
+        (
+            '{"evidence_id":"E-0001","run_id":"RUN-1",'
+            '"observed_at_utc":"not-a-timestamp"}\n',
+            "invalid_observation_utc_timestamp:evidence_observations.jsonl:L1",
+        ),
     ],
 )
 def test_package_rejects_missing_or_malformed_observation_timeline(

@@ -430,6 +430,32 @@ def _load_jsonl_rows(
         if not isinstance(payload, dict):
             errors.append(f"jsonl_not_object:{path.name}:L{line_no}")
             continue
+        if path.name == "evidence_observations.jsonl":
+            if not str(payload.get("evidence_id") or "").strip():
+                errors.append(
+                    f"observation_missing_evidence_id:{path.name}:L{line_no}"
+                )
+                continue
+            if not str(payload.get("run_id") or "").strip():
+                errors.append(
+                    f"observation_missing_run_id:{path.name}:L{line_no}"
+                )
+                continue
+            observed_at_utc = _string_value(
+                payload.get("observed_at_utc")
+            ).strip()
+            if (
+                not re.fullmatch(
+                    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}"
+                    r"(?::\d{2}(?:\.\d+)?)?(?:Z|\+00:00)",
+                    observed_at_utc,
+                )
+                or _parse_utc_iso_datetime(observed_at_utc) is None
+            ):
+                errors.append(
+                    f"invalid_observation_utc_timestamp:{path.name}:L{line_no}"
+                )
+                continue
         rows.append(payload)
         line_numbers.append(line_no)
     if not rows and not errors:

@@ -339,6 +339,29 @@ def _validate_observation_timeline(path: Path) -> list[str]:
         if _contains_non_finite_number(payload):
             errors.append(f"nonfinite_jsonl_number:{path.name}:L{line_number}")
             continue
+        if not str(payload.get("evidence_id") or "").strip():
+            errors.append(
+                f"observation_missing_evidence_id:{path.name}:L{line_number}"
+            )
+            continue
+        if not str(payload.get("run_id") or "").strip():
+            errors.append(
+                f"observation_missing_run_id:{path.name}:L{line_number}"
+            )
+            continue
+        observed_at_utc = _string_value(payload.get("observed_at_utc")).strip()
+        if (
+            not re.fullmatch(
+                r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}"
+                r"(?::\d{2}(?:\.\d+)?)?(?:Z|\+00:00)",
+                observed_at_utc,
+            )
+            or _parse_utc_iso_datetime(observed_at_utc) is None
+        ):
+            errors.append(
+                f"invalid_observation_utc_timestamp:{path.name}:L{line_number}"
+            )
+            continue
         row_count += 1
     if not row_count and not errors:
         errors.append(f"empty_jsonl:{path.name}")

@@ -678,6 +678,28 @@ def test_build_versioned_package_rejects_invalid_schema_v2_jsonl(
         (None, "evidence_observations.jsonl"),
         ("", "empty_jsonl:evidence_observations.jsonl"),
         ("not-json\n", "malformed_jsonl:evidence_observations.jsonl:L1"),
+        (
+            '{"run_id":"RUN-1","observed_at_utc":"2026-07-07T00:00:00+00:00"}\n',
+            "observation_missing_evidence_id:evidence_observations.jsonl:L1",
+        ),
+        (
+            '{"evidence_id":"E-0001"}\n',
+            "observation_missing_run_id:evidence_observations.jsonl:L1",
+        ),
+        (
+            '{"evidence_id":"E-0001","run_id":"RUN-1"}\n',
+            "invalid_observation_utc_timestamp:evidence_observations.jsonl:L1",
+        ),
+        (
+            '{"evidence_id":"E-0001","run_id":"RUN-1",'
+            '"observed_at_utc":"not-a-timestamp"}\n',
+            "invalid_observation_utc_timestamp:evidence_observations.jsonl:L1",
+        ),
+        (
+            '{"evidence_id":"E-0001","run_id":"RUN-1",'
+            '"observed_at_utc":"2026-07-07T00:00:00+01:00"}\n',
+            "invalid_observation_utc_timestamp:evidence_observations.jsonl:L1",
+        ),
     ],
 )
 def test_build_versioned_package_requires_valid_observation_timeline(
