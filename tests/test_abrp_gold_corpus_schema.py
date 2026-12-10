@@ -284,23 +284,19 @@ def test_legacy_qmbd_gold_schema_rejects_mismatched_or_incomplete_axis_pair() ->
 
 
 def test_validated_capability_requires_all_minimum_abrp_components() -> None:
-    source = json.loads(
+    payload = json.loads(
         (FIXTURES / "abrp_gold_corpus_valid_phase_a.json").read_text(encoding="utf-8")
     )
-    source["annotation_phase"] = "ADJUDICATED"
-    source["corpus_status"] = "adjudicated_gold"
-    row = source["records"][0]
-    row["validated_human_capability"] = True
-    row["semantic_completeness"] = "complete_action_proposition"
-    row["capability_content_gate"] = "PASS"
-    row["is_gold"] = True
+    schema = _schema()
+    assert validate_payload(payload, schema) == []
     for field in (
         "actor_span", "actor", "action_object_span", "action_object",
         "transformation_span", "transformation_driver", "affected_relation",
     ):
-        payload = json.loads(json.dumps(source))
-        payload["records"][0][field] = ""
-        assert validate_payload(payload, _schema()), field
+        invalid_payload = json.loads(json.dumps(payload))
+        invalid_payload["records"][0][field] = ""
+        errors = list(Draft202012Validator(schema).iter_errors(invalid_payload))
+        assert any(list(error.path)[-1] == field for error in errors), field
 
 
 def test_validated_capability_rejects_whitespace_only_components() -> None:
@@ -350,6 +346,9 @@ def test_governance_workflow_paginates_and_checks_renames() -> None:
     text = (
         ROOT / ".github" / "workflows" / "abrp-gold-corpus-governance.yml"
     ).read_text(encoding="utf-8")
+    assert "pull_request_target:" in text
+    assert "types: [opened, synchronize, reopened, ready_for_review]" in text
+    assert "types: [submitted, dismissed]" in text
     assert "def get_all(path):" in text
     assert "per_page=100&page={page}" in text
     assert "files = get_all" in text
