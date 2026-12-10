@@ -98,6 +98,9 @@ jobs:
               raise SystemExit("Pull request author or current HEAD is unavailable.")
 
           files = get_all(f"/pulls/{pr}/files")
+          changed_files = pull_request.get("changed_files")
+          if type(changed_files) is not int or len(files) != changed_files:
+              raise SystemExit("GitHub API did not return the complete changed-file list.")
           protected = []
           for row in files:
               paths = [row.get("filename", "")]

@@ -1,9 +1,15 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
+import textwrap
+import urllib.parse
+import urllib.request
 from pathlib import Path
+from typing import Any
 
+import pytest
 from jsonschema import Draft202012Validator
 
 from scripts.validate_abrp_gold_corpus import validate_file, validate_payload
@@ -292,6 +298,12 @@ def test_validated_capability_requires_all_minimum_abrp_components() -> None:
         invalid_payload["records"][0][field] = ""
         errors = list(Draft202012Validator(schema).iter_errors(invalid_payload))
         assert any(list(error.path)[-1] == field for error in errors), field
+        del invalid_payload["records"][0][field]
+        errors = list(Draft202012Validator(schema).iter_errors(invalid_payload))
+        assert any(
+            error.validator == "required" and field in error.validator_value
+            for error in errors
+        ), field
 
 
 def test_validated_capability_rejects_whitespace_only_components() -> None:
@@ -354,6 +366,48 @@ def test_governance_workflow_paginates_and_checks_renames() -> None:
     assert "reviews = get_all" in text
     assert 'previous_filename = row.get("previous_filename")' in text
     assert '"COMMENTED"' not in text.split("decision_states =", 1)[1].split("\n", 1)[0]
+
+
+def test_governance_requires_complete_paginated_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    text = (
+        ROOT / ".github" / "workflows" / "abrp-gold-corpus-governance.yml"
+    ).read_text(encoding="utf-8")
+    script = textwrap.dedent(text.split("        run: |\n", 1)[1])
+    monkeypatch.setenv("GITHUB_REPOSITORY", "owner/repo")
+    monkeypatch.setenv("PR_NUMBER", "1")
+    monkeypatch.setenv("GH_TOKEN", "test")
+    files = [{"filename": f"other/{n}"} for n in range(100)]
+    files.append({"filename": "other/renamed", "previous_filename": "data/gold_corpus/a"})
+    reviews = [{"user": {"login": "reviewer"}, "state": "COMMENTED"}] * 100
+    reviews.append({"user": {"login": "reviewer"}, "state": "APPROVED", "commit_id": "head"})
+    reviews.append({"user": {"login": "reviewer"}, "state": "COMMENTED"})
+    responses: dict[str, Any] = {
+        "/repos/owner/repo/pulls/1": {
+            "user": {"login": "author"}, "head": {"sha": "head"}, "changed_files": 101
+        },
+        "/repos/owner/repo/pulls/1/files?page=1": files[:100],
+        "/repos/owner/repo/pulls/1/files?page=2": files[100:],
+        "/repos/owner/repo/pulls/1/reviews?page=1": reviews[:100],
+        "/repos/owner/repo/pulls/1/reviews?page=2": reviews[100:],
+    }
+
+    def urlopen(request: urllib.request.Request, timeout: int) -> io.BytesIO:
+        parsed = urllib.parse.urlsplit(request.full_url)
+        page = urllib.parse.parse_qs(parsed.query).get("page")
+        key = parsed.path + (f"?page={page[0]}" if page else "")
+        return io.BytesIO(json.dumps(responses[key]).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    exec(script, {})
+    for state in ("CHANGES_REQUESTED", "DISMISSED"):
+        reviews.append({"user": {"login": "reviewer"}, "state": state})
+        responses["/repos/owner/repo/pulls/1/reviews?page=2"] = reviews[100:]
+        with pytest.raises(SystemExit, match="requires one non-author"):
+            exec(script, {})
+        reviews.pop()
+    responses["/repos/owner/repo/pulls/1"]["changed_files"] = 102
+    with pytest.raises(SystemExit, match="complete changed-file list"):
+        exec(script, {})
 
 
 def test_review_signal_has_no_permissions_and_only_notifies_trusted_gate() -> None:
