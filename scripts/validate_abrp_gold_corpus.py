@@ -99,6 +99,10 @@ def _semantic_errors(payload: dict[str, Any]) -> list[str]:
                 errors.append(f"{prefix}: revealed phases require sector")
 
         if record.get("is_gold") is True:
+            if phase != "ADJUDICATED":
+                errors.append(
+                    f"{prefix}: gold records require annotation_phase=ADJUDICATED"
+                )
             if corpus_status != "adjudicated_gold":
                 errors.append(
                     f"{prefix}: is_gold=true requires corpus_status=adjudicated_gold"

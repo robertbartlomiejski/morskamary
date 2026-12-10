@@ -64,6 +64,9 @@ def test_gold_requires_adjudicated_corpus_and_agreed_or_resolved_status() -> Non
     source = json.loads(
         (FIXTURES / "abrp_gold_corpus_valid_phase_a.json").read_text(encoding="utf-8")
     )
+    source["annotation_phase"] = "ADJUDICATED"
+    source["records"][0]["sector"] = "maritime_transport"
+    source["records"][0]["axis_revealed_phase_B"] = True
     source["records"][0]["is_gold"] = True
     source["records"][0]["adjudication_status"] = "agreed"
     _assert_semantic_errors(
@@ -77,6 +80,35 @@ def test_gold_requires_adjudicated_corpus_and_agreed_or_resolved_status() -> Non
         source,
         ["records[0]: gold records require agreed/resolved adjudication"],
     )
+
+
+def test_gold_requires_adjudicated_phase(tmp_path: Path) -> None:
+    payload = json.loads(
+        (FIXTURES / "abrp_gold_corpus_valid_phase_a.json").read_text(encoding="utf-8")
+    )
+    payload["corpus_status"] = "adjudicated_gold"
+    row = payload["records"][0]
+    row["is_gold"] = True
+    row["adjudication_status"] = "agreed"
+    _assert_semantic_errors(
+        payload,
+        ["records[0]: gold records require annotation_phase=ADJUDICATED"],
+    )
+
+    payload["annotation_phase"] = "B_REVEALED"
+    row["sector"] = "maritime_transport"
+    row["axis_revealed_phase_B"] = True
+    _assert_semantic_errors(
+        payload,
+        ["records[0]: gold records require annotation_phase=ADJUDICATED"],
+    )
+
+    payload["annotation_phase"] = "ADJUDICATED"
+    path = tmp_path / "gold.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert validate_file(path) == []
+    row["adjudication_status"] = "resolved"
+    _assert_semantic_errors(payload, [])
 
 
 def test_whitespace_only_action_span_is_not_an_exact_action() -> None:

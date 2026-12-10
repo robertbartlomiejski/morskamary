@@ -50,7 +50,7 @@ Statement polarity explicitly distinguishes `deficit` from `negated_need` so sta
 
 ## Gold status
 
-`is_gold=true` is permitted only in an `adjudicated_gold` corpus and only after `agreed` or `resolved` adjudication. Seed and coder surfaces are not gold.
+`is_gold=true` is permitted only in an `adjudicated_gold` corpus with `annotation_phase=ADJUDICATED` and `agreed` or `resolved` adjudication. Seed and coder surfaces are not gold.
 
 The Pilot-v7 seed manifest records 24 evidence IDs and an immutable commit/path
 and SHA-256 reference to the historical PR #303 title-only inventory. On
