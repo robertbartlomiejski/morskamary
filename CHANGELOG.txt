@@ -38,6 +38,7 @@ Reviewer if any
 
 Entries
 Unreleased
+- 2026-12-10 Publish ABRP governance success/failure on the current PR head, validate the review-triggered PR identity against the API, and require review for changes to either governance workflow.
 - 2026-12-10 Fail closed when the GitHub changed-file list is incomplete; exercise paginated governance and missing mandatory ABRP components in regression tests.
 - 2026-12-10 Verify review submissions and dismissals through a trusted workflow_run gate, using an unprivileged review-signal workflow and querying current GitHub PR/review state.
 - 2026-12-10 Reject whitespace-only validated ABRP components, check integer-valued float offsets, and require QMBD axis and fit in revealed phases.

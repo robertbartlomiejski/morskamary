@@ -366,6 +366,13 @@ def test_governance_workflow_paginates_and_checks_renames() -> None:
     assert "reviews = get_all" in text
     assert 'previous_filename = row.get("previous_filename")' in text
     assert '"COMMENTED"' not in text.split("decision_states =", 1)[1].split("\n", 1)[0]
+    assert '".github/workflows/abrp-gold-corpus-governance.yml"' in text
+    assert '".github/workflows/abrp-gold-corpus-review-signal.yml"' in text
+    assert "statuses: write" in text
+    assert 'status_context = "ABRP Gold Corpus Governance"' in text
+    assert "statuses/{sha}" in text
+    assert "WORKFLOW_RUN_PULL_REQUESTS" in text
+    assert "related_pull_requests[0]" in text
 
 
 def test_governance_requires_complete_paginated_files(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -378,12 +385,21 @@ def test_governance_requires_complete_paginated_files(monkeypatch: pytest.Monkey
     monkeypatch.setenv("GH_TOKEN", "test")
     files = [{"filename": f"other/{n}"} for n in range(100)]
     files.append({"filename": "other/renamed", "previous_filename": "data/gold_corpus/a"})
+    files.append({"filename": ".github/workflows/abrp-gold-corpus-governance.yml"})
     reviews = [{"user": {"login": "reviewer"}, "state": "COMMENTED"}] * 100
     reviews.append({"user": {"login": "reviewer"}, "state": "APPROVED", "commit_id": "head"})
     reviews.append({"user": {"login": "reviewer"}, "state": "COMMENTED"})
+    posted_statuses: list[tuple[str, dict[str, Any]]] = []
     responses: dict[str, Any] = {
         "/repos/owner/repo/pulls/1": {
-            "user": {"login": "author"}, "head": {"sha": "head"}, "changed_files": 101
+            "number": 1,
+            "user": {"login": "author"},
+            "head": {
+                "sha": "head",
+                "ref": "feature",
+                "repo": {"full_name": "owner/repo"},
+            },
+            "changed_files": 102,
         },
         "/repos/owner/repo/pulls/1/files?page=1": files[:100],
         "/repos/owner/repo/pulls/1/files?page=2": files[100:],
@@ -393,21 +409,81 @@ def test_governance_requires_complete_paginated_files(monkeypatch: pytest.Monkey
 
     def urlopen(request: urllib.request.Request, timeout: int) -> io.BytesIO:
         parsed = urllib.parse.urlsplit(request.full_url)
+        if request.get_method() == "POST":
+            posted_statuses.append((parsed.path, json.loads(request.data or b"{}")))
+            return io.BytesIO(b"{}")
         page = urllib.parse.parse_qs(parsed.query).get("page")
         key = parsed.path + (f"?page={page[0]}" if page else "")
         return io.BytesIO(json.dumps(responses[key]).encode())
 
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
     exec(script, {})
+    assert posted_statuses[-1] == (
+        "/repos/owner/repo/statuses/head",
+        {
+            "state": "success",
+            "context": "ABRP Gold Corpus Governance",
+            "description": "Current-head governance approval(s): reviewer",
+        },
+    )
+
+    original_reviews = list(reviews)
+    monkeypatch.setenv("PR_NUMBER", "")
+    monkeypatch.setenv("HEAD_BRANCH", "feature")
+    monkeypatch.setenv("HEAD_REPOSITORY", "owner/repo")
+    monkeypatch.setenv("WORKFLOW_RUN_PULL_REQUESTS", "[]")
+    for associated_prs in ("[]", '[{"number":1},{"number":2}]'):
+        monkeypatch.setenv("WORKFLOW_RUN_PULL_REQUESTS", associated_prs)
+        with pytest.raises(SystemExit, match="exactly one associated pull request"):
+            exec(script, {})
+    monkeypatch.setenv("WORKFLOW_RUN_PULL_REQUESTS", '[{"number":1}]')
+    exec(script, {})
+    assert posted_statuses[-1] == (
+        "/repos/owner/repo/statuses/head",
+        {
+            "state": "success",
+            "context": "ABRP Gold Corpus Governance",
+            "description": "Current-head governance approval(s): reviewer",
+        },
+    )
+    reviews.clear()
+    responses["/repos/owner/repo/pulls/1/reviews?page=1"] = []
+    with pytest.raises(SystemExit, match="requires one non-author"):
+        exec(script, {})
+    assert posted_statuses[-1][1]["state"] == "failure"
+    reviews[:] = original_reviews
+    responses["/repos/owner/repo/pulls/1/reviews?page=1"] = reviews[:100]
+    responses["/repos/owner/repo/pulls/1/reviews?page=2"] = reviews[100:]
+    monkeypatch.setenv("PR_NUMBER", "1")
+
+    original_files = list(files)
+    files[:] = [{"filename": ".github/workflows/abrp-gold-corpus-governance.yml"}]
+    reviews.clear()
+    responses["/repos/owner/repo/pulls/1"]["changed_files"] = 1
+    responses["/repos/owner/repo/pulls/1/files?page=1"] = files
+    responses["/repos/owner/repo/pulls/1/reviews?page=1"] = []
+    with pytest.raises(SystemExit, match="requires one non-author"):
+        exec(script, {})
+    assert posted_statuses[-1][1]["state"] == "failure"
+
+    files[:] = original_files
+    reviews[:] = original_reviews
+    responses["/repos/owner/repo/pulls/1"]["changed_files"] = 102
+    responses["/repos/owner/repo/pulls/1/files?page=1"] = files[:100]
+    responses["/repos/owner/repo/pulls/1/files?page=2"] = files[100:]
+    responses["/repos/owner/repo/pulls/1/reviews?page=1"] = reviews[:100]
+    responses["/repos/owner/repo/pulls/1/reviews?page=2"] = reviews[100:]
     for state in ("CHANGES_REQUESTED", "DISMISSED"):
         reviews.append({"user": {"login": "reviewer"}, "state": state})
         responses["/repos/owner/repo/pulls/1/reviews?page=2"] = reviews[100:]
         with pytest.raises(SystemExit, match="requires one non-author"):
             exec(script, {})
+        assert posted_statuses[-1][1]["state"] == "failure"
         reviews.pop()
-    responses["/repos/owner/repo/pulls/1"]["changed_files"] = 102
+    responses["/repos/owner/repo/pulls/1"]["changed_files"] = 103
     with pytest.raises(SystemExit, match="complete changed-file list"):
         exec(script, {})
+    assert posted_statuses[-1][1]["state"] == "failure"
 
 
 def test_review_signal_has_no_permissions_and_only_notifies_trusted_gate() -> None:
