@@ -73,6 +73,6 @@ Independent coder surfaces and adjudication are separate empirical objects. The 
 
 ## Governance
 
-Changes to the governed schema, gold-corpus records or ABRP review templates must occur through a pull request. The repository includes an approval workflow requiring at least one `APPROVED` review anchored to the current PR head from a non-author reviewer whose `author_association` is `OWNER`, `MEMBER` or `COLLABORATOR` when protected gold-corpus paths change.
+Changes to the governed schema, gold-corpus records or ABRP review templates must occur through a pull request. The repository includes an approval workflow requiring at least one `APPROVED` review anchored to the current PR head from a non-author reviewer when protected gold-corpus paths change.
 
 Canonical `main` currently has no GitHub ruleset making that status check mandatory. The workflow is therefore an auditable control, not yet an unbypassable merge gate; repository administration must make the check required before this can be described as enforced branch policy.
