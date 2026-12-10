@@ -1350,6 +1350,7 @@ tests/test_export_live_query_protocol_projection.py,script,,,,,,test_export_live
 tests/test_export_live_research_records.py,script,,,,,,test_export_live_research_records,yes
 tests/test_export_paid_call_safety.py,script,,,,,,test_export_paid_call_safety,yes
 tests/test_export_research_records_workflow.py,script,,,,,,test_export_research_records_workflow,yes
+tests/test_full_analysis_success_artifact.py,script,,,,,,test_full_analysis_success_artifact,yes
 tests/test_full_live_analysis_workflow.py,script,,,,,,test_full_live_analysis_workflow,yes
 tests/test_gap_model.py,script,,,,,,test_gap_model,yes
 tests/test_generate_manifest.py,script,,,,,,test_generate_manifest,yes
@@ -1384,6 +1385,7 @@ tests/test_scientific_bridge.py,script,,,,,,test_scientific_bridge,yes
 tests/test_scientific_sources.py,script,,,,,,test_scientific_sources,yes
 tests/test_script_cli.py,script,,,,,,test_script_cli,yes
 tests/test_smoke_scientific_bridge.py,script,,,,,,test_smoke_scientific_bridge,yes
+tests/test_source_grounded_gap_matching.py,script,,,,,,test_source_grounded_gap_matching,yes
 tests/test_stage2_schema.py,script,,,,,,test_stage2_schema,yes
 tests/test_sync_audit.py,script,,,,,,test_sync_audit,yes
 tests/test_validate_csv_bundle.py,script,,,,,,test_validate_csv_bundle,yes

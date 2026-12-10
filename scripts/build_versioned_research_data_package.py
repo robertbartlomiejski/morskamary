@@ -29,6 +29,10 @@ from jsonschema import Draft202012Validator, FormatChecker  # type: ignore[impor
 from src.scientific_sources.cumulative_scientific_database import (  # noqa: E402
     EVIDENCE_OBSERVATIONS_JSONL,
 )
+from src.scientific_sources.derived_competence_analysis import (  # noqa: E402
+    DerivedAnalysisError,
+    validate_retained_observation_timeline,
+)
 from src.scientific_sources.schema_v2_identity import (  # noqa: E402
     decision_content_hash_matches as _decision_content_hash_matches_v2,
     make_candidate_id as _make_candidate_id_v2,
@@ -2318,9 +2322,26 @@ def build_versioned_research_data_package(config: PackageConfig) -> int:
         },
     }
     validation_errors: list[str] = list(schema_v2_format_errors)
+    supporting_evidence, supporting_errors = _read_schema_v2_jsonl(
+        repo_root / SCHEMA_V2_SOURCE_DIRECTORY / "evidence_records.jsonl",
+        "supporting_evidence_records",
+    )
+    validation_errors.extend(supporting_errors)
+    reviewed_fragment_ids = {
+        fragment_id
+        for decision in schema_v2_jsonl_rows["validation_decisions"]
+        for fragment_id in str(decision.get("fragment_ids") or "").split("|")
+        if fragment_id
+    }
     validation_errors.extend(
         _validate_observation_timeline(
-            repo_root / SCHEMA_V2_SOURCE_DIRECTORY / EVIDENCE_OBSERVATIONS_JSONL
+            repo_root / SCHEMA_V2_SOURCE_DIRECTORY / EVIDENCE_OBSERVATIONS_JSONL,
+            evidence_records=supporting_evidence,
+            reviewed_fragments=[
+                fragment
+                for fragment in schema_v2_jsonl_rows["evidence_fragments"]
+                if fragment.get("fragment_id") in reviewed_fragment_ids
+            ],
         )
     )
     for table_name, schema_path in schema_map.items():
@@ -2632,25 +2653,26 @@ def _to_bool(value: str) -> bool:
     raise ValueError(f"invalid boolean value: {value!r}")
 
 
-def _validate_observation_timeline(path: Path) -> list[str]:
-    """Require a present, parseable evidence observation timeline."""
+def _validate_observation_timeline(
+    path: Path,
+    *,
+    evidence_records: list[dict[str, Any]],
+    reviewed_fragments: list[dict[str, Any]],
+) -> list[str]:
+    """Require history that can reproduce the packaged reviewed lineage."""
     if not path.is_file():
         return [f"missing_observation_timeline:{path.name}"]
-    errors: list[str] = []
+    rows, errors = _read_schema_v2_jsonl(path, path.name)
+    if errors:
+        return errors
     try:
-        text = path.read_text(encoding="utf-8")
-    except OSError as exc:
-        return [f"unreadable_observation_timeline:{path.name}:{exc}"]
-    for line_no, line in enumerate(text.splitlines(), start=1):
-        if not line.strip():
-            continue
-        try:
-            payload = json.loads(line)
-        except json.JSONDecodeError as exc:
-            errors.append(f"malformed_jsonl:{path.name}:L{line_no}:{exc}")
-            continue
-        if not isinstance(payload, dict):
-            errors.append(f"jsonl_not_object:{path.name}:L{line_no}")
+        validate_retained_observation_timeline(
+            evidence_records=evidence_records,
+            evidence_observations=rows,
+            reviewed_fragments=reviewed_fragments,
+        )
+    except DerivedAnalysisError as exc:
+        errors.append(f"invalid_observation_timeline:{path.name}:{exc}")
     return errors
 
 

@@ -26,6 +26,7 @@ references and GitHub hyperlinks.
 
 import csv
 import argparse
+import hashlib
 import html as _html_module
 import json
 import logging
@@ -197,14 +198,23 @@ class CompetenceSource:
     year: str = ""
     paper_title: str = ""
     doi: str = ""
+    # Original untruncated field used by the lexical coverage screen.
+    source_text: str = ""
+    source_text_scope: str = ""
+    record_locator: Dict[str, Any] = field(default_factory=dict)
+    physical_line: int = 0
 
     @property
     def github_url(self) -> str:
-        """Return GitHub hyperlink to the source file/row"""
+        """Link to the file unless a physical line was explicitly established."""
         if not self.file or self.file == _REDACTED_OUT_OF_TREE_PATH:
             return ""
-        encoded = self.file.replace(" ", "%20")
-        return f"{REPO_GITHUB_BASE}/{encoded}#L{self.row}"
+        encoded = quote(self.file, safe="/")
+        anchor = (
+            f"#L{self.physical_line}"
+            if type(self.physical_line) is int and self.physical_line > 0 else ""
+        )
+        return f"{REPO_GITHUB_BASE}/{encoded}{anchor}"
 
 
 def _repo_relative_posix_or_redacted(path_like: str | Path) -> str:
@@ -253,6 +263,9 @@ class Competence:
                 "year": self.source.year,
                 "paper_title": self.source.paper_title,
                 "doi": self.source.doi,
+                "source_text": self.source.source_text,
+                "source_text_scope": self.source.source_text_scope,
+                "record_locator": self.source.record_locator,
                 "github_url": self.source.github_url,
             },
         }
@@ -709,6 +722,12 @@ def load_baseline_competences() -> List[Competence]:
             source = CompetenceSource(
                 file=rel_path,
                 row=row_num,
+                source_text=comp_name,
+                source_text_scope="baseline_name",
+                record_locator={
+                    "kind": "csv_record", "record_number": row_num,
+                    "column_number": 3,
+                },
             )
             safe_id = re.sub(r"[^a-z0-9]", "_", comp_id.lower())
             competences.append(
@@ -1284,6 +1303,12 @@ def extract_literature_competences() -> List[Competence]:
                     year=year,
                     paper_title=title[:120],
                     doi=doi,
+                    source_text=title,
+                    source_text_scope="title",
+                    record_locator={
+                        "kind": "csv_record", "record_number": row_idx,
+                        "field": "Paper Title",
+                    },
                 )
 
                 # ID is unique per paper (theme_key + row index)
@@ -1425,6 +1450,12 @@ def extract_live_records_competences(
             year=year,
             paper_title=title[:120],
             doi=doi,
+            source_text=title,
+            source_text_scope="title",
+            record_locator={
+                "kind": "json_array_item", "array_index": idx - 2,
+                "field": "title",
+            },
         )
         comp_id = f"lit_live_{_slugify(provider)}_{idx:05d}"
         confidence_text = (
@@ -1598,6 +1629,7 @@ def _competence_to_gap_evidence(
     src = comp.source
     year = getattr(src, "year", "") or ""
     doi = getattr(src, "doi", "") or ""
+    # Kept for display compatibility only; matching uses explicit source_text.
     paper_title = getattr(src, "paper_title", "") or comp.name
     source_file = getattr(src, "file", "") or ""
     if source_file and Path(source_file).is_absolute():
@@ -1641,6 +1673,13 @@ def _competence_to_gap_evidence(
         confidence_score=effective_cs,
         overlap_status="demand_only",  # updated later by compute_gap_model
         supporting_providers=supporting,
+        source_text=src.source_text,
+        source_text_scope=src.source_text_scope,
+        source_record_locator=dict(src.record_locator),
+        source_text_sha256=(
+            hashlib.sha256(src.source_text.encode("utf-8")).hexdigest()
+            if src.source_text else ""
+        ),
     )
 
 
@@ -1836,6 +1875,15 @@ def _collect_supply_from_microcredentials_csv(
                         confidence_score=0.85,
                         overlap_status="supply_only",
                         supporting_providers=[],
+                        source_text=part,
+                        source_text_scope="parsed_curriculum_fragment",
+                        source_text_sha256=hashlib.sha256(part.encode("utf-8")).hexdigest(),
+                        source_column=col_idx + 1,
+                        source_fragment_index=part_idx,
+                        source_record_locator={
+                            "kind": "csv_record_fragment", "record_number": row_idx,
+                            "column_number": col_idx + 1, "fragment_index": part_idx,
+                        },
                     )
                     supply.setdefault(sector, []).append(evidence)
     except Exception as exc:
@@ -2031,6 +2079,8 @@ def export_gaps_detailed_json(
         "metadata": {
             "total_clusters": len(result.all_clusters),
             "missing_clusters": len(result.missing_clusters),
+            "coverage_evidence_contract": "retained-source-field-v1",
+            "coverage_interpretation": "lexical_screening_only",
             "sectors": SECTORS,
             "qmbd_axes": ["MARINE", "MARITIME", "OCEANIC", "HYDRONIZATION"],
         },
@@ -3259,6 +3309,19 @@ _HTML_FOOT = """\
 </html>
 """
 
+_GAP_EVIDENCE_NOTICE = """\
+<section class="card" aria-label="Evidence limits">
+  <h2>Exploratory gap model — evidence limits</h2>
+  <p>Available counts describe reference inputs; they do not establish
+  independently validated educational supply. The accompanying dynamic model
+  in <a href="gaps_detailed.json">gaps_detailed.json</a> uses lexical screening
+  from retained original source fields, with explicit text scope and checksum
+  (retained-source-field-v1). These matches require independent content and
+  supply validation before use as H2 evidence. Generated credentials remain
+  proposals for review.</p>
+</section>
+"""
+
 
 def _axis_badge(axis: TMBDAxis) -> str:
     cls = {
@@ -3330,6 +3393,7 @@ def generate_report_index(
         title="Blue Economy Analysis — Master Report Index",
         subtitle="Competence Gap Analysis & Micro-Credential Design | morskamary",
     )
+    html += _GAP_EVIDENCE_NOTICE
     competence_breakdown = (
         f"{len(baseline)} baseline + {len(literature)} literature-derived"
     )
@@ -3450,6 +3514,7 @@ def generate_gaps_html(
         title="Competence Gap Analysis by Sector",
         subtitle="Required vs Available vs Missing — TMBD Axis Breakdown",
     )
+    html += _GAP_EVIDENCE_NOTICE
 
     for sector in SECTORS:
         g = gaps[sector]

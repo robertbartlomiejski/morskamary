@@ -1,3 +1,36 @@
+2026-12-10
+Change type fix
+Scope Source-grounded exploratory competence coverage
+Files affected src/gap_model.py run_full_analysis.py tests/test_gap_model.py tests/test_source_grounded_gap_matching.py docs/STATISTICAL_REPORT_METHODOLOGY.md MANIFEST_SOURCES.csv
+Summary Match demand and supply using retained original source fields and checksums, with explicit record and curriculum-fragment locators; generated display labels and credentials cannot supply match evidence.
+Reason Five retained positive matches depended on a generated FAIR/open-science display prefix absent from the source titles and abstracts. Existing exact-ID matching also lacked source-content verification.
+Impact Original-source identity remains available for short names such as GIS, duplicate competence IDs retain evidence-specific outcomes, and source URLs no longer turn logical record numbers into false physical-line anchors. Reports label the result as lexical screening and withhold independently validated H2 supply claims.
+Provenance Retained repository source files only; original titles remain untruncated, curriculum fragments replay to their CSV record, column and fragment index. No provider acquisition, raw-source changes, hypothesis output changes, archive rewrites or human decisions.
+Quality checks Eight essential regressions fail on the original df12b76d implementation; 216 focused tests pass after independent review corrections. Complete branch checks are recorded in the accompanying review evidence.
+Reviewer Codex automated implementation and independent review; content validation and maintainer landing remain separate gates.
+
+2026-12-10
+Change type fix
+Scope Full Analysis successful-run diagnostic retention
+Files affected .github/workflows/full-analysis.yml tests/test_full_analysis_success_artifact.py MANIFEST_SOURCES.csv
+Summary Retain exactly 42 first-static-run generated outputs in successful main/dispatch artifacts for 30 days, after final validation, without copying retained inputs or historical archives.
+Reason PR #311's independent successful-run retention requirement remained outside the integrated #308 temporal fix; the supplied bounded patch avoids copying an unrestricted snapshot.
+Impact Missing files, unsafe source symlinks, and pre-existing or unsafe destinations fail closed. Existing one-day PR failure diagnostics remain unchanged.
+Provenance User-supplied mor311-static-baseline-retention.patch, SHA256 bb996efdc7dff778bac81826be7feed5ed5e27c8cddc66d28064a276713e752f; independently applied to PR #308.
+Quality checks 10 new regressions fail on the original workflow and pass on the corrected workflow; 31 focused workflow tests pass. No provider acquisition or hypothesis output changed.
+Reviewer Codex automated review; maintainer landing decision remains separate.
+
+2026-12-03 — retain diagnostics for late Full Analysis failures
+- Capture whitelisted regenerated outputs after restored-output and final retained-database validation, covering early and late failures with one guarded artifact upload.
+- Exercise failure-path ordering and the actual baseline staging shell with positive and absent-baseline controls; retained provider inputs and archives remain excluded from diagnostics.
+
+2026-12-03 — validate MOR-32 retained lineage before publication
+- Retain accepted unbound evidence without inventing a sector-axis demand; malformed axis name/code pairs still fail closed.
+- Reuse Layer-4 observation endpoint, recurrence and reviewed-fragment checks in both cumulative release packagers, including empty-history and corrupt-history regressions.
+- Reject future-dated reviewer decisions before status or supersession filtering so historical materialization cannot silently apply a later rejection.
+- Cover source-occurrence multiplicity, identical text in distinct fields and observations, and an unbound match next to an unrelated axis-bearing sentence.
+- Preserve classifier rules, retained source inputs, archives, existing decisions and H1/H2/H3 claims; existing regenerated-output PR #321 remains a separate integration dependency.
+
 2026-11-19 — address remaining PR #308 review findings
 - Stage the first static reproducibility run into failure diagnostics when it exists.
 - Require a present, parseable, checksummed evidence_observations.jsonl in both release packagers; absence or malformed lines fail before publication.

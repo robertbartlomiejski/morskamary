@@ -554,6 +554,13 @@ def _write_min_bundle(db: Path, reports: Path) -> None:
             jsonl_payload = schema_rows[name.removesuffix(".jsonl")]
         elif name == "competence_demand_signals.jsonl":
             jsonl_payload = {"signal_id": "S-0001", "evidence_id": "E-0001"}
+        elif name == "evidence_records.jsonl":
+            jsonl_payload = {
+                "evidence_id": "E-0001", "record_recurrence_count": 1,
+                "first_seen_run_id": "RUN-1", "latest_seen_run_id": "RUN-1",
+                "first_seen_at_utc": "2026-07-10T00:00:00+00:00",
+                "latest_seen_at_utc": "2026-07-10T00:00:00+00:00",
+            }
         else:
             jsonl_payload = {"evidence_id": "E-0001"}
         (db / name).write_text(
@@ -589,7 +596,7 @@ def _write_min_bundle(db: Path, reports: Path) -> None:
             {
                 "evidence_id": "E-0001",
                 "run_id": "RUN-1",
-                "observed_at_utc": "2026-07-01T00:00:00+00:00",
+                "observed_at_utc": "2026-07-10T00:00:00+00:00",
             }
         )
         + "\n",
@@ -1477,7 +1484,13 @@ def test_report_rejects_stale_current_run_id(tmp_path: Path) -> None:
     assert rc == 1
 
 
-@pytest.mark.parametrize("corruption", ["missing", "malformed"])
+@pytest.mark.parametrize(
+    "corruption",
+    [
+        "missing", "malformed", "empty_object", "unknown_evidence",
+        "missing_run", "invalid_time", "wrong_endpoint", "duplicate_observation",
+    ],
+)
 def test_package_rejects_missing_or_malformed_observation_timeline(
     tmp_path: Path, corruption: str
 ) -> None:
@@ -1487,8 +1500,24 @@ def test_package_rejects_missing_or_malformed_observation_timeline(
     timeline = db / EVIDENCE_OBSERVATIONS_JSONL
     if corruption == "missing":
         timeline.unlink()
-    else:
+    elif corruption == "malformed":
         timeline.write_text("{not json\n", encoding="utf-8")
+    elif corruption == "empty_object":
+        timeline.write_text("{}\n", encoding="utf-8")
+    else:
+        observation = json.loads(timeline.read_text(encoding="utf-8"))
+        if corruption == "unknown_evidence":
+            observation["evidence_id"] = "not-retained"
+        elif corruption == "missing_run":
+            del observation["run_id"]
+        elif corruption == "invalid_time":
+            observation["observed_at_utc"] = "not-a-timestamp"
+        elif corruption == "wrong_endpoint":
+            observation["observed_at_utc"] = "2026-07-02T00:00:00+00:00"
+        payload = json.dumps(observation) + "\n"
+        if corruption == "duplicate_observation":
+            payload += payload
+        timeline.write_text(payload, encoding="utf-8")
     _rewrite_checksums(db)
     out = tmp_path / "pkg.zip"
     rc = build_main([

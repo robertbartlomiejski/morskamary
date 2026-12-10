@@ -64,6 +64,7 @@ from src.scientific_sources.cumulative_scientific_database import (
 from src.scientific_sources.derived_competence_analysis import (
     DerivedAnalysisError,
     build_layer4,
+    validate_retained_observation_timeline,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -179,6 +180,52 @@ def _load_cli_module():
 # ---------------------------------------------------------------------------
 # Bundle shape
 # ---------------------------------------------------------------------------
+
+
+def test_observation_validation_preserves_same_run_provider_occurrences(
+    tmp_path: Path,
+) -> None:
+    """The timeline retains source occurrences even when its projected keys match."""
+    current = tmp_path / "outputs"
+    output = tmp_path / "cumulative_database"
+    _write_current_run(
+        current,
+        [
+            {
+                "source_id": f"{provider}:retained-1",
+                "doi": "10.1234/retained-provider-occurrences",
+                "title": "Marine biotechnology skills for laboratory technicians",
+                "provider": provider,
+                "source_query": BOUND_QUERY_TEXT,
+                "retrieval_timestamp": FROZEN_TS,
+            }
+            for provider in ("Crossref", "Scopus")
+        ],
+    )
+    result = build_cumulative_scientific_database(
+        current_run_dir=current,
+        output_dir=output,
+        protocol_path=PROTOCOL_PATH,
+        current_run_id="same-run",
+        built_at_utc=FROZEN_TS,
+    )
+    records = [
+        json.loads(line)
+        for line in (output / EVIDENCE_RECORDS_JSONL).read_text().splitlines()
+    ]
+    observations = [
+        json.loads(line)
+        for line in (output / EVIDENCE_OBSERVATIONS_JSONL).read_text().splitlines()
+    ]
+    assert len(result.evidence_records) == 1
+    assert records[0]["provider_count"] == 2
+    assert records[0]["record_recurrence_count"] == 2
+    assert len(observations) == 2
+    assert observations[0] == observations[1]
+    validate_retained_observation_timeline(
+        evidence_records=records,
+        evidence_observations=observations,
+    )
 
 
 class TestBundleShape:
@@ -2692,6 +2739,87 @@ def test_axis_classification_is_cached_per_observation_sentence(
     assert {row.axis_group for row in abstract_signals} == {"MARITIME"}
 
 
+@pytest.mark.parametrize(
+    ("sentence", "expected_axis", "expected_status"),
+    [
+        ("Workers need digital skills", "", "review_required"),
+        ("Port workers need digital skills", "MARITIME", "review_required"),
+    ],
+)
+def test_signal_axis_does_not_carry_from_a_separate_sentence(
+    tmp_path: Path, sentence: str, expected_axis: str, expected_status: str,
+) -> None:
+    """An unrelated axis keyword cannot classify an otherwise unbound match."""
+    current = tmp_path / "outputs"
+    abstract = sentence + ". Port infrastructure is described."
+    _write_current_run(current, [{
+        "title": "Neutral bibliographic record",
+        "abstract": abstract,
+        "doi": "10.1000/separate-axis-sentence",
+        "provider": "Crossref",
+        "source_query": BOUND_QUERY_TEXT,
+    }])
+    result = build_cumulative_scientific_database(
+        current_run_dir=current,
+        output_dir=tmp_path / "database",
+        protocol_path=PROTOCOL_PATH,
+        current_run_id="R1",
+        built_at_utc=FROZEN_TS,
+    )
+    fragments = {
+        row.fragment_id: row
+        for row in result.evidence_fragments
+        if row.source_field == "abstract" and row.span_start_offset < len(sentence)
+    }
+    signals = [row for row in result.semantic_signals if row.fragment_id in fragments]
+    assert signals
+    assert {row.axis_group for row in signals} == {expected_axis}
+    assert {row.manual_review_status for row in signals} == {expected_status}
+    for fragment in fragments.values():
+        assert abstract[fragment.span_start_offset:fragment.span_end_offset] == fragment.fragment_text
+
+
+def test_axis_cache_is_separate_for_identical_fields_and_observations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reuse within one field, but never across fields or source observations."""
+    current = tmp_path / "outputs"
+    sentence = "Port workers need digital skills"
+    abstract = sentence + ". " + sentence + "."
+    _write_current_run(current, [{
+        "title": sentence,
+        "abstract": abstract,
+        "doi": f"10.1000/isolated-axis-cache-{index}",
+        "provider": "Crossref",
+        "source_query": BOUND_QUERY_TEXT,
+    } for index in range(2)])
+    classifier = database_module._EVIDENCE_AXIS_CLASSIFIER
+    original = classifier.classify_context
+    calls: List[tuple[str, str]] = []
+
+    def record_call(text: str, *, text_scope: str) -> Any:
+        calls.append((text_scope, text))
+        return original(text, text_scope=text_scope)
+
+    monkeypatch.setattr(classifier, "classify_context", record_call)
+    result = build_cumulative_scientific_database(
+        current_run_dir=current,
+        output_dir=tmp_path / "database",
+        protocol_path=PROTOCOL_PATH,
+        current_run_id="R1",
+        built_at_utc=FROZEN_TS,
+    )
+    assert calls.count(("title", sentence)) == 2
+    assert calls.count(("abstract", sentence)) == 2
+    assert len(calls) == 4
+    assert {row.axis_group for row in result.semantic_signals} == {"MARITIME"}
+    abstract_fragments = [row for row in result.evidence_fragments if row.source_field == "abstract"]
+    assert any(row.span_start_offset > len(sentence) for row in abstract_fragments)
+    for fragment in result.evidence_fragments:
+        source = sentence if fragment.source_field == "title" else abstract
+        assert source[fragment.span_start_offset:fragment.span_end_offset] == fragment.fragment_text
+
+
 def test_semantic_scanner_uses_word_boundaries_and_qualified_claim_gate() -> None:
     """A lexical substring or qualified claim cannot create demand evidence."""
     assert not database_module._scan_semantic_signals(
@@ -3708,6 +3836,40 @@ def test_unbound_candidate_keeps_canonical_but_has_no_sector_assignment(
 
     assert len(result.canonical_competences) == 1
     assert result.sector_competence_assignments == []
+
+    layer4_kwargs: Dict[str, Any] = {
+        "evidence_records": [row.to_dict() for row in result.evidence_records],
+        "competence_signals": [],
+        "evidence_fragments": [row.to_dict() for row in result.evidence_fragments],
+        "canonical_competences": [
+            row.to_dict() for row in result.canonical_competences
+        ],
+        "sector_competence_assignments": [],
+        "validation_decisions": [
+            row.to_dict() for row in result.validation_decisions
+        ],
+        "competence_candidates": [
+            row.to_dict() for row in result.competence_candidates
+        ],
+        "semantic_signals": [row.to_dict() for row in result.semantic_signals],
+        "output_dir": tmp_path / "unbound-layer4",
+        "current_run_id": "R1",
+        "analysis_timestamp_utc": FROZEN_TS,
+    }
+    layer4 = build_layer4(**layer4_kwargs)
+    assert layer4.derived_demands == []
+
+    # Missing sector is valid retention, but it must not conceal a bad axis pair.
+    malformed_signals = [row.to_dict() for row in result.semantic_signals]
+    malformed = next(
+        row for row in malformed_signals
+        if row["signal_id"] == result.competence_candidates[0].signal_id
+    )
+    malformed["axis_group"] = "OCEANIC"
+    malformed["axis_code"] = "M"
+    layer4_kwargs["semantic_signals"] = malformed_signals
+    with pytest.raises(DerivedAnalysisError, match="invalid.*sector-axis context"):
+        build_layer4(**layer4_kwargs)
 
 
 def test_unbound_query_text_is_part_of_stable_provenance_identity(

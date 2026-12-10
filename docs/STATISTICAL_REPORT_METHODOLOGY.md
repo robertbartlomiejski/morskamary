@@ -171,3 +171,64 @@ Every CSV/JSONL is written with `newline=""`, `lineterminator="\n"`,
 For byte-identical package rebuilds, call
 `scripts/build_live_cumulative_release_package.py --generated-at-utc <ISO8601>`
 so README, citation, and manifest timestamps are also frozen.
+
+## 11. Original source fields in the legacy gap screen
+
+The separate `run_full_analysis.py` / `src/gap_model.py` lexical gap screen uses
+`retained-source-field-v1`. Its `source_text_similarity` matches use an explicit
+original source field rather than the generated competence display name or
+description. The retained field is the full, untruncated publication title for
+literature/live records, the original baseline competence name, or a parsed fragment of the original
+curriculum cell. `source_text_scope` distinguishes these cases.
+
+Each gap item exports `source_text`, `source_text_scope` and
+`source_text_sha256`, alongside the existing source file and record ordinal. Curriculum fragments use
+`source_text_scope=parsed_curriculum_fragment`, a 1-based `source_column`, and a
+0-based `source_fragment_index`. To resolve the locator, parse that CSV record
+and column, split its cell into nonempty lines, then split each line before
+competence-code prefixes (`[A-Z].` followed by digits and `:`), trim each piece,
+and enumerate the resulting nonempty pieces. The stored text is that fragment,
+not a claim to preserve the entire cell. Missing fragment locators block matching.
+For CSV inputs this ordinal counts parsed CSV records, including the header;
+embedded newlines do not increment it. The retained live JSON adapter preserves
+its existing index convention (`source_row - 2` gives the JSON array index).
+These locators are not physical line numbers. Newly generated `github_url` links
+therefore point to the source file; a `#L` anchor requires an explicitly supplied
+positive integer `physical_line`, never the logical record ordinal. The adapters
+also export structured `record_locator` / `source_record_locator` objects with
+the CSV record number and named field/column, JSON array index and field, or
+CSV fragment position. CSV records/columns are 1-based; JSON array and fragment
+positions are 0-based. This changes presentation/provenance, not source content.
+The checksum covers the UTF-8 bytes of that field; it is an integrity check,
+not proof of authorship, source authenticity, document retention, or independent
+review. The adapters populate the field from the retained input. A missing
+source field, missing/invalid record provenance, unrecognized scope, or checksum
+mismatch cannot produce coverage. Generated credentials cannot re-enter this
+path. Display names/descriptions remain available for presentation.
+
+Exact ID equality also requires agreement of the original source text after
+case/whitespace normalization, including short original acronyms such as `GIS`.
+The token-length/minimum-shared-token restrictions apply only to similarity,
+not to exact original-source identity. Demand match status is assigned per
+evidence record; distinct records sharing a competence ID can have different
+coverage results. Supply overlap status is set only for a supply
+item that actually passes a source-backed match, never solely because an ID is
+present on the demand side. Similarity retains the existing two-shared-token
+minimum and Jaccard threshold of 0.30; changing to an abstract or full-text
+comparison would require a separately defined and evaluated matching contract.
+
+`gaps_detailed.json` declares `coverage_interpretation=lexical_screening_only`.
+A title-to-curriculum lexical match does not establish a source action span,
+CEW-3 context completeness, a human capability, active institutional provision,
+or validated H2 supply. The existing origin labels describe where model inputs
+were obtained; they do not supply independent validation of educational offers.
+Source-grounded matching is therefore a necessary software correction, not an
+empirical acceptance decision or gold promotion.
+
+The correction does not change retained source files, reviewer decisions, axes,
+H1-H3 definitions or historical hypothesis artifacts. Outputs produced under
+the old generated-label rule require a separately reviewed regeneration before
+they can represent the new matching contract. Legacy QMBD re-enrichment from
+generated competence representations, default/tie axis choices, and EQF proposal
+scoring remain distinct limitations. This bounded matching correction does not
+establish repository-wide source grounding or publication readiness.
