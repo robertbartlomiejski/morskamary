@@ -82,19 +82,25 @@
         {"$ref":"#/$defs/axisPair"},
         {
           "if":{"properties":{"validated_human_capability":{"const":true}},"required":["validated_human_capability"]},
-          "then":{"properties":{
-            "actor_span":{"minLength":1,"pattern":"\\S"},
-            "actor":{"minLength":1,"pattern":"\\S"},
-            "action_span":{"minLength":1,"pattern":"\\S"},
-            "primary_action":{"minLength":1,"pattern":"\\S"},
-            "action_object_span":{"minLength":1,"pattern":"\\S"},
-            "action_object":{"minLength":1,"pattern":"\\S"},
-            "transformation_span":{"minLength":1,"pattern":"\\S"},
-            "transformation_driver":{"minLength":1,"pattern":"\\S"},
-            "affected_relation":{"minLength":1,"pattern":"\\S"},
-            "semantic_completeness":{"const":"complete_action_proposition"},
-            "capability_content_gate":{"const":"PASS"}
-          }}
+          "then":{
+            "required":[
+              "actor_span","actor","action_span","primary_action","action_object_span",
+              "action_object","transformation_span","transformation_driver","affected_relation"
+            ],
+            "properties":{
+              "actor_span":{"minLength":1,"pattern":"\\S"},
+              "actor":{"minLength":1,"pattern":"\\S"},
+              "action_span":{"minLength":1,"pattern":"\\S"},
+              "primary_action":{"minLength":1,"pattern":"\\S"},
+              "action_object_span":{"minLength":1,"pattern":"\\S"},
+              "action_object":{"minLength":1,"pattern":"\\S"},
+              "transformation_span":{"minLength":1,"pattern":"\\S"},
+              "transformation_driver":{"minLength":1,"pattern":"\\S"},
+              "affected_relation":{"minLength":1,"pattern":"\\S"},
+              "semantic_completeness":{"const":"complete_action_proposition"},
+              "capability_content_gate":{"const":"PASS"}
+            }
+          }
         }
       ]
     }

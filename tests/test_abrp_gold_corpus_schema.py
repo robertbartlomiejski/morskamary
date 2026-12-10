@@ -290,10 +290,18 @@ def test_validated_capability_requires_all_minimum_abrp_components() -> None:
     )
     schema = _schema()
     assert validate_payload(payload, schema) == []
-    for field in (
-        "actor_span", "actor", "action_object_span", "action_object",
-        "transformation_span", "transformation_driver", "affected_relation",
-    ):
+    components = (
+        "actor_span", "actor", "action_span", "primary_action", "action_object_span",
+        "action_object", "transformation_span", "transformation_driver",
+        "affected_relation",
+    )
+    capability_condition = next(
+        condition
+        for condition in schema["$defs"]["record"]["allOf"]
+        if condition.get("if", {}).get("required") == ["validated_human_capability"]
+    )
+    assert set(components).issubset(capability_condition["then"]["required"])
+    for field in components:
         invalid_payload = json.loads(json.dumps(payload))
         invalid_payload["records"][0][field] = ""
         errors = list(Draft202012Validator(schema).iter_errors(invalid_payload))
