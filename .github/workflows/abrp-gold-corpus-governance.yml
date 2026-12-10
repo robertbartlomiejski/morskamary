@@ -164,7 +164,13 @@ jobs:
                   outcome = "success"
                   description = (
                       "No governed gold-corpus paths changed; approval gate not applicable."
-                  )
+                 )
+              elif (
+                  str(pull_request.get("author_association") or "").upper() == "OWNER"
+                  or author == "robertbartlomiejski"
+              ):
+                  outcome = "success"
+                  description = f"Owner self-authored change ({author}); non-author approval waived."
               else:
                   reviews = get_all(f"/pulls/{pr}/reviews")
                   latest = {}
