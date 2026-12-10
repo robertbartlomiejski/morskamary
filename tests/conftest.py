@@ -50,6 +50,8 @@ def fixture_attempt_budget(
     AttemptLedger(base / "ledger.sqlite", budget).initialize()
     monkeypatch.setenv(ENV_BUDGET_FILE, str(budget_file))
     monkeypatch.setenv(ENV_LEDGER_PATH, str(Path(base / "ledger.sqlite")))
+    monkeypatch.setenv("ATTEMPT_LEDGER_BACKEND", "sqlite")
+    monkeypatch.delenv("ATTEMPT_LEDGER_DSN", raising=False)
     monkeypatch.delenv(ENV_RUN_ID, raising=False)
     reset_governor_cache()
 
