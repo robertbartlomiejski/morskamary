@@ -1488,7 +1488,8 @@ def test_report_rejects_stale_current_run_id(tmp_path: Path) -> None:
     "corruption",
     [
         "missing", "malformed", "empty_object", "unknown_evidence",
-        "missing_run", "invalid_time", "wrong_endpoint", "duplicate_observation",
+        "missing_evidence", "missing_run", "blank_run", "missing_time",
+        "invalid_time", "non_utc_time", "wrong_endpoint", "duplicate_observation",
     ],
 )
 def test_package_rejects_missing_or_malformed_observation_timeline(
@@ -1508,10 +1509,18 @@ def test_package_rejects_missing_or_malformed_observation_timeline(
         observation = json.loads(timeline.read_text(encoding="utf-8"))
         if corruption == "unknown_evidence":
             observation["evidence_id"] = "not-retained"
+        elif corruption == "missing_evidence":
+            del observation["evidence_id"]
         elif corruption == "missing_run":
             del observation["run_id"]
+        elif corruption == "blank_run":
+            observation["run_id"] = ""
+        elif corruption == "missing_time":
+            del observation["observed_at_utc"]
         elif corruption == "invalid_time":
             observation["observed_at_utc"] = "not-a-timestamp"
+        elif corruption == "non_utc_time":
+            observation["observed_at_utc"] = "2026-07-01T01:00:00+01:00"
         elif corruption == "wrong_endpoint":
             observation["observed_at_utc"] = "2026-07-02T00:00:00+00:00"
         payload = json.dumps(observation) + "\n"
