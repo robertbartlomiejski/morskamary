@@ -47,6 +47,7 @@ Unreleased
 - 2026-12-10 Record the 24 recovered Pilot-v7 evidence IDs with the immutable PR #303 fixture locator and SHA-256 after exact comparison with attached WIP copies. Preserve retrospective, review-required, non-gold and analysis-ineligible status; mark aggregate counts as historical and Phase-A ratings as unavailable. Update codebook and provenance/schema-rejection guards without importing the retired fixture format or changing scientific outputs.
 - 2026-12-10 Merge current main into the existing MOR-15A branch; preserve both changelog histories and reconcile the generated source manifest without changing the ABRP schema, validation rules, non-gold seed metadata, retained scientific outputs or approval requirement.
 - 2026-12-02 Classify protected MOR-25 database connection failures with fixed reason labels and keep driver messages out of workflow logs.
+- 2026-12-01 (fix) Record failed Scopus chunks in the pagination audit and require complete Scopus request evidence before exporting counts. Validate pre-network diagnostic numbers before accepting a configured provider's zero attempts. Follow-up to #307 / MOR-31.
 - 2026-11-30 Reject boolean and floating-point authorization limits in the protected MOR-25 diagnostic. Regression tests cover pilot and control connections.
 - 2026-11-30 Deploy the read-only MOR-25 ledger diagnostic and its regression tests from PR #297.
 - 2026-11-26 (fix: restore deterministic source manifest and CI)
