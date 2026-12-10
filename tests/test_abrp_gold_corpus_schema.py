@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -122,8 +123,8 @@ def test_qmbd_axis_name_code_pair_is_coupled() -> None:
     assert errors
 
 
-def test_pilot_v7_seed_manifest_never_claims_gold_or_fabricated_ids() -> None:
-    payload = json.loads(
+def _pilot_v7_seed_manifest() -> dict:
+    return json.loads(
         (
             ROOT
             / "docs"
@@ -131,11 +132,44 @@ def test_pilot_v7_seed_manifest_never_claims_gold_or_fabricated_ids() -> None:
             / "abrp_pilot_v7_seed_manifest.json"
         ).read_text(encoding="utf-8")
     )
+
+
+def test_pilot_v7_seed_manifest_binds_recovered_ids_without_gold_claims() -> None:
+    payload = _pilot_v7_seed_manifest()
+    assert payload["evidence_ids_status"] == "verified_attached_wip_inventory"
     assert payload["case_count"] == 24
     assert payload["is_gold"] is False
-    assert payload["evidence_ids_status"] == "unavailable_in_current_repository"
-    assert payload["evidence_ids"] == []
+    assert payload["blinding_status"] == "not_blinded_retrospective"
+    assert payload["review_status"] == "review_required"
+    assert payload["eligible_for_analysis"] is False
+    ids = payload["evidence_ids"]
+    assert len(ids) == len(set(ids)) == payload["case_count"]
+    # Pin the ordered IDs independently verified in the historical source blob.
+    # This guard uses no network or access to private attachment files in CI.
+    assert hashlib.sha256(("\n".join(ids) + "\n").encode()).hexdigest() == (
+        "f84c0cb8e4d9696f9b4a2c941f1278c5f9a98868820c68c9ec956958bb35bd2c"
+    )
+    source = payload["source_inventory"]
+    assert source["commit"] == "082b725e3f09fe69daea24cc327e4a47aeeb7ca6"
+    assert source["path"] == "tests/fixtures/pilot_v7_phase_a_seed.csv"
+    assert source["sha256"] == (
+        "6efa48ad95f200d914d6e01542f28761dc407433d1d7923207613bfba31b2eed"
+    )
+    assert source["url"] == (
+        "https://github.com/robertbartlomiejski/morskamary/blob/"
+        + source["commit"] + "/" + source["path"]
+    )
+    assert payload["baseline_counts_basis"] == (
+        "historical_MOR-15A_issue_specification_not_recomputed"
+    )
+    assert payload["phase_a_ratings_status"] == "not_available_in_attached_WIP_sources"
     assert sum(payload["baseline_counts"].values()) == 24
+
+
+def test_pilot_v7_inventory_is_not_a_governed_abrp_corpus() -> None:
+    errors = validate_payload(_pilot_v7_seed_manifest(), _schema())
+    assert errors
+    assert any("records" in error and "required property" in error for error in errors)
 
 
 def test_legacy_qmbd_gold_schema_rejects_mismatched_or_incomplete_axis_pair() -> None:

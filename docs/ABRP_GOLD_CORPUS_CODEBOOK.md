@@ -52,7 +52,20 @@ Statement polarity explicitly distinguishes `deficit` from `negated_need` so sta
 
 `is_gold=true` is permitted only in an `adjudicated_gold` corpus and only after `agreed` or `resolved` adjudication. Seed and coder surfaces are not gold.
 
-The Pilot-v7 baseline manifest preserves only the known aggregate counts. Its 24 case-level evidence IDs are not present in the current repository and must not be invented.
+The Pilot-v7 seed manifest records 24 evidence IDs and an immutable commit/path
+and SHA-256 reference to the historical PR #303 title-only inventory. On
+2026-12-10, its ten source fields matched the attached WIP CSV and both XLSX WIP
+copies for all 24 cases. The XLSX copies are byte-identical; this is inventory
+reconciliation, not independent corroboration of the original documents.
+
+The inventory remains `not_blinded_retrospective`, `review_required`,
+`is_gold=false` and `eligible_for_analysis=false`. It already exposes historical
+sector/axis labels and must not serve as a blinded Phase-A coder surface. The
+aggregate counts retain their historical MOR-15A issue-specification basis;
+the attached sources contain no Phase-A sheet, so no case-level ratings or
+rationales are reconstructed from them. Current Drive contents, full source
+documents and human adjudication remain unverified. The manifest is
+documentation, not a governed ABRP corpus or an automatic pipeline input.
 
 ## Reliability
 
