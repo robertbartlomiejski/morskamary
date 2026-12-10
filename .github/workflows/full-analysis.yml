@@ -313,6 +313,82 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: Stage static baseline for artifact upload
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        shell: bash
+        env:
+          STATIC_COMPARE_ROOT: ${{ runner.temp }}/full-analysis-static-baseline
+        run: |
+          set -euo pipefail
+          python - <<'PYTHON'
+          import os
+          from pathlib import Path
+          from shutil import copyfile
+
+          source = Path(os.environ["STATIC_COMPARE_ROOT"])
+          destination = Path("diagnostics/first-static-run")
+          # Retain only the 42 generated outputs, not the whole snapshot.
+          allowed = """
+          competences_full_database.json
+          credentials_database.json
+          credentials_dynamic_database.json
+          credentials_generation_rationale.json
+          credentials_matrix.html
+          cumulative_qmbd_records.json
+          gap_priority_ranking.csv
+          gaps_by_sector.html
+          gaps_by_sector_axis.csv
+          gaps_detailed.json
+          gaps_summary.csv
+          literature_integration.html
+          report_index.html
+          sector_pathways.json
+          sector_qmbd_learning_pathways.json
+          sector_dictionaries/blue_biotech_tmbd_dictionary.json
+          sector_dictionaries/coastal_tourism_tmbd_dictionary.json
+          sector_dictionaries/desalination_tmbd_dictionary.json
+          sector_dictionaries/infra_robotics_tmbd_dictionary.json
+          sector_dictionaries/living_res_tmbd_dictionary.json
+          sector_dictionaries/maritime_defence_tmbd_dictionary.json
+          sector_dictionaries/maritime_transport_tmbd_dictionary.json
+          sector_dictionaries/non_living_res_tmbd_dictionary.json
+          sector_dictionaries/port_activities_tmbd_dictionary.json
+          sector_dictionaries/r_i_tmbd_dictionary.json
+          sector_dictionaries/renewable_energy_tmbd_dictionary.json
+          sector_dictionaries/ship_repair_tmbd_dictionary.json
+          performative_demand_cross_axis/axis_screening_feature_shares.csv
+          performative_demand_cross_axis/external_comparison_coastal_tourism_axis_realm_case.csv
+          performative_demand_cross_axis/hypothesis_outcomes.json
+          performative_demand_cross_axis/linked_evidence_sector_axis_lineage.csv
+          performative_demand_cross_axis/package_manifest.json
+          performative_demand_cross_axis/package_schema.json
+          performative_demand_cross_axis/sector_axis_expected.csv
+          performative_demand_cross_axis/sector_axis_observed.csv
+          performative_demand_cross_axis/sector_axis_realm_screening.csv
+          performative_demand_cross_axis/sector_axis_residuals.csv
+          performative_demand_cross_axis/sector_axis_screening_features.csv
+          performative_demand_cross_axis/sector_screening_profile.csv
+          performative_demand_cross_axis/statistics_summary.json
+          performative_demand_cross_axis/validity_threats.json
+          performative_demand_cross_axis/value_labels.json
+          """.split()
+          if source.is_symlink() or not source.is_dir():
+              raise SystemExit("Missing or unsafe first static run baseline")
+          for name in allowed:
+              relative = Path(name)
+              candidate = source / relative
+              if (not candidate.is_file() or candidate.is_symlink()
+                      or any((source / parent).is_symlink() for parent in relative.parents)):
+                  raise SystemExit(f"Missing or unsafe static output: {name}")
+          if destination.parent.is_symlink() or destination.exists() or destination.is_symlink():
+              raise SystemExit("Unsafe or pre-existing static diagnostics destination")
+          destination.mkdir(parents=True)
+          for name in allowed:
+              target = destination / name
+              target.parent.mkdir(parents=True, exist_ok=True)
+              copyfile(source / name, target)
+          PYTHON
+
       - name: Upload analysis outputs
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@v4
@@ -321,4 +397,5 @@ jobs:
           path: |
             outputs/
             data/derived/
+            diagnostics/first-static-run/
           retention-days: 30

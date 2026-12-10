@@ -1350,6 +1350,7 @@ tests/test_export_live_query_protocol_projection.py,script,,,,,,test_export_live
 tests/test_export_live_research_records.py,script,,,,,,test_export_live_research_records,yes
 tests/test_export_paid_call_safety.py,script,,,,,,test_export_paid_call_safety,yes
 tests/test_export_research_records_workflow.py,script,,,,,,test_export_research_records_workflow,yes
+tests/test_full_analysis_success_artifact.py,script,,,,,,test_full_analysis_success_artifact,yes
 tests/test_full_live_analysis_workflow.py,script,,,,,,test_full_live_analysis_workflow,yes
 tests/test_gap_model.py,script,,,,,,test_gap_model,yes
 tests/test_generate_manifest.py,script,,,,,,test_generate_manifest,yes

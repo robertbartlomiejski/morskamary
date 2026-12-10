@@ -1,3 +1,14 @@
+2026-12-10
+Change type fix
+Scope Full Analysis successful-run diagnostic retention
+Files affected .github/workflows/full-analysis.yml tests/test_full_analysis_success_artifact.py MANIFEST_SOURCES.csv
+Summary Retain exactly 42 first-static-run generated outputs in successful main/dispatch artifacts for 30 days, after final validation, without copying retained inputs or historical archives.
+Reason PR #311's independent successful-run retention requirement remained outside the integrated #308 temporal fix; the supplied bounded patch avoids copying an unrestricted snapshot.
+Impact Missing files, unsafe source symlinks, and pre-existing or unsafe destinations fail closed. Existing one-day PR failure diagnostics remain unchanged.
+Provenance User-supplied mor311-static-baseline-retention.patch, SHA256 bb996efdc7dff778bac81826be7feed5ed5e27c8cddc66d28064a276713e752f; independently applied to PR #308.
+Quality checks 10 new regressions fail on the original workflow and pass on the corrected workflow; 31 focused workflow tests pass. No provider acquisition or hypothesis output changed.
+Reviewer Codex automated review; maintainer landing decision remains separate.
+
 2026-12-03 — retain diagnostics for late Full Analysis failures
 - Capture whitelisted regenerated outputs after restored-output and final retained-database validation, covering early and late failures with one guarded artifact upload.
 - Exercise failure-path ordering and the actual baseline staging shell with positive and absent-baseline controls; retained provider inputs and archives remain excluded from diagnostics.
