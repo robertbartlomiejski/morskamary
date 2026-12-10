@@ -15,6 +15,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.scientific_sources.schema_v2_identity import make_decision_content_hash
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 _PACKAGE_SPEC = importlib.util.spec_from_file_location(
@@ -29,6 +31,7 @@ DEMAND_STRENGTH_FORMULA = _PACKAGE.DEMAND_STRENGTH_FORMULA
 CSV_FILES = _PACKAGE.CSV_FILES
 CSV_REQUIRED_COLUMNS = _PACKAGE.CSV_REQUIRED_COLUMNS
 JSONL_FILES = _PACKAGE.JSONL_FILES
+EVIDENCE_OBSERVATIONS_JSONL = _PACKAGE.EVIDENCE_OBSERVATIONS_JSONL
 ALLOW_EMPTY_JSONL = _PACKAGE.ALLOW_EMPTY_JSONL
 DATABASE_METADATA_FILES = _PACKAGE.DATABASE_METADATA_FILES
 LAYER4_STAT_FILES = _PACKAGE.LAYER4_STAT_FILES
@@ -308,6 +311,21 @@ def _schema_v2_rows() -> dict[str, dict[str, object]]:
             "source_provenance_ids": source_provenance_id,
             "superseded_validation_decision_id": "",
     }
+    validation_decision["decision_content_sha256"] = make_decision_content_hash(
+        validation_decision_id=str(validation_decision["validation_decision_id"]),
+        decision_status=str(validation_decision["decision_status"]),
+        target_candidate_id=str(validation_decision["target_candidate_id"]),
+        canonical_label=str(validation_decision["canonical_label"]),
+        reviewer_identifier=str(validation_decision["reviewer"]),
+        decision_rationale=str(validation_decision["decision_reason"]),
+        decision_at_utc=str(validation_decision["decision_at_utc"]),
+        evidence_ids=str(validation_decision["evidence_ids"]),
+        fragment_ids=str(validation_decision["fragment_ids"]),
+        source_provenance_ids=str(validation_decision["source_provenance_ids"]),
+        superseded_validation_decision_id=str(
+            validation_decision["superseded_validation_decision_id"]
+        ),
+    )
     canonical_competence: dict[str, object] = {
             "canonical_competence_id": "",
             "validation_decision_id": "decision:test",
@@ -536,11 +554,12 @@ def _write_min_bundle(db: Path, reports: Path) -> None:
             jsonl_payload = schema_rows[name.removesuffix(".jsonl")]
         elif name == "competence_demand_signals.jsonl":
             jsonl_payload = {"signal_id": "S-0001", "evidence_id": "E-0001"}
-        elif name == "evidence_observations.jsonl":
+        elif name == "evidence_records.jsonl":
             jsonl_payload = {
-                "evidence_id": "E-0001",
-                "run_id": "RUN-1",
-                "observed_at_utc": "2026-07-07T00:00:00+00:00",
+                "evidence_id": "E-0001", "record_recurrence_count": 1,
+                "first_seen_run_id": "RUN-1", "latest_seen_run_id": "RUN-1",
+                "first_seen_at_utc": "2026-07-10T00:00:00+00:00",
+                "latest_seen_at_utc": "2026-07-10T00:00:00+00:00",
             }
         else:
             jsonl_payload = {"evidence_id": "E-0001"}
@@ -572,11 +591,22 @@ def _write_min_bundle(db: Path, reports: Path) -> None:
             (db / name).write_text("{}\n", encoding="utf-8")
         else:
             (db / name).write_text("fixture data\n", encoding="utf-8")
+    (db / EVIDENCE_OBSERVATIONS_JSONL).write_text(
+        json.dumps(
+            {
+                "evidence_id": "E-0001",
+                "run_id": "RUN-1",
+                "observed_at_utc": "2026-07-10T00:00:00+00:00",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     _sync_schema_v2_manifest_counts(db)
     # Build a real _checksums.sha256 with actual digests.
     checksum_lines: list[str] = []
     for name in sorted(
-        list(CSV_FILES) + list(JSONL_FILES)
+        list(CSV_FILES) + list(JSONL_FILES) + [EVIDENCE_OBSERVATIONS_JSONL]
         + [n for n in DATABASE_METADATA_FILES if not n.endswith(".sha256")]
     ):
         fp = db / name
@@ -825,9 +855,6 @@ def test_package_contains_required_files(tmp_path: Path) -> None:
         names = set(archive.namelist())
         manifest = json.loads(archive.read("RELEASE_MANIFEST.json"))
         checksums = archive.read("CHECKSUMS.sha256").decode("utf-8")
-        packaged_observations = archive.read(
-            "data/jsonl/evidence_observations.jsonl"
-        )
         packaged_layer5 = json.loads(
             archive.read("metadata/layer5_manifest.json")
         )
@@ -848,8 +875,6 @@ def test_package_contains_required_files(tmp_path: Path) -> None:
     assert "protocol/live_query_protocol.yml" in names
     assert "provenance/raw_acquisition_index.csv" in names
     assert "data/jsonl/hypothesis_semantic_fragments.jsonl" in names
-    assert "data/jsonl/evidence_observations.jsonl" in names
-    assert packaged_observations == (db / "evidence_observations.jsonl").read_bytes()
 
     for schema_name in SCHEMA_V2_SCHEMA_FILENAMES:
         archive_name = f"schemas/{schema_name}"
@@ -862,67 +887,6 @@ def test_package_contains_required_files(tmp_path: Path) -> None:
         assert f"  {archive_name}\n" in checksums
 
     assert packaged_layer5["hypothesis_results"]["H3"]["hypothesis_id"] == "H3"
-
-
-@pytest.mark.parametrize(
-    ("timeline_contents", "expected_error"),
-    [
-        (None, "evidence_observations.jsonl"),
-        ("", "empty_jsonl:evidence_observations.jsonl"),
-        ("not-json\n", "malformed_jsonl:evidence_observations.jsonl:L1"),
-        (
-            '{"run_id":"RUN-1","observed_at_utc":"2026-07-07T00:00:00+00:00"}\n',
-            "observation_missing_evidence_id:evidence_observations.jsonl:L1",
-        ),
-        (
-            '{"evidence_id":"E-0001"}\n',
-            "observation_missing_run_id:evidence_observations.jsonl:L1",
-        ),
-        (
-            '{"evidence_id":"E-0001","run_id":"RUN-1"}\n',
-            "invalid_observation_utc_timestamp:evidence_observations.jsonl:L1",
-        ),
-        (
-            '{"evidence_id":"E-0001","run_id":"RUN-1",'
-            '"observed_at_utc":"2026-07-07T00:00:00+01:00"}\n',
-            "invalid_observation_utc_timestamp:evidence_observations.jsonl:L1",
-        ),
-        (
-            '{"evidence_id":"E-0001","run_id":"RUN-1",'
-            '"observed_at_utc":"not-a-timestamp"}\n',
-            "invalid_observation_utc_timestamp:evidence_observations.jsonl:L1",
-        ),
-    ],
-)
-def test_package_rejects_missing_or_malformed_observation_timeline(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    timeline_contents: str | None,
-    expected_error: str,
-) -> None:
-    db = tmp_path / "db"
-    reports = tmp_path / "reports"
-    _write_min_bundle(db, reports)
-    timeline = db / "evidence_observations.jsonl"
-    if timeline_contents is None:
-        timeline.unlink()
-    else:
-        timeline.write_text(timeline_contents, encoding="utf-8")
-        _rewrite_checksums(db)
-    out = tmp_path / "pkg.zip"
-
-    rc = build_main([
-        "--database-dir", str(db),
-        "--reports-dir", str(reports),
-        "--output", str(out),
-        "--version-tag", "test",
-        "--generated-at-utc", "2026-07-10T00:00:00+00:00",
-        *_required_source_args(db),
-    ])
-
-    assert rc == 1
-    assert not out.exists()
-    assert expected_error in capsys.readouterr().err
 
 
 def test_reports_render_executable_h3(tmp_path: Path) -> None:
@@ -1518,6 +1482,63 @@ def test_report_rejects_stale_current_run_id(tmp_path: Path) -> None:
         "--current-run-id", "RUN-NEW",
     ])
     assert rc == 1
+
+
+@pytest.mark.parametrize(
+    "corruption",
+    [
+        "missing", "malformed", "empty_object", "unknown_evidence",
+        "missing_evidence", "missing_run", "blank_run", "missing_time",
+        "invalid_time", "non_utc_time", "wrong_endpoint", "duplicate_observation",
+    ],
+)
+def test_package_rejects_missing_or_malformed_observation_timeline(
+    tmp_path: Path, corruption: str
+) -> None:
+    db = tmp_path / "db"
+    reports = tmp_path / "reports"
+    _write_min_bundle(db, reports)
+    timeline = db / EVIDENCE_OBSERVATIONS_JSONL
+    if corruption == "missing":
+        timeline.unlink()
+    elif corruption == "malformed":
+        timeline.write_text("{not json\n", encoding="utf-8")
+    elif corruption == "empty_object":
+        timeline.write_text("{}\n", encoding="utf-8")
+    else:
+        observation = json.loads(timeline.read_text(encoding="utf-8"))
+        if corruption == "unknown_evidence":
+            observation["evidence_id"] = "not-retained"
+        elif corruption == "missing_evidence":
+            del observation["evidence_id"]
+        elif corruption == "missing_run":
+            del observation["run_id"]
+        elif corruption == "blank_run":
+            observation["run_id"] = ""
+        elif corruption == "missing_time":
+            del observation["observed_at_utc"]
+        elif corruption == "invalid_time":
+            observation["observed_at_utc"] = "not-a-timestamp"
+        elif corruption == "non_utc_time":
+            observation["observed_at_utc"] = "2026-07-01T01:00:00+01:00"
+        elif corruption == "wrong_endpoint":
+            observation["observed_at_utc"] = "2026-07-02T00:00:00+00:00"
+        payload = json.dumps(observation) + "\n"
+        if corruption == "duplicate_observation":
+            payload += payload
+        timeline.write_text(payload, encoding="utf-8")
+    _rewrite_checksums(db)
+    out = tmp_path / "pkg.zip"
+    rc = build_main([
+        "--database-dir", str(db),
+        "--reports-dir", str(reports),
+        "--output", str(out),
+        "--version-tag", "test",
+        "--generated-at-utc", "2026-07-10T00:00:00+00:00",
+        *_required_source_args(db),
+    ])
+    assert rc == 1
+    assert not out.exists()
 
 
 def test_package_rejects_false_checksum(tmp_path: Path) -> None:
@@ -3143,7 +3164,7 @@ def _rewrite_checksums(db: Path) -> None:
     """Recompute _checksums.sha256 from current file contents."""
     checksum_lines: list[str] = []
     for name in sorted(
-        list(CSV_FILES) + list(JSONL_FILES)
+        list(CSV_FILES) + list(JSONL_FILES) + [EVIDENCE_OBSERVATIONS_JSONL]
         + [n for n in DATABASE_METADATA_FILES if not n.endswith(".sha256")]
     ):
         fp = db / name

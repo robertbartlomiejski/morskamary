@@ -52,12 +52,20 @@ if str(_REPO_ROOT) not in sys.path:
 from jsonschema import Draft202012Validator  # noqa: E402
 from pypdf import PdfReader  # noqa: E402
 
+from src.scientific_sources.cumulative_scientific_database import (  # noqa: E402
+    EVIDENCE_OBSERVATIONS_JSONL,
+)
+from src.scientific_sources.derived_competence_analysis import (  # noqa: E402
+    DerivedAnalysisError,
+    validate_retained_observation_timeline,
+)
 from src.scientific_sources.publication_readiness import (  # noqa: E402
     aggregate_readiness,
     current_run_identity,
     derive_claim_boundary,
 )
 from src.scientific_sources.schema_v2_identity import (  # noqa: E402
+    decision_content_hash_matches as _decision_content_hash_matches_v2,
     make_assignment_id as _make_assignment_id_v2,
     make_candidate_id as _make_candidate_id_v2,
     make_canonical_competence_id as _make_canonical_competence_id_v2,
@@ -281,7 +289,6 @@ JSONL_FILES = (
     "competence_demand_signals.jsonl",
     "hypothesis_semantic_fragments.jsonl",
     "derived_competence_demands.jsonl",
-    "evidence_observations.jsonl",
 )
 
 ALLOW_EMPTY_JSONL = {
@@ -430,32 +437,6 @@ def _load_jsonl_rows(
         if not isinstance(payload, dict):
             errors.append(f"jsonl_not_object:{path.name}:L{line_no}")
             continue
-        if path.name == "evidence_observations.jsonl":
-            if not str(payload.get("evidence_id") or "").strip():
-                errors.append(
-                    f"observation_missing_evidence_id:{path.name}:L{line_no}"
-                )
-                continue
-            if not str(payload.get("run_id") or "").strip():
-                errors.append(
-                    f"observation_missing_run_id:{path.name}:L{line_no}"
-                )
-                continue
-            observed_at_utc = _string_value(
-                payload.get("observed_at_utc")
-            ).strip()
-            if (
-                not re.fullmatch(
-                    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}"
-                    r"(?::\d{2}(?:\.\d+)?)?(?:Z|\+00:00)",
-                    observed_at_utc,
-                )
-                or _parse_utc_iso_datetime(observed_at_utc) is None
-            ):
-                errors.append(
-                    f"invalid_observation_utc_timestamp:{path.name}:L{line_no}"
-                )
-                continue
         rows.append(payload)
         line_numbers.append(line_no)
     if not rows and not errors:
@@ -1002,6 +983,11 @@ def _validate_schema_v2_foreign_keys(
         superseded_id = _identifier(
             decision.get("superseded_validation_decision_id")
         )
+        if not _decision_content_hash_matches_v2(decision):
+            errors.append(
+                "schema_v2_lineage_mismatch:"
+                f"{file_name}:L{line_number}:decision_content_sha256"
+            )
         if not superseded_id:
             continue
         if superseded_id == decision_id:
@@ -2396,6 +2382,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     required_paths = [
         *(database_dir / name for name in CSV_FILES),
         *(database_dir / name for name in JSONL_FILES),
+        database_dir / EVIDENCE_OBSERVATIONS_JSONL,
         *(database_dir / name for name in DATABASE_METADATA_FILES),
         database_dir / "VARIABLE_LABELS.csv",
         database_dir / "VALUE_LABELS.csv",
@@ -2595,6 +2582,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 expected_checksum_refs = set(
                     list(CSV_FILES)
                     + list(JSONL_FILES)
+                    + [EVIDENCE_OBSERVATIONS_JSONL]
                     + [
                         n for n in DATABASE_METADATA_FILES
                         if not n.endswith(".sha256")
@@ -2719,6 +2707,30 @@ def main(argv: Optional[List[str]] = None) -> int:
         jsonl_rows[name] = rows
         jsonl_line_numbers[name] = line_numbers
         missing_required.extend(errors)
+    # Apply the same retained-history contract as Layer 4 before publication.
+    observation_rows, _, observation_errors = _load_jsonl_rows(
+        database_dir / EVIDENCE_OBSERVATIONS_JSONL
+    )
+    missing_required.extend(observation_errors)
+    if not observation_errors:
+        reviewed_fragment_ids = {
+            fragment_id
+            for decision in jsonl_rows.get("validation_decisions.jsonl", [])
+            for fragment_id in str(decision.get("fragment_ids") or "").split("|")
+            if fragment_id
+        }
+        try:
+            validate_retained_observation_timeline(
+                evidence_records=jsonl_rows.get("evidence_records.jsonl", []),
+                evidence_observations=observation_rows,
+                reviewed_fragments=[
+                    fragment
+                    for fragment in jsonl_rows.get("evidence_fragments.jsonl", [])
+                    if fragment.get("fragment_id") in reviewed_fragment_ids
+                ],
+            )
+        except DerivedAnalysisError as exc:
+            missing_required.append(f"invalid_observation_timeline:{exc}")
 
     missing_required.extend(
         _validate_schema_v2_json_schema(
@@ -2911,8 +2923,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         if blob is not None:
             entries.append((f"data/csv/{name}", blob))
 
-    # JSONL
-    for name in JSONL_FILES:
+    # JSONL, including the observation timeline when the source bundle has one.
+    for name in (*JSONL_FILES, EVIDENCE_OBSERVATIONS_JSONL):
         blob = _read_bytes_if_exists(database_dir / name)
         if blob is not None:
             entries.append((f"data/jsonl/{name}", blob))
