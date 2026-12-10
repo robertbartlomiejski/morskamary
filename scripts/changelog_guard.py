@@ -121,10 +121,10 @@ def diff_changed_files(
         is_shallow_repository = shallow_check.returncode == 0 and (
             shallow_check.stdout.strip().lower() == "true"
         )
-        allow_fallback_diff = is_shallow_repository or (
-            "no merge base" in merge_base_stderr.lower()
-        )
+        # Permit direct comparison only for shallow history or Git's no-base exit status.
+        allow_fallback_diff = is_shallow_repository or merge_base_completed.returncode == 1
         if is_shallow_repository:
+            # Bound recovery to 200 commits so a shallow clone can deepen without unshallowing.
             deepen_completed = _run_git(
                 ["git", "fetch", "--no-tags", "--deepen=200", "origin", base_ref]
             )

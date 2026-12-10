@@ -99,7 +99,7 @@ class TestDiffChangedFiles:
             calls.append(command)
 
             class Result:
-                returncode = 1
+                returncode = 128
                 stdout = ""
                 stderr = "fatal: bad revision"
 
@@ -165,7 +165,7 @@ class TestDiffChangedFiles:
             command = tuple(args[0])
             calls.append(command)
             if command == ("git", "merge-base", "origin/main", "HEAD"):
-                return Result(1, "", "fatal: no merge base")
+                return Result(1, "", "")
             if command == ("git", "rev-parse", "--is-shallow-repository"):
                 return Result(0, "false\n", "")
             if command == ("git", "diff", "--name-only", "origin/main..HEAD"):
@@ -199,7 +199,7 @@ class TestDiffChangedFiles:
             calls.append(command)
             if command == ("git", "merge-base", "origin/main", "HEAD"):
                 if calls.count(command) == 1:
-                    return Result(1, "", "fatal: no merge base")
+                    return Result(1, "", "")
                 return Result(0, "def456\n", "")
             if command == ("git", "rev-parse", "--is-shallow-repository"):
                 return Result(0, "true\n", "")
