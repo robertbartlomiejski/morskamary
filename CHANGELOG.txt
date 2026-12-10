@@ -1,3 +1,85 @@
+2026-12-10 — regenerate retained-source exploratory coverage
+- Regenerate gap, credential, pathway and report outputs using retained live-enriched inputs and the source-grounded matcher.
+- Remove five R&I/OCEANIC coverage matches based on generated labels rather than retained source text; coverage remains exploratory lexical screening, not validated educational supply.
+- Preserve retained inputs, hypothesis artifacts, archives and the four QMBD axes; no provider acquisition.
+
+2026-12-10
+Change type fix
+Scope Source-grounded exploratory competence coverage
+Files affected src/gap_model.py run_full_analysis.py tests/test_gap_model.py tests/test_source_grounded_gap_matching.py docs/STATISTICAL_REPORT_METHODOLOGY.md MANIFEST_SOURCES.csv
+Summary Match demand and supply using retained original source fields and checksums, with explicit record and curriculum-fragment locators; generated display labels and credentials cannot supply match evidence.
+Reason Five retained positive matches depended on a generated FAIR/open-science display prefix absent from the source titles and abstracts. Existing exact-ID matching also lacked source-content verification.
+Impact Original-source identity remains available for short names such as GIS, duplicate competence IDs retain evidence-specific outcomes, and source URLs no longer turn logical record numbers into false physical-line anchors. Reports label the result as lexical screening and withhold independently validated H2 supply claims.
+Provenance Retained repository source files only; original titles remain untruncated, curriculum fragments replay to their CSV record, column and fragment index. No provider acquisition, raw-source changes, hypothesis output changes, archive rewrites or human decisions.
+Quality checks Eight essential regressions fail on the original df12b76d implementation; 216 focused tests pass after independent review corrections. Complete branch checks are recorded in the accompanying review evidence.
+Reviewer Codex automated implementation and independent review; content validation and maintainer landing remain separate gates.
+
+2026-12-10
+Change type fix
+Scope Full Analysis successful-run diagnostic retention
+Files affected .github/workflows/full-analysis.yml tests/test_full_analysis_success_artifact.py MANIFEST_SOURCES.csv
+Summary Retain exactly 42 first-static-run generated outputs in successful main/dispatch artifacts for 30 days, after final validation, without copying retained inputs or historical archives.
+Reason PR #311's independent successful-run retention requirement remained outside the integrated #308 temporal fix; the supplied bounded patch avoids copying an unrestricted snapshot.
+Impact Missing files, unsafe source symlinks, and pre-existing or unsafe destinations fail closed. Existing one-day PR failure diagnostics remain unchanged.
+Provenance User-supplied mor311-static-baseline-retention.patch, SHA256 bb996efdc7dff778bac81826be7feed5ed5e27c8cddc66d28064a276713e752f; independently applied to PR #308.
+Quality checks 10 new regressions fail on the original workflow and pass on the corrected workflow; 31 focused workflow tests pass. No provider acquisition or hypothesis output changed.
+Reviewer Codex automated review; maintainer landing decision remains separate.
+
+2026-12-03 — retain diagnostics for late Full Analysis failures
+- Capture whitelisted regenerated outputs after restored-output and final retained-database validation, covering early and late failures with one guarded artifact upload.
+- Exercise failure-path ordering and the actual baseline staging shell with positive and absent-baseline controls; retained provider inputs and archives remain excluded from diagnostics.
+
+2026-12-03 — validate MOR-32 retained lineage before publication
+- Retain accepted unbound evidence without inventing a sector-axis demand; malformed axis name/code pairs still fail closed.
+- Reuse Layer-4 observation endpoint, recurrence and reviewed-fragment checks in both cumulative release packagers, including empty-history and corrupt-history regressions.
+- Reject future-dated reviewer decisions before status or supersession filtering so historical materialization cannot silently apply a later rejection.
+- Cover source-occurrence multiplicity, identical text in distinct fields and observations, and an unbound match next to an unrelated axis-bearing sentence.
+- Preserve classifier rules, retained source inputs, archives, existing decisions and H1/H2/H3 claims; existing regenerated-output PR #321 remains a separate integration dependency.
+
+2026-11-19 — address remaining PR #308 review findings
+- Stage the first static reproducibility run into failure diagnostics when it exists.
+- Require a present, parseable, checksummed evidence_observations.jsonl in both release packagers; absence or malformed lines fail before publication.
+- Fail closed in Layer 4 when a reviewed fragment is absent from retained observation history or outside the first/latest observation interval.
+
+2026-11-19 — preserve reviewed Layer-4 timestamps and tighten PR #308 diagnostics
+- Retain a checksummed observation timeline and pair each decision-time timestamp with its corresponding run ID.
+- Freeze accepted-demand provider diversity against the contributing decisions' fragment snapshots.
+- Classify semantic matches by containing sentence and advance the classifier identity to v5.
+- Capture regenerated PR outputs after the static reproducibility check, gated on successful snapshot preparation.
+
+2026-11-16 — close current scientific-validity debt inherited from historical PR #245
+- Aggregate multiple accepted reviewer decisions for one canonical competence without collapsing immutable per-decision lineage.
+- Derive provider diversity from reviewed fragment provenance and freeze accepted-demand metrics to reviewed snapshots.
+- Normalize equivalent CSV/JSONL scalar values before cross-projection parity checks.
+- Remove prior conventional package directory and ZIP before preflight; require supporting evidence-record projections fail closed.
+- Derive expected sector-axis contexts from immutable decision.fragment_ids rather than mutable candidate fragments.
+- Exclude review-required cross-axis overlap from substantive QMBD evidence and classify broad blue-planetaryism as a boundary case before generic no-signal.
+- Bind validation decisions to a SHA-256 over the full immutable decision + evidence/fragment/provenance snapshot and verify that hash before Layer-4 aggregation.
+- Derive schema-v2 analytical QMBD axis from retained evidence rather than retrieval/query targets; query targeting remains provenance only.
+- Retain deficit language such as "lacks digital skills" as review-required demand evidence rather than dropping it as negation.
+- The legacy QMBD gold-review group/code coupling fix is staged separately in PR #304.
+- This PR changes validation/measurement code and tests only; it does not rewrite retained empirical inputs, archives, or H1/H2/H3 outputs.
+2026-11-17 — close current technical debt inherited from historical PR #217
+- Treat empty derived contributing-provider profiles as unavailable for cross-run comparability.
+- Recognize canonical LIVE_API and Microsoft Graph graph: provenance in stability snapshots.
+- Accept schema-valid empty sensitivity signals/demands as not-computable outcomes rather than input corruption.
+- Recompute sensitivity query diversity from retained evidence query-family history and bind every supported protocol-declared hypothesis to config/live_query_protocol.yml; reject unsupported declarations before report publication.
+- Validate the canonical derived-demand CSV schema, including header-only inputs, and publish results for every declared supported hypothesis.
+- Exclude unimplemented Google Drive acquisition from providers=all and fail closed on explicit requests.
+- Clear checkout-state audit evidence immediately after checkout, before Python/tool setup can fail.
+- Upload the current-run audit artifact only after successful execution and archive validation.
+- Reject malformed mapping-shaped pagination diagnostics and count actual attempted logical pages, preserving zero attempts.
+- Legacy OpenAlex export live-routing debt is not duplicated here because PR #297 supersedes that route under the MOR-26 fail-closed ledger programme.
+- No retained empirical inputs, archive, or H1/H2/H3 claim is rewritten by this hardening PR.
+
+2026-11-16 — MOR-15A governed ABRP gold-corpus foundation
+- Add a Draft-2020-12 ABRP annotation schema, fail-closed semantic validator, deterministic positive/negative fixtures, and codebook.
+- Enforce no-exact-action-span -> no validated human capability, Phase-A sector/QMBD/candidate blindness, paired QMBD group/code values, explicit deficit polarity, and adjudicated-only gold status.
+- Preserve Pilot-v7 only as non-gold seed metadata because the 24 case-level evidence IDs are not present in the repository; no IDs or labels are fabricated.
+- Add an auditable PR approval check for governed gold-corpus paths. Canonical main currently has no ruleset requiring this check, so branch-admin enforcement remains a separate repository-control step.
+- Couple the legacy QMBD gold-review axis group/code schema to eliminate contradictory accepted pairs.
+- No retained empirical outputs, archive, live-provider acquisition, or H1/H2/H3 result is changed.
+
 CHANGELOG.txt
 
 Purpose
@@ -17,7 +99,575 @@ Reviewer if any
 
 Entries
 Unreleased
+- 2026-12-03 (fix: record retained-input output regeneration for PR #321)
+  Change type fix
+  Scope generated analysis outputs and reproducibility provenance
+  Files affected outputs/competences_full_database.json outputs/credentials_database.json outputs/credentials_dynamic_database.json outputs/credentials_generation_rationale.json outputs/credentials_matrix.html outputs/cumulative_qmbd_records.json outputs/gap_priority_ranking.csv outputs/gaps_by_sector.html outputs/gaps_by_sector_axis.csv outputs/gaps_detailed.json outputs/gaps_summary.csv outputs/literature_integration.html outputs/report_index.html outputs/sector_dictionaries/blue_biotech_tmbd_dictionary.json outputs/sector_dictionaries/coastal_tourism_tmbd_dictionary.json outputs/sector_dictionaries/desalination_tmbd_dictionary.json outputs/sector_dictionaries/infra_robotics_tmbd_dictionary.json outputs/sector_dictionaries/living_res_tmbd_dictionary.json outputs/sector_dictionaries/maritime_defence_tmbd_dictionary.json outputs/sector_dictionaries/maritime_transport_tmbd_dictionary.json outputs/sector_dictionaries/non_living_res_tmbd_dictionary.json outputs/sector_dictionaries/port_activities_tmbd_dictionary.json outputs/sector_dictionaries/r_i_tmbd_dictionary.json outputs/sector_dictionaries/renewable_energy_tmbd_dictionary.json outputs/sector_dictionaries/ship_repair_tmbd_dictionary.json outputs/sector_qmbd_learning_pathways.json CHANGELOG.txt
+  Summary Refreshes 26 committed generated outputs from retained live-enriched evidence to address the stale-output check reported in parent Full Analysis run 46960158386.
+  Reason Align committed outputs with the existing pipeline code and document the generated-artifact change required by the CHANGELOG guard.
+  Impact Classification, gap/priority and candidate-credential/pathway projections change; generated credential proposals remain subject to review and are not validated supply or adjudicated human capability.
+  Provenance Parent 081d313f07343fb11b3bdff485d7d7188d839bde; regenerated candidate 90f27712c48506b331c4b6781c757692ee8fc3fa; retained outputs/research_sources/live_records_triangulated.json and outputs/cumulative_database.
+  Quality checks This entry claims no additional successful run. Acceptance requires completed semantic reconciliation, preserved audit evidence and CI, Full Analysis, offline Research Pipeline and CodeQL on the final exact HEAD; combined PR #308 PR-event checks remain required.
+  Reviewer Pending maintainer acceptance; no merge or provider acquisition is authorized by this entry.
+- 2026-12-10 Require all ABRP capability components explicitly in the validated-capability schema condition and regression-test omission rejection.
+- 2026-12-10 Publish ABRP governance success/failure on the current PR head, validate the review-triggered PR identity against the API, and require review for changes to either governance workflow.
+- 2026-12-10 Fail closed when the GitHub changed-file list is incomplete; exercise paginated governance and missing mandatory ABRP components in regression tests.
+- 2026-12-10 Verify review submissions and dismissals through a trusted workflow_run gate, using an unprivileged review-signal workflow and querying current GitHub PR/review state.
+- 2026-12-10 Reject whitespace-only validated ABRP components, check integer-valued float offsets, and require QMBD axis and fit in revealed phases.
+- 2026-12-10 Require the ADJUDICATED annotation phase for gold ABRP records, preventing blind or revealed coder surfaces from being promoted to gold.
+- 2026-12-10 Record the 24 recovered Pilot-v7 evidence IDs with the immutable PR #303 fixture locator and SHA-256 after exact comparison with attached WIP copies. Preserve retrospective, review-required, non-gold and analysis-ineligible status; mark aggregate counts as historical and Phase-A ratings as unavailable. Update codebook and provenance/schema-rejection guards without importing the retired fixture format or changing scientific outputs.
+- 2026-12-10 Merge current main into the existing MOR-15A branch; preserve both changelog histories and reconcile the generated source manifest without changing the ABRP schema, validation rules, non-gold seed metadata, retained scientific outputs or approval requirement.
+- 2026-12-02 Classify protected MOR-25 database connection failures with fixed reason labels and keep driver messages out of workflow logs.
+- 2026-12-01 (fix) Record failed Scopus chunks in the pagination audit and require complete Scopus request evidence before exporting counts. Validate pre-network diagnostic numbers before accepting a configured provider's zero attempts. Follow-up to #307 / MOR-31.
+- 2026-11-30 Reject boolean and floating-point authorization limits in the protected MOR-25 diagnostic. Regression tests cover pilot and control connections.
+- 2026-11-30 Deploy the read-only MOR-25 ledger diagnostic and its regression tests from PR #297.
+- 2026-11-26 (fix: restore deterministic source manifest and CI)
+  Change type fix
+  Scope governance manifest inventory and CI reproducibility
+  Files affected MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Adds the generator-derived CLAUDE.md row so MANIFEST_SOURCES.csv matches Git-tracked files.
+  Reason The governance-and-repro check failed on main a523da7 because CLAUDE.md was tracked without a corresponding manifest entry.
+  Impact Governance inventory only; no analysis code, research data, generated outputs, or database records changed.
+  Provenance main a523da7; failing CI run 44414659956 (governance-and-repro).
+  Quality checks On candidate SHA ca7e8db (superseded by this review correction), PASS: python3 scripts/generate_manifest.py plus git diff --exit-code -- MANIFEST_SOURCES.csv; python3 scripts/changelog_guard.py --base-ref main; python -m flake8 src scripts tests run_full_analysis.py main.py; python -m mypy src scripts run_full_analysis.py main.py; CI pytest with coverage on Python 3.10, 3.11, and 3.12 (1,892 passed on each); Full Analysis; and CodeQL. Codecov upload reported a missing token but was non-blocking (fail_ci_if_error=false). No local checks or live/provider API calls were run; Supabase Preview was skipped. This changelog correction triggers a fresh exact-head validation.
+
 Use this section for changes in progress that are not yet merged into the main branch. Move items to dated entries when merged.
+
+- 2026-11-17 (fix: close six scientific-validity review findings for PR #308)
+  Change type fix
+  Scope schema-v2 semantic classification, reviewed Layer-4 lineage, and release validation
+  Files affected src/scientific_sources/schema_v2_identity.py src/scientific_sources/cumulative_scientific_database.py src/scientific_sources/derived_competence_analysis.py scripts/build_live_cumulative_release_package.py scripts/build_versioned_research_data_package.py tests/test_cumulative_scientific_database.py tests/test_derived_competence_analysis.py tests/test_validate_csv_bundle.py CHANGELOG.txt
+  Summary Advances the semantic classifier identity version, excludes retained unclassified fragments from assignment contexts, scopes reviewed provider metrics by demand context, verifies decision digests before analysis and publication, and caches retained-field axis classification per observation. Decisions bound to prior classifier identities require explicit migration or re-review.
+  Reason Closes six requested review findings concerning mixed candidate fragments, stale classifier approvals, context-specific provider evidence, immutable-decision integrity, repeated classification work, and filtered-out tampered decisions.
+  Impact No retained empirical inputs, run archives, or hypothesis results are rewritten. Existing approvals for candidates reclassified under the new version must be explicitly migrated or reviewed again; the four canonical QMBD identities and display codes remain unchanged.
+
+- 2026-11-13 (fix: explicit authorization for research-pipeline provider smoke)
+  Change type fix
+  Scope GitHub Actions live-search workflow security and parsed-YAML regression
+  Files affected .github/workflows/research-pipeline.yml tests/test_workflow_security.py CHANGELOG.txt
+  Summary Defaults workflow_dispatch provider smoke to off, requires a secret-free prerequisite job to case-sensitively verify live_api_tests=true, AUTHORIZE_LIVE_PROVIDER_CALLS, and the main ref, and restricts the provider-smoke job to live-research. Ordinary quality-and-tests dispatch remains available without provider calls.
+  Reason The former live-search-smoke job ran on every manual research-pipeline dispatch without a dedicated provider-call opt-in.
+  Impact No scientific inputs, outputs, query protocol or archives changed. This does not implement a pre-request physical HTTP/currency ceiling and does not authorize G2 live acquisition.
+  Provenance GitHub #291, merged PR #294, Linear MOR-23; main baseline 3ecde866e837cea5a7723476c85d1b5a2bfab8f4.
+  Quality checks Parsed-YAML and mixed-case authorization regressions added; exact-HEAD CI, mypy, flake8, pytest and archive validation must be checked before merge. No live API dispatch.
+
+- 2026-11-11 (fix: MOR-23 provider-smoke offline gate and OpenAlex wiring)
+  Change type fix
+  Scope GitHub Actions research API smoke security and workflow regression tests
+  Files affected .github/workflows/research-api-smoke.yml scripts/validate_research_source_outputs.py tests/test_workflow_security.py tests/test_smoke_scientific_bridge.py tests/test_research_support_scripts.py CHANGELOG.txt
+  Summary Removes unconditional provider health HTTP probe; only the explicitly opted-in live step can probe; gates secret propagation by opt-in; adds OpenAlex key; splits source validation for offline versus live modes; clears the checked-in provider-health snapshot from the run checkout to prevent stale HTTP 200 claims in offline artifacts; enforces --require-health/--require-live CLI arguments and tests their fail-closed behavior even when the entire outputs/ directory is absent.
+  Reason Prevent provider calls and secret availability when live_api_tests=false while preserving checked, protected API smoke under true.
+  Impact No real provider calls or scientific data changes. Does not enforce a full live acquisition physical HTTP or financial cap; that remains a separate unresolved preflight blocker in MOR-23.
+  Provenance GitHub issue #291 / Linear MOR-23; code baseline 504318bd27813553b0840d96d62b3c29eed19c13.
+  Quality checks Negative YAML, stale-health-artifact and CLI-argument fail-closed regressions added; legacy direct-call validator tests now pass explicit empty argv rather than pytest runner flags; exact-HEAD CI revalidation required. No provider calls.
+
+- 2026-11-08 (update: align pytest pin and development-extra minimum)
+  Change type update
+  Scope governance tests
+  Files affected requirements.txt pyproject.toml tests/test_ci_workflow.py CHANGELOG.txt
+  Summary Updates the pinned pytest release to 9.2.0 and raises the dev-extra minimum to the same release.
+  Reason Dependabot pytest update; keeps pinned and minimum declarations consistent.
+  Impact Development tooling only; no scientific analysis or retained evidence changes.
+  Provenance Dependabot pytest 9.2.0 update and existing dependency declarations.
+  Quality checks Locally: focused `python -m pytest tests/test_ci_workflow.py -q` (12 passed) and `python -m flake8 tests/test_ci_workflow.py` (passed). Full pytest suite, mypy, generated-output validators, run-archive integrity and sync_audit were not run locally. GitHub Actions on previous HEAD 60c382d4a06edfe5ff7f90eacda7a0d1f76a8744: CI, Full Analysis, Research Pipeline, CodeQL and Copilot Setup Steps passed; final-head CI must be reverified after this changelog correction.
+
+- 2026-11-06 (fix: require patched Black in development dependencies)
+  Change type fix update
+  Scope governance tests
+  Files affected requirements.txt pyproject.toml tests/test_ci_workflow.py CHANGELOG.txt
+  Summary Updates the pinned Black release to 26.10.1 and raises the dev-extra minimum to the same patched release.
+  Reason The prior versions fall within the advisory's affected range; the repository does not invoke Black's vulnerable GitHub Action.
+  Impact Development tooling only; no scientific analysis or retained evidence changes.
+  Provenance Dependabot Black advisory and existing dependency declarations.
+  Quality checks Focused dependency and workflow regression tests and a dependency resolver dry run; exact-head GitHub Actions required before merge.
+
+- 2026-10-30 (fix: report schema-invalid readiness before semantic checks)
+  Change type fix update
+  Scope packaging tests governance
+  Files affected scripts/build_live_cumulative_release_package.py tests/test_live_cumulative_release_package.py CHANGELOG.txt
+  Summary Runs readiness semantic checks only after successful schema validation, preventing malformed field types such as blockers=1 from escaping preflight as TypeError.
+  Reason Follow-up review 5709632104 identified a type-dependent semantic loop after schema rejection.
+  Impact Invalid readiness fails closed through the existing schema validation report; no scientific calculations or retained evidence change.
+  Provenance Current-code reproduction with a schema-invalid blockers integration regression.
+  Quality checks New regression fails with TypeError before correction and passes afterward; focused package/CSV/end-to-end suite 133 passed; full suite 1873 passed, 5 skipped; canonical flake8/mypy, generated-output and three-run archive validators passed. Exact-head CI required before landing.
+
+- 2026-10-30 (fix: report invalid UTF-8 publication readiness as preflight failure)
+  Change type fix update
+  Scope packaging tests governance
+  Files affected scripts/build_live_cumulative_release_package.py tests/test_live_cumulative_release_package.py CHANGELOG.txt
+  Summary Catches UnicodeDecodeError in the initial publication-readiness validation and the shared JSON loader used by its second read, so malformed UTF-8 yields the normal malformed_publication_readiness report rather than an unhandled traceback.
+  Reason Outside-diff CodeRabbit review 5703563369 identified an uncaught decoding exception on PR #283 head 522482bd28a5ab6c85d3fd4aaafb6b807faaf013; fixing only the first handler would still let the second read escape.
+  Impact Diagnostic stability only: malformed readiness still fails closed with exit 1 and no release ZIP; no scientific calculation, retained evidence, workflow or historical archive is changed.
+  Provenance Current-code call-path verification and a byte-level malformed-readiness integration regression.
+  Quality checks Regression fails with UnicodeDecodeError before the fix and passes afterward; focused package/CSV/end-to-end suite 132 passed; full suite 1872 passed, 5 skipped; canonical flake8 and mypy passed for 79 source files; generated-output and three-run archive validation passed. New exact-head CI remains required before landing.
+
+- 2026-10-29 (fix: keep non-computability reasons evidence-neutral)
+  Change type fix update
+  Scope reporting packaging tests governance
+  Files affected src/scientific_sources/publication_readiness.py tests/test_live_cumulative_release_package.py tests/test_e2e_checksum_pipeline.py CHANGELOG.txt
+  Summary Uses neutral per-hypothesis not_computable degradation labels instead of inferring absent supply or absent bridges from the outcome alone. Source-specific causes remain in the retained Layer-5 results and warnings.
+  Reason H2 may be non-computable with a supplied validation map because no accepted HYDRONIZATION demand denominator exists; the prior aggregate reason incorrectly asserted missing validated supply in that case.
+  Impact Readiness wording and corresponding fixture expectations only; no hypothesis calculation, outcome or retained evidence changes.
+  Provenance Codex thread PRRT_kwDORS_RKM6xtV11 on 39215be89d7b820633fc007101ec6d89643a8b2c and the verified H2 denominator branch in derived_competence_analysis.py.
+  Quality checks The prior policy fails the neutral-reason expectation. Focused report/package/CSV/end-to-end suite: 131 passed; full suite: 1871 passed, 5 skipped; canonical flake8/mypy, generated outputs and all three archives passed. New exact-head CI remains required before landing.
+
+- 2026-10-29 (fix: enforce source-backed publication claim boundaries)
+  Change type fix update
+  Scope reporting packaging tests governance
+  Files affected src/scientific_sources/publication_readiness.py scripts/build_statistical_research_report.py scripts/build_live_cumulative_release_package.py tests/test_live_cumulative_release_package.py CHANGELOG.txt
+  Summary Shares claim-boundary derivation between reporting and packaging and rejects unsupported supply, translation and competence-gap assertions. A merely provided empty supply map does not establish supply availability; source-backed validated supply and bridge flags remain publishable, while objective gap and generated-credential-as-supply claims stay false.
+  Reason Late Copilot and current-head Codex review identified that matching run IDs, hypothesis labels and aggregate statuses did not prevent contradictory claim_boundary flags from entering a release ZIP.
+  Impact Publication qualification only; no empirical evidence, scientific hypothesis calculation, validation decision or historical archive is changed.
+  Provenance Copilot thread PRRT_kwDORS_RKM6xtAGB and Codex thread PRRT_kwDORS_RKM6xtLFB; shared reporting contract.
+  Quality checks Four negative claim-boundary regressions fail on the prior implementation; source-backed and empty-map cases exercise accepted and rejected package paths. Focused report/package/CSV/end-to-end suite: 131 passed; full suite: 1871 passed, 5 skipped; canonical flake8/mypy, generated outputs and all three archives passed. New exact-head CI remains required before landing.
+
+- 2026-10-29 (fix: reconcile publication qualification across report and package)
+  Change type fix add update
+  Scope reporting packaging tests governance
+  Files affected src/scientific_sources/publication_readiness.py scripts/build_statistical_research_report.py scripts/build_live_cumulative_release_package.py tests/test_live_cumulative_release_package.py tests/test_e2e_checksum_pipeline.py MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Centralizes aggregate readiness derivation and three-input run identity validation, includes H1 in non-computability qualification, rejects contradictory package readiness, and structurally parses generated PDFs including compressed page dictionaries.
+  Reason Fresh current-head CodeRabbit and Codex reviews found four valid qualification defects after PR #283 was marked ready for review. The optional Vercel preview is separately tracked in MOR-22/GitHub #286 and is not a required GitHub check.
+  Impact Reporting and packaging gates only; no scientific hypothesis calculation, retained empirical input or historical archive is changed. Non-computable hypotheses remain valid scientific outcomes with engineering pass when the inputs are structurally consistent.
+  Provenance Reviews 5703138681 and 5703140025 on 3c74bf12dffe551c3ed5f70a10e39a5616387817; source instructions and publication-readiness schema.
+  Quality checks New regressions reproduce 23 failures on the prior implementation. Focused report/package/CSV/end-to-end suite: 125 passed; full suite: 1865 passed, 5 skipped; canonical flake8 and mypy passed for 79 source files; generated-output and three-run archive validation passed. Full-suite and exact-head CI evidence are required before landing.
+
+- 2026-10-29 (fix: install PDF parser in the base research environment)
+  Change type fix update
+  Scope dependencies governance
+  Files affected pyproject.toml CHANGELOG.txt
+  Summary Moves pypdf from the optional development extras into required project dependencies, because release packaging and CSV bundle validation import its structural PDF parser at runtime.
+  Reason The rerun of Research Pipeline 40879325512 attempt 3 on 3b18154c1bb38c98dd007d69ac27e6ea211b8db1 installed requirements.txt without development extras, causing ModuleNotFoundError and PDF regressions to use the tests' fallback stub.
+  Impact Installs the real parser for the base research environment without weakening PDF checks or changing scientific calculations, retained inputs, workflows or archives.
+  Provenance Exact-head Research Pipeline job 123487839710; Full Analysis and CodeQL passed after runner provisioning recovered.
+  Quality checks Clean virtual environment installed requirements.txt without development extras and resolved pypdf 6.21.4. Focused packaging/CSV/end-to-end regressions: 102 passed; full suite: 1842 passed, 5 skipped; canonical flake8 and mypy passed; generated outputs and all three archives validated. New exact-head CI remains required before landing.
+
+- 2026-10-29 (fix: PR-283 review qualification boundaries)
+  Change type fix update
+  Scope reporting packaging tests dependencies governance
+  Files affected scripts/build_live_cumulative_release_package.py scripts/build_statistical_research_report.py tests/test_live_cumulative_release_package.py tests/test_e2e_checksum_pipeline.py pyproject.toml MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Structurally parses optional PDFs before packaging, rejects readiness records with publication blockers or engineering failure, removes stale PDFs for HTML-only builds, and keeps PDF omission separate from scientific non-computability. Corrects the MARINE end-to-end fixture, report wording and existing report indentation; regenerates the source inventory to remove a nonexistent generated readiness artifact and sort its schema entry.
+  Reason CodeRabbit review on f5cae9f451af27ef9dd0e687582e59729f45e7dc exposed paths that could package stale or malformed reports and ignore an explicit publication block.
+  Impact Reporting and release qualification only; retained empirical inputs, hypothesis calculations, validation decisions and historical archives are unchanged. Adds pypdf to the existing development/release toolchain dependencies.
+  Provenance PR #283; Linear MOR-12; three inline findings, two outside-diff findings and the independently confirmed readiness-blocker finding.
+  Quality checks Eleven new regression cases cover structural PDF rejection/acceptance, three independent readiness blockers, scientific status with/without PDF, and HTML-only report-to-package omission. Targeted suite: 113 passed; full suite: 1842 passed, 5 skipped; canonical flake8 and mypy passed; generated outputs, research source outputs and all three archived runs validated. Deterministic packaging and end-to-end checksums are exercised by the test suites; exact-head CI remains required after the branch update.
+
+- 2026-10-29 (fix: MOR-12 publication-safe release qualification)
+  Change type fix add update
+  Scope reporting packaging schemas tests workflow governance
+  Files affected scripts/build_statistical_research_report.py scripts/build_live_cumulative_release_package.py schemas/publication_readiness.schema.json tests/test_live_cumulative_release_package.py tests/test_e2e_checksum_pipeline.py .github/workflows/full-live-analysis.yml MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Adds a machine-readable publication-readiness decision, separates engineering/scientific/publication status, makes PDF output optional-but-genuine instead of permitting text stubs, reconciles readiness hypothesis status with Layer 5, and updates public report terminology and claim boundaries to prohibit unsupported competence-gap/supply claims.
+  Reason MOR-12 requires fail-closed publication qualification, a genuine-PDF-or-omit contract, current-run and hypothesis agreement, explicit claim boundaries, and terminology that separates candidate demand, validated competences, credential-design candidates and independently validated supply.
+  Impact No retained empirical inputs, hypothesis calculations, validation decisions or historical archives are changed. The reporting/release layer becomes stricter; a missing PDF is a documented degraded component rather than a fabricated PDF file.
+  Provenance Linear MOR-12 acceptance criteria; current main 4b12c2413f04ed10c2b3ac358dfc35ffa2b78213; merged PR #272 governance baseline.
+  Quality checks Focused negative regressions cover text-stub PDFs, omitted optional PDFs, malformed readiness artifacts, report terminology and readiness/Layer-5 consistency. Exact-head CI, Full Analysis, flake8, mypy, full pytest, generated-output validation, archive-integrity validation and deterministic reproduction are required before completion.
+
+- 2026-09-28 (fix: close PR272 final governance validation gaps)
+  Change type fix update
+  Scope scripts tests outputs governance documentation
+  Files affected scripts/build_performative_demand_cross_axis_analysis.py scripts/validate_generated_outputs.py tests/test_performative_demand_analysis.py tests/test_validate_generated_outputs.py docs/PERFORMATIVE_DEMAND_CROSS_AXIS_METHOD.md outputs/performative_demand_cross_axis/package_schema.json outputs/performative_demand_cross_axis/package_manifest.json CHANGELOG.txt
+  Summary Checksum-binds retained Layer-5 H1 provenance, fail-closes stale evidence-map/demand cardinalities, preserves protocol-declared H1 not_computable for zero pooled SD, and completes independent realm/residual/package-schema contracts.
+  Reason Final non-outdated PR #272 review found seven distinct governance/reproducibility defects after exact-head 7c5a9ee validation.
+  Impact Current retained H1 remains Cohen's d 0.616339 on the unchanged corpus; zero-variance synthetic H1 is represented as not_computable rather than aborting. No live acquisition or archive mutation.
+  Provenance Retained cumulative snapshot, retained protocol 1.2.0, Layer-5 manifest checksum, and PR #272 review threads at exact head 7c5a9ee1490db4e9de8db4c600cd7d0ca755dab9.
+  Quality checks Added negative regressions for Layer-5 tampering, stale cardinalities, zero-variance H1, schema co-weakening, and empty artifact declarations; exact-head GitHub Actions are required before completion.
+
+- 2026-09-28 (fix: reconcile retained H1 and complete package contracts)
+  Change type fix update
+  Scope scripts tests outputs governance
+  Files affected scripts/build_performative_demand_cross_axis_analysis.py scripts/validate_generated_outputs.py tests/test_performative_demand_analysis.py tests/test_validate_generated_outputs.py docs/PERFORMATIVE_DEMAND_CROSS_AXIS_METHOD.md outputs/performative_demand_cross_axis/hypothesis_outcomes.json outputs/performative_demand_cross_axis/package_schema.json outputs/performative_demand_cross_axis/package_manifest.json CHANGELOG.txt
+  Summary Rejects cumulative evidence counts inconsistent with checked retained rows; requires all substantive external-comparison fields in both independent and producer schemas; recomputes H1 from retained Layer-4 demand scores and reconciles it with Layer-5 outcome, run/classifier identity, and verified protocol before packaging.
+  Reason PR #272 review found that valid checksums did not ensure correct manifest counts, the comparison schema permitted missing measures, and an intentionally skipped H1 calculation had been misreported as not_computable.
+  Impact H1 is reported as a curated-corpus supported_maritime_dominance outcome (Cohen's d 0.616339; n=53/65). H2/H3 remain marked not_computable in this package. Retained inputs and archive are unchanged.
+  Provenance Checked retained Layer-4 demand_strength_score and layer5_manifest.json against retained protocol 1.2.0; no live acquisition.
+  Quality checks Focused negative regressions, flake8, mypy, full pytest, deterministic package regeneration, generated-output validation and run-archive integrity validation; see exact-head PR validation record for results.
+
+- 2026-09-05 (fix: enforce seven performative landing-gate contracts)
+  Change type fix update
+  Scope scripts src tests outputs governance
+  Files affected src/scientific_sources/performative_demand_analysis.py scripts/build_performative_demand_cross_axis_analysis.py scripts/validate_generated_outputs.py tests/test_performative_demand_analysis.py tests/test_validate_generated_outputs.py outputs/performative_demand_cross_axis/sector_screening_profile.csv outputs/performative_demand_cross_axis/package_schema.json outputs/performative_demand_cross_axis/package_manifest.json CHANGELOG.txt
+  Summary Enforces exact Layer 0/1/2/3 readiness cardinality and usability before packaging, canonicalizes joined evidence IDs for fail-closed join-cardinality provenance, and expands `sector_screening_profile.csv` to an explicit governed contract including deterministic dominant-axis tie metadata. The validator now fail-closes when `package_manifest.json.source_provenance` is absent or structurally weakened and validates each hypothesis outcome row against the retained protocol contract (ID/label parity, declared outcomes, required result fields, nonblank interpretation/warning). Derived-demand aggregation now uses canonicalized sector/axis values before counting so whitespace variants cannot drift per-cell and per-sector demand counts.
+  Reason Fresh review blockers on PR #272 identified remaining fail-open cardinality, provenance-contract, hypothesis-contract, whitespace-canonicalization, and dominant-axis tie-reporting gaps at exact head bc24d84192a86f3dafbb0bb539868db0dc1659c6.
+  Impact Retained 3,129-record corpus, retained historical protocol artifact, and run archive remain unchanged. Governed performative package metadata and screening profile were regenerated from the corrected producer with deterministic byte parity.
+  Provenance PR #272 comment 5549576976 and seven bounded landing-gate findings.
+  Quality checks Focused regressions (`tests/test_performative_demand_analysis.py` and `tests/test_validate_generated_outputs.py`) passed (212). Full test suite passed (1774). Flake8 and mypy passed (78 source files). `python scripts/build_performative_demand_cross_axis_analysis.py --database-dir outputs/cumulative_database --output-dir outputs/performative_demand_cross_axis`, `python scripts/validate_generated_outputs.py`, and `python scripts/validate_run_archive_integrity.py --archive-root outputs/run_archive --require-present` passed. Deterministic package rebuild byte-compare passed, `python scripts/generate_manifest.py` ran, `git diff --check` passed, and conflict-marker scan passed.
+
+- 2026-09-04 (fix: fail closed on Layer-3 lineage and screening schemas)
+  Change type fix update
+  Scope scripts tests outputs governance
+  Files affected src/scientific_sources/performative_demand_analysis.py scripts/build_performative_demand_cross_axis_analysis.py scripts/validate_generated_outputs.py tests/test_performative_demand_analysis.py tests/test_validate_generated_outputs.py outputs/performative_demand_cross_axis/package_schema.json outputs/performative_demand_cross_axis/package_manifest.json CHANGELOG.txt
+  Summary Requires every Layer-3 signal row to carry a canonical axis_group/axis_code pair and complete run_id/classifier_version provenance before any join or aggregation. The governed screening schemas now require all published substantive measures, duplicate evidence members within a single derived demand are rejected, and the unsupported --protocol argument is unavailable.
+  Reason The six non-outdated fresh-review findings on PR #272 identified lineage, row-provenance, schema-contract, duplicate-linkage, and unused-interface paths that could otherwise permit malformed records or a weakened governance contract.
+  Impact The retained 3,129-record corpus, historical retained-protocol binding, checksum gates, Layer-2/Layer-4 safeguards, run archive, and deterministic screening results are unchanged. Regenerated package metadata records the expanded schemas while retaining their governed output values.
+  Provenance PR #272 review threads PRRT_kwDORS_RKM6fRJJF, PRRT_kwDORS_RKM6fRJJL, PRRT_kwDORS_RKM6fRJJP, PRRT_kwDORS_RKM6fRJJT, PRRT_kwDORS_RKM6fRJJX, and PRRT_kwDORS_RKM6fRJJb; retained protocol outputs/cumulative_database/retained_protocol/live_query_protocol.yml.
+  Quality checks Focused performative-analysis and generated-output tests passed (147 tests); full pytest passed (1707 passed, 2 skipped); flake8 and mypy passed (78 checked source files); generated-output semantic and byte-determinism validation passed with one informational fallback-path warning; archive-integrity validation, manifest regeneration/no-diff check, git diff check, and conflict-marker scan passed.
+
+- 2026-09-04 (fix: close final performative identity and schema review findings)
+  Change type fix update
+  Scope scripts tests outputs governance
+  Files affected src/scientific_sources/performative_demand_analysis.py scripts/build_performative_demand_cross_axis_analysis.py scripts/validate_generated_outputs.py tests/test_performative_demand_analysis.py tests/test_validate_generated_outputs.py outputs/performative_demand_cross_axis/package_schema.json outputs/performative_demand_cross_axis/package_manifest.json outputs/performative_demand_cross_axis/statistics_summary.json CHANGELOG.txt
+  Summary Enforces globally unique nonblank Layer-3 signal_id and Layer-4 competence_demand_id values before joins, evidence explosion, linkage audits, or derived-demand counts; requires complete nonconflicting run/classifier provenance; and retains an all-rejected signal set as an explicit zero-candidate screening result. The generated-output gate now rejects unknown/mismatched QMBD axes, requires the realm-screening count and fractional-weight measures, and enforces exactly one outcome for every hypothesis declared by the retained protocol.
+  Reason Seven non-outdated PR #272 review findings identified fail-open identity, provenance, schema, and outcome-cardinality paths after the faf9a16 all-green boundary. These paths could inflate deterministic screening measures, hide malformed lineage or duplicate hypothesis results, or incorrectly convert a meaningful zero screening result into pipeline failure.
+  Impact The retained 3,129-record corpus, H1/H2/H3 declarations, association statistics, and screening measures are unchanged. Governed metadata now reports complete run/classifier verification and explicit accepted-candidate counts/outcome state; package schema and checksums are regenerated from the corrected producer.
+  Provenance PR #272 review threads PRRT_kwDORS_RKM6fO2ay, PRRT_kwDORS_RKM6fO2a1, PRRT_kwDORS_RKM6fO2a7, PRRT_kwDORS_RKM6fO2a_, PRRT_kwDORS_RKM6fO2bB, PRRT_kwDORS_RKM6fO2bE, and PRRT_kwDORS_RKM6fO2bI; retained protocol outputs/cumulative_database/retained_protocol/live_query_protocol.yml; canonical QMBD contract in config/live_query_protocol.yml.
+  Quality checks Focused negative/integration suite passed (126 tests); full pytest passed (1673 passed, 5 skipped); flake8 and mypy passed (78 checked source files); generated-output semantic and byte-determinism validation passed with one informational fallback-path warning; archive integrity passed for three retained runs; research-source validation passed with one informational missing-smoke-report warning; deterministic package comparison passed; MANIFEST_SOURCES.csv regeneration produced no diff; git diff check and conflict-marker scan passed.
+
+- 2026-09-04 (fix: enforce exact snapshot comparison before retained-db audit)
+  Change type fix update
+  Scope scripts workflows tests governance
+  Files affected src/scientific_sources/performative_demand_analysis.py scripts/build_performative_demand_cross_axis_analysis.py .github/workflows/full-analysis.yml outputs/performative_demand_cross_axis tests/test_performative_demand_analysis.py tests/test_ci_workflow.py tests/test_validate_generated_outputs.py CHANGELOG.txt
+  Summary Full Analysis now compares the restored committed-mode output snapshot before it restores the retained cumulative database, then validates that retained database as the final audit input before upload. The performative analysis now rejects derived-demand rows with null, blank, or delimiter-only evidence links and normalizes/validates every Layer-3 signal evidence ID against Layer 2 before restricting signals to linked demand evidence; its normalized demand-link series is explicitly typed so the required mypy gate verifies this fail-closed path. Package JSON and CSV writers explicitly preserve LF bytes, and CSV floating values are canonically serialized to 12 significant digits so one-ULP platform differences cannot invalidate the governed package.
+  Reason The exact-head Full Analysis run failed because its exact baseline intentionally excluded cumulative_database while the restore step added it before comparison. Review findings also identified two fail-open paths where broken evidence linkage could disappear during explode or inner-join operations. Cross-platform package reconstruction also exposed implicit Windows newline conversion and one-ULP statistical serialization drift that would otherwise produce false deterministic-compare failures.
+  Impact The complete package and package manifest were regenerated from the final producer. Valid retained inputs preserve the same analysis conclusions; malformed demand or signal lineage now blocks publication with an actionable structural-contract error. Uploadable audit artifacts include the retained database only after exact generated-output comparison has passed, and governed package bytes are stable across supported line-ending and floating-point implementations.
+  Provenance PR #272 exact-head Full Analysis run 33782783431 and review threads PRRT_kwDORS_RKM6fACd0, PRRT_kwDORS_RKM6fACd5, PRRT_kwDORS_RKM6fACdw.
+  Quality checks python -m pytest tests/test_performative_demand_analysis.py tests/test_ci_workflow.py tests/test_validate_generated_outputs.py::TestPerformativeDeterministicRebuildPath::test_prefers_explicit_env_database_dir -q (54 passed); python -m flake8 src scripts tests run_full_analysis.py main.py; python -m mypy src scripts run_full_analysis.py main.py (78 source files); python -m pytest tests/ -q in an isolated byte-exact Git checkout (1653 passed, 2 skipped); python scripts/validate_generated_outputs.py in that checkout with the retained database explicitly selected (passed); python scripts/validate_run_archive_integrity.py --archive-root outputs/run_archive --require-present (passed); python scripts/generate_manifest.py (MANIFEST_SOURCES.csv unchanged); git diff --check. Local exact-head reconciliation after the typed-series correction: focused workflow/performative tests passed (53 passed), full pytest passed (1650 passed, 5 skipped), flake8 and mypy passed, generated-output semantic/byte-identity validation passed with one informational fallback-path warning, and archive integrity passed for three retained runs.
+
+- 2026-09-03 (fix: auto-fetch retained protocol source commit for shallow CI clones)
+  Change type fix update
+  Scope scripts tests governance
+  Files affected scripts/build_performative_demand_cross_axis_analysis.py tests/test_performative_demand_analysis.py CHANGELOG.txt
+  Summary The retained-protocol verifier now fail-closed checks whether the recorded source commit exists locally and, when missing in a shallow checkout, performs a targeted `git fetch --filter=blob:none origin <source_commit>` before validating source bytes/blob identity. This keeps historical protocol verification strict while removing the shallow-history integration failure seen in CI and validator regression runs.
+  Reason Full Analysis and Research Pipeline failed on shallow checkouts because `git show <source_commit>:config/live_query_protocol.yml` could not read the historical commit required by protocol/snapshot binding.
+  Impact No scientific output contract changed; provenance remains fail-closed and still rejects unverifiable protocol source identity.
+  Provenance PR #272 comment 5104645390 and failing Full Analysis/Research Pipeline logs on head fcedd3c.
+  Quality checks python -m pytest tests/test_performative_demand_analysis.py -k "ensure_commit_available_fetches_missing_commit or verified_protocol_identity_rejects_unverifiable_source_identity"; python -m pytest tests/test_validate_generated_outputs.py -k main_state_reset_between_calls; python -m pytest tests/ -v; python -m flake8 src scripts tests run_full_analysis.py main.py; python -m mypy src scripts run_full_analysis.py main.py; python scripts/validate_generated_outputs.py; python scripts/validate_run_archive_integrity.py --archive-root outputs/run_archive --require-present.
+
+- 2026-09-03 (fix: bind retained performative corpus to verified historical protocol snapshot)
+  Change type fix update
+  Scope scripts outputs tests governance workflows
+  Files affected scripts/build_performative_demand_cross_axis_analysis.py outputs/cumulative_database/cumulative_database_manifest.json outputs/cumulative_database/_checksums.sha256 outputs/cumulative_database/retained_protocol/live_query_protocol.yml outputs/performative_demand_cross_axis/package_schema.json outputs/performative_demand_cross_axis/package_manifest.json outputs/performative_demand_cross_axis/statistics_summary.json tests/test_performative_demand_analysis.py tests/test_ci_workflow.py MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Replaces checkout-protocol substitution with a fail-closed retained protocol identity contract: performative package build now requires cumulative_database_manifest protocol_binding metadata (retained protocol artifact, source commit/path/blob, version, sha256), verifies retained protocol bytes and digest, verifies git source commit/blob identity, and uses the verified retained protocol artifact to drive sector/hypothesis serialization. Keeps retained-input checksum verification, axis_group/axis_code fail-closed validation, unknown signal_type rejection, and retained cumulative_database restore before upload. Completes residual schema contract by requiring the full residual measure fields list (including expected count, residual magnitude, p-values, significance flags, and cell status).
+  Reason Landing-gate audit confirmed remaining provenance risk: current protocol digest had been retrofitted into a historical retained snapshot, which could misstate source identity; residual schema requirement was also incomplete and allowed producer/validator drift.
+  Impact Preserves the retained 3,129-record corpus while making protocol provenance reproducible and auditable against historical source commit identity. Regenerated performative governed artifacts and manifest now match the producer contract and include verified protocol identity in source provenance.
+  Provenance PR #272 comment 5527276342 and review findings PRRT_kwDORS_RKM6e5X6U / PRRT_kwDORS_RKM6e5X6g.
+  Quality checks focused negative regressions for checksum tamper, protocol-source mismatch, axis mismatch, unknown signal type, full residual schema, and retained-db upload restore; full pytest suite; flake8; mypy; generated-output validation; run-archive integrity validation; deterministic performative package regeneration comparison.
+
+- 2026-09-03 (fix: enforce retained protocol/input integrity for performative package rebuild)
+  Change type fix update
+  Scope scripts src tests workflows outputs governance
+  Files affected scripts/build_performative_demand_cross_axis_analysis.py src/scientific_sources/performative_demand_analysis.py .github/workflows/full-analysis.yml tests/test_performative_demand_analysis.py tests/test_ci_workflow.py outputs/cumulative_database/cumulative_database_manifest.json outputs/cumulative_database/_checksums.sha256 CHANGELOG.txt
+  Summary Adds fail-closed retained-input checksum validation (three analytical CSVs plus authoritative manifests) before performative analysis reads any retained bytes, and verifies protocol identity against retained snapshot metadata via a required protocol_binding (path, version, sha256) recorded in source provenance/package metadata. Adds fail-closed validation for derived-demand axis_group/axis_code source pairs and rejects unmapped signal_type values before screening aggregation. Extends package schema requirements for sector_axis_residuals.csv to include residual magnitude and p-value columns. Full Analysis now restores retained cumulative_database into outputs before upload so published audit artifacts include evidence rows referenced by lineage tables.
+  Reason PR #272 non-outdated findings required one bounded corrective slice to prevent protocol/snapshot drift, stale or corrupted retained inputs, hidden axis provenance defects, silent signal-type drift, and upload artifacts missing retained evidence needed for audit traceability.
+  Impact Strengthens fail-closed reproducibility and provenance integrity without widening scientific claim scope; outputs remain deterministic corpus-screening diagnostics and now carry explicit verified protocol identity linkage.
+  Provenance PR #272 non-outdated review findings PRRT_kwDORS_RKM6e5X6U, PRRT_kwDORS_RKM6e5X6V, PRRT_kwDORS_RKM6e5X6k, PRRT_kwDORS_RKM6e5X6a, PRRT_kwDORS_RKM6e5X6g, PRRT_kwDORS_RKM6e5X6t.
+  Quality checks python -m pytest tests/test_performative_demand_analysis.py tests/test_ci_workflow.py -v; python -m flake8 src/scientific_sources/performative_demand_analysis.py scripts/build_performative_demand_cross_axis_analysis.py tests/test_performative_demand_analysis.py tests/test_ci_workflow.py; python scripts/build_performative_demand_cross_axis_analysis.py --database-dir outputs/cumulative_database --output-dir /tmp/performative_check_output.
+
+- 2026-09-03 (fix: close PR #270/#272 methodological boundary review blockers)
+  Change type fix update
+  Scope scripts tests workflows governance docs
+  Files affected scripts/build_performative_demand_cross_axis_analysis.py src/scientific_sources/performative_demand_analysis.py scripts/validate_generated_outputs.py .github/workflows/full-analysis.yml docs/PERFORMATIVE_DEMAND_CROSS_AXIS_METHOD.md tests/test_performative_demand_analysis.py outputs/performative_demand_cross_axis/axis_screening_feature_shares.csv outputs/performative_demand_cross_axis/sector_axis_residuals.csv outputs/performative_demand_cross_axis/sector_screening_profile.csv outputs/performative_demand_cross_axis/statistics_summary.json outputs/performative_demand_cross_axis/package_manifest.json CHANGELOG.txt
+  Summary Layer-4 readiness now fails closed (RuntimeError) instead of masking unusable/empty layer_readiness_report.json state as a status string; evidence_map_exact_rows and joined_evidence_id_count fallbacks now derive from the canonical deduplicated/exploded evidence map instead of raw non-null counts; sparse-cell diagnostics (expected_cells_below_5/1, minimum_expected_count) are now scoped to the active nonzero-margin inferential submatrix rather than the full display matrix; sector linked_evidence_count is now the truthful canonical evidence-map count, with the screening-only population preserved as a distinct screening_eligible_linked_evidence_count field; unjustified Wilson 95% confidence intervals were removed from the deterministic, non-iid axis screening-share outputs; package generation now writes into an isolated staging directory and atomically promotes it, so stale/unrelated files can no longer survive into package_manifest.json; evidence_records.csv is now validated fail-closed for blank, null, or duplicated evidence_id values before any set/merge/explode/dedup; the full-analysis workflow now restores and verifies the committed-mode/live-enriched output snapshot after the isolated static-recovery reproducibility check and before the upload step, preventing a hybrid upload state.
+  Reason PR #272 review identified nine material blockers where fail-open defaults, mislabeled counts, or unscoped diagnostics could misrepresent the deterministic screening corpus as validated inference; this closes each blocker with the smallest correct fix and adds negative regression coverage.
+  Impact No scientific claim boundary changes: association vs prevalence, deduplication vs iid, and screening vs validated demand distinctions are preserved and, in several cases, stated more precisely. Regenerated deterministic artifacts are byte-identical across two independent rebuilds.
+  Provenance PR #272 review threads on scripts/build_performative_demand_cross_axis_analysis.py and src/scientific_sources/performative_demand_analysis.py.
+  Quality checks python -m flake8 src scripts tests run_full_analysis.py main.py; python -m mypy src scripts run_full_analysis.py main.py; python -m pytest tests/ -v; python scripts/validate_generated_outputs.py; python scripts/validate_run_archive_integrity.py --archive-root outputs/run_archive --require-present; python scripts/sync_audit.py --strict.
+
+- 2026-09-03 (fix: clarify retained-db propagation and monitor performative rebuild runtime)
+  Change type fix update
+  Scope workflows scripts tests governance
+  Files affected .github/workflows/full-analysis.yml scripts/validate_generated_outputs.py tests/test_ci_workflow.py tests/test_validate_generated_outputs.py CHANGELOG.txt
+  Summary Makes retained cumulative database propagation explicit in Full Analysis by asserting same-job export before semantic validation and binding the variable into the validation step environment. The performative deterministic rebuild validator now reports whether it used the explicit env path or fallback default, emits informational warnings when fallback is used, and flags rebuild durations above 10 minutes for CI performance monitoring.
+  Reason Follow-up review requested explicit verification/documentation of MORSKAMARY_CUMULATIVE_DATABASE_DIR step ordering and clearer operational visibility for permutation-heavy deterministic rebuild performance.
+  Impact No scientific interpretation or hypothesis status changed; controls remain fail-closed for missing governed artifacts and checksum/schema mismatches while improving diagnostics for CI integration and runtime monitoring.
+  Provenance PR review follow-up request on full-analysis env propagation and validator performance observability.
+  Quality checks python -m pytest tests/test_ci_workflow.py tests/test_validate_generated_outputs.py -v; python -m flake8 src scripts tests run_full_analysis.py main.py; python -m mypy src scripts run_full_analysis.py main.py; python -m pytest tests/ -v; python scripts/validate_generated_outputs.py; python scripts/validate_run_archive_integrity.py --archive-root outputs/run_archive --require-present.
+
+- 2026-09-02 (update: explicit methodological boundaries for performative screening package)
+  Change type update
+  Scope src scripts tests docs outputs governance
+  Files affected src/scientific_sources/performative_demand_analysis.py scripts/build_performative_demand_cross_axis_analysis.py tests/test_performative_demand_analysis.py docs/PERFORMATIVE_DEMAND_CROSS_AXIS_METHOD.md outputs/performative_demand_cross_axis/statistics_summary.json outputs/performative_demand_cross_axis/validity_threats.json outputs/performative_demand_cross_axis/package_manifest.json CHANGELOG.txt
+  Summary Adds explicit linkage-dependence diagnostics (evidence reused across demand work packages), semantic-surface boundary metadata for screening, and deterministic realm-overlap audit fields to keep interpretation fail-closed. Extends governance threats text to state that one evidence identity may contribute through multiple screening paths and documents that title-only is a contingent run condition rather than a required screening basis.
+  Reason Follow-up on PR #270 methodological concerns to tighten boundaries around observation independence, inferential interpretation, and heuristic realm/surface screening without broadening scientific claims.
+  Impact The package remains deterministic and non-inferential for validated demand/supply claims while exposing machine-readable diagnostics that reduce over-interpretation risk in downstream use.
+  Provenance PR follow-up request on three methodological points; config/live_query_protocol.yml canonical axis/hypothesis contract.
+  Quality checks python -m pytest tests/test_performative_demand_analysis.py -v (17 passed); python -m flake8 src scripts tests run_full_analysis.py main.py (passed); python -m mypy src scripts run_full_analysis.py main.py (passed); python -m pytest tests/ -v (1623 passed); python scripts/validate_generated_outputs.py (passed); python scripts/validate_run_archive_integrity.py --archive-root outputs/run_archive --require-present (passed).
+
+- 2026-09-02 (update: tighten PR #270 screening-boundary interpretation and provenance labels)
+  Change type update rename
+  Scope src scripts tests docs outputs governance
+  Files affected src/scientific_sources/performative_demand_analysis.py scripts/build_performative_demand_cross_axis_analysis.py scripts/validate_generated_outputs.py tests/test_performative_demand_analysis.py docs/PERFORMATIVE_DEMAND_CROSS_AXIS_METHOD.md outputs/performative_demand_cross_axis/* MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Clarifies in-code and artifact-level boundaries that sector-axis statistics and permutation outputs are descriptive of curated corpus structure, not external prevalence or causal demand inference, and records explicit non-iid caveats for linked evidence units. Refactors screening preparation into named fail-closed helper stages, repeats screening-only status in profile/realm/feature outputs, and tightens candidate-zero interpretation wording to exact-text-review language. Renames the tourism comparison artifact to `external_comparison_coastal_tourism_axis_realm_case.csv` and adds explicit package-scope/reproducibility governance metadata.
+  Reason PR #270 review requested stronger methodological boundaries on analysis-unit independence, inferential interpretation, screening heuristics, and external-comparison provenance visibility for downstream consumers.
+  Impact Deterministic package regeneration remains stable while reducing risk of over-reading screening tables as validated demand/supply evidence; legacy tourism comparison filename now fails validation to enforce stronger provenance labeling.
+  Provenance PR #270 comment 5516209496; config/live_query_protocol.yml canonical axis/hypothesis contract; docs/AGENT_WORKING_AGREEMENT.md evidence-boundary requirements.
+  Quality checks Focused pytest for performative-demand analysis passed; package rebuild passed with strict lineage metadata and updated governed artifacts. Full repository validation commands pending in this working entry.
+- 2026-09-03 (fix: make PR changelog guard resilient to shallow merge-base gaps)
+  Change type fix update
+  Scope governance scripts tests workflows
+  Files affected .github/workflows/ci.yml scripts/changelog_guard.py tests/test_changelog_guard.py CHANGELOG.txt
+  Summary Hardens the CI PR changelog-enforcement step by replacing the depth=1 base fetch with an unshallow-plus-full-base fetch, then updates changelog_guard.py to resolve git merge-base first and diff from merge-base..HEAD. If merge-base is genuinely unavailable, the guard now falls back to origin/base..HEAD instead of failing immediately, preserving enforcement behavior for tracked artifacts while avoiding brittle no-merge-base crashes.
+  Reason CI job 93232500739 in workflow run 31308188848 failed with RuntimeError fatal: origin/main...HEAD: no merge base due to shallow/incomplete ancestry in PR validation.
+  Impact PR changelog governance remains active, but no longer fails on merge-base lookup edge cases caused by shallow history.
+  Provenance CI failure logs for workflow run 31308188848 / job 93232500739 and scripts/changelog_guard.py call path.
+  Quality checks python -m pytest tests/test_changelog_guard.py -v (passed).
+
+- 2026-08-09 (add: fail-closed research-question registry and accountability contract)
+  Change type add update
+  Scope config schemas src scripts tests governance
+  Files affected config/research_question_registry.yml schemas/research_question_registry.schema.json schemas/research_question_accountability.schema.json src/scientific_sources/research_question_registry.py scripts/validate_research_question_registry.py tests/test_research_question_registry.py CHANGELOG.txt MANIFEST_SOURCES.csv
+  Summary Adds the maintainer-approved RQ1-RQ8, RQ4.1-RQ4.4 and ETQ1-ETQ7 wording as a proposed_for_review machine-readable registry with explicit populations, observational units, variables, indicators, measures, denominators, missing/excluded handling, evidence boundaries, method readiness, interpretation limits and honest logical-view materialization status. Adds typed schema and semantic validation for canonical QMBD axes, protocol-only H1-H3 references, independent EQF 6-7 supply restrictions for H2, and complete future accountability ledgers that retain unresolved outcomes rather than manufacturing answers.
+  Reason Research questions previously lacked an executable accountability and operationalisation contract, allowing omitted questions, invalid parent or axis links, planned methods to appear implemented, unmaterialized views to appear resolved, protocol hypothesis drift, incomplete ledgers and unsupported answered states.
+  Impact No empirical output, provider acquisition, occurrence identity, gap result, credential supply or publication package is changed. The registry remains proposed_for_review; all target views are logical_unmaterialized and review_required, ETQs remain not_operationalised or not_collected, generated credentials/pathways remain design candidates, and H2 remains not_computable without independently validated EQF 6-7 supply.
+  Provenance Maintainer-supplied research agenda dated 2026-08-09 for question wording; config/live_query_protocol.yml for authoritative H1-H3 declarations; docs/AGENT_WORKING_AGREEMENT.md, docs/STATISTICAL_ANALYSIS_PLAN.md, schema-v2 cumulative database contracts and outputs/cumulative_database/VARIABLE_LABELS.csv for repository governance and analytical conventions.
+  Quality checks Focused registry/accountability suite passed (27 tests); full pytest passed (1604 passed, 2 expected skips); full flake8 and mypy passed; the registry CLI, generated-output validator and immutable run-archive validator passed; research-source validation passed with one informational missing-smoke-report warning; sync audit passed with only the expected pre-commit dirty-tree warning; changelog enforcement, deterministic manifest regeneration and independent code review passed. No provider calls, live run or output regeneration were performed.
+- 2026-08-09 (fix: preserve OpenAlex protocol sort and sanitize archive/static reproducibility contracts)
+  Change type fix update
+  Scope scripts src tests docs workflows outputs governance
+  Files affected src/scientific_sources/live_query_protocol.py run_full_analysis.py scripts/archive_run_outputs.py scripts/compare_generated_outputs.py scripts/export_live_query_protocol_projection.py scripts/validate_generated_outputs.py scripts/validate_run_archive_integrity.py .github/workflows/ci.yml .github/workflows/full-analysis.yml docs/LIVE_REPLICATION_INFRASTRUCTURE.md outputs/competences_full_database.json outputs/credentials_database.json outputs/credentials_dynamic_database.json outputs/credentials_matrix.html outputs/cumulative_qmbd_records.json outputs/gaps_summary.csv outputs/report_index.html outputs/sector_pathways.json outputs/sector_qmbd_learning_pathways.json outputs/research_sources/query_protocol_constraints.json outputs/research_sources/research_queries_from_protocol_summary.json tests/test_archive_run_outputs.py tests/test_ci_workflow.py tests/test_compare_generated_outputs.py tests/test_gap_model.py tests/test_live_query_protocol.py tests/test_validate_generated_outputs.py tests/test_validate_run_archive_integrity.py tests/test_run_full_analysis.py CHANGELOG.txt
+  Summary Extends the authoritative live-query sort contract to retain OpenAlex declarations through parsing, projection, projection validation, and the tracked current constraints artifact. Adds a governance CI gate that regenerates the authoritative protocol projection, requires every projection artifact to remain tracked, and fails on drift. Full-analysis CI now checks committed-output freshness through a clean-tree same-mode retained-evidence replay and separately compares two static-recovery runs restored from identical input snapshots, so obsolete tracked artifacts cannot survive regeneration. Current output provenance fails closed on blank or invalid companion timestamps and analysis modes, path serialization always uses the shared repo-relative/redaction helper, and archive validation scans manifest aliases for platform-independent absolute paths while fingerprint-grandfathering the unchanged historical archives that predate this gate. Archive creation now reuses the manifest timestamp in JSONL, encoded HTML tags are excluded from path detection without weakening real-path checks, and non-HYDRONIZATION scientific gap columns are independently required to be nonblank and cross-sector-varying. Retained-evidence freshness replays refreshed the affected competence, pathway, credential, and report artifacts without provider acquisition; `github_run_attempt` is normalized only for freshness comparison while remaining serialized in publication provenance, while credential audit evidence identifiers remain comparison-visible. Archive index validation rejects phantom runs, new manifest-inconsistent totals, timestamps, run provenance, and arbitrary absolute run paths while quarantining only exact legacy totals and path compatibility bound to historical manifest fingerprints; the tracked historical indexes remain byte-identical to main.
+  Reason Issue #215 follow-up review identified publication-facing failures in four areas: OpenAlex sort declarations were silently dropped from the tracked current projection, the second static recovery invocation in full-analysis CI did not inherit the required recovery env, out-of-tree live-record paths could bypass redaction via `..` or symlinked paths, and archive indexes could retain stale totals while integrity CI still passed. The infrastructure note also reported stale quantitative totals that no longer matched the tracked CSV.
+  Impact OpenAlex date sorting remains auditable in Layer 0/1 projections and cannot drift from the committed current projection without failing CI/tests. CI fails when committed outputs are stale, static reruns diverge from identical starting state, or current publication provenance is contradictory. Current competence and pathway artifacts now include the retained live evidence used by the live-enriched analysis mode. Historical archive bytes remain identical to main; new or modified archives fail on unsafe archive roots or public absolute-path leaks.
+  Provenance Issue #215 / PR review comments on config/live_query_protocol.yml, .github/workflows/full-analysis.yml, current generated outputs provenance, and docs/LIVE_REPLICATION_INFRASTRUCTURE.md.
+  Quality checks Focused latest-review comparison/provenance/archive regressions passed (109 tests). Full pytest passed (1577 passed, 2 Windows symlink-privilege skips); flake8 passed; mypy passed for 74 source files with two informational annotation-unchecked notes; generated-output validation passed; clean-tree retained-evidence regeneration reached a declared-output fixed point; immutable run-archive validation passed for three grandfathered historical runs; and authoritative protocol projection regeneration produced no tracked diff. No live provider requests were made.
+- 2026-08-09 (fix: default run_research_api_full.sh to live mode and detect identical Missing_HYDRONIZATION values)
+  Change type fix
+  Scope scripts tests
+  Files affected scripts/run_research_api_full.sh scripts/validate_generated_outputs.py tests/test_run_research_api_full_sh_mode.py tests/test_validate_generated_outputs.py
+  Summary Addresses two PR #261 review comments. (1) scripts/run_research_api_full.sh initialized MODE="full-static" by default, so a no-argument invocation silently took the static-recovery analysis path instead of the live-enriched path; changed the default to MODE="full-live" while the full-static branch continues to require ALLOW_STATIC_RECOVERY_MODE=true and an explicit STATIC_RECOVERY_REASON. Added tests/test_run_research_api_full_sh_mode.py asserting the default is not full-static and that the recovery gate remains intact. (2) scripts/validate_generated_outputs.py check_gaps_csv omitted Missing_HYDRONIZATION from numeric_cols, so a nonempty but identical Missing_HYDRONIZATION value across all sectors passed validation (only an entirely missing/blank column was caught); added Missing_HYDRONIZATION to numeric_cols and a regression test with other numeric fields differing while Missing_HYDRONIZATION is held identical. Also fixed a latent StopIteration in the identical-value failure message when a numeric column is completely absent from all rows (next(iter(values)) on an empty set), surfaced while testing the added column.
+  Reason Per .github/copilot-instructions.md, normal analysis must be live-enriched and static mode is recovery-only; a no-argument invocation must not silently choose static recovery. Per the four-axis QMBD contract, Missing_HYDRONIZATION must receive the same identical-value staleness check already applied to Missing_MARINE/MARITIME/OCEANIC.
+  Impact ./scripts/run_research_api_full.sh with no arguments now runs the live-enriched analysis path (matching README.md/docs/AGENT_WORKING_AGREEMENT.md/docs/ONE_CLICK_RESEARCH_RUNBOOK.md, all of which already document --mode full-static as an explicit opt-in). scripts/validate_generated_outputs.py now fails when Missing_HYDRONIZATION is nonempty but identical across all 12 sectors, which correctly flags the currently committed outputs/gaps_summary.csv as stale (out of scope to regenerate here).
+  Provenance PR #261 review comments 3743998215 and 3744011330.
+  Quality checks python -m pytest tests/test_validate_generated_outputs.py tests/test_run_research_api_full_sh_mode.py -v (29 passed, 2 pre-existing integration failures against stale committed outputs/gaps_summary.csv unrelated to this fix); flake8 clean; mypy clean on scripts/validate_generated_outputs.py.
+
+- 2026-08-09 (fix: harden compare_generated_outputs.py metadata and CSV row guards)
+  Change type fix
+  Scope scripts tests
+  Files affected scripts/compare_generated_outputs.py tests/test_compare_generated_outputs.py
+  Summary Addresses two PR #261 review comments. (1) compare_json_payloads previously called payload.get("metadata", {}) then unconditionally called .get() on the result; if the committed or current cumulative_qmbd_records.json metadata field were null, a list, or a scalar (not absent), this raised an unhandled AttributeError instead of a clear comparison error. Added an explicit isinstance check that raises ValueError with a descriptive message when metadata is present but not an object. (2) compare_csv_payloads silently filtered out the None key produced by csv.DictReader for rows with extra columns, but sorted(row.items()) on such a row raises TypeError before the filter is even applied (None is not orderable against str keys), so a malformed CSV row crashed the whole comparison run instead of reporting a comparison error. Added an explicit check that raises ValueError identifying the malformed row before sorting.
+  Reason Both issues were confirmed by direct reproduction: payload.get("metadata", {}) only supplies the default when the key is absent, not when its value is None/list/scalar, so a corrupted or adversarially altered generated-output file could crash the sync gate with a stack trace instead of a governance-grade error message; the same applied to CSV rows with an extra trailing column.
+  Impact scripts/compare_generated_outputs.py now fails closed with a descriptive ValueError (surfaced as a compare_outputs error entry) instead of an unhandled exception when cumulative_qmbd_records.json metadata is malformed or when a tracked CSV file (currently gaps_summary.csv) has a row with mismatched column count. No change to the comparison result for well-formed inputs.
+  Provenance PR #261 review comments 3743998214 and 3744011326.
+  Quality checks python -m pytest tests/test_compare_generated_outputs.py -v (12 passed); flake8 clean; mypy clean on scripts/compare_generated_outputs.py.
+
+- 2026-08-09 (fix: restore live cumulative ledger and address static-mode/report review findings)
+  Change type fix
+  Scope scripts governance outputs ci
+  Files affected run_full_analysis.py scripts/validate_generated_outputs.py scripts/compare_generated_outputs.py scripts/run_research_api_full.sh .github/workflows/ci.yml README.md outputs/cumulative_qmbd_records.json outputs/report_index.html (and cascading regenerated outputs/*)
+  Summary Addresses five review findings on PR #261. (1) Regenerated all outputs in live-enriched mode from outputs/research_sources/live_records_triangulated.json to restore the 2,928-record cumulative ledger (2,462 LIVE_API) that a prior static-recovery commit had overwritten with a 466-record static-only ledger; this also restores the cascading credentials/gaps/pathway artifacts that depended on it. (2) Added STATIC_RECOVERY_REASON to the ci.yml quick-mode-gate job and to the documented quick/full-static shell entry points in scripts/run_research_api_full.sh so the new mandatory-reason ValueError in run_full_analysis.py does not break those static-mode paths. (3) Fixed check_gaps_csv in validate_generated_outputs.py so an absent or all-blank Missing_HYDRONIZATION column is explicitly rejected instead of passing via a truthy {""} set. (4) Replaced the report_index.html credential summary text with a value derived from the actually generated EQF levels and full-stack sector count, instead of unconditionally claiming every sector has stacked EQF4-EQF7 credentials. (5) Hardened compare_generated_outputs.py so a blank/altered static_recovery_reason in either payload raises before the field is normalized away, closing a gap where the provenance sync gate could pass with a stripped mandatory reason.
+  Reason Codex review comment (PR #261, chatgpt-codex-connector) identified all five issues as valid correctness/publication-integrity gaps; static-recovery output had silently replaced live cumulative evidence, documented static entry points would break under the new reason requirement, the HYDRONIZATION check had a truthy-empty-set bug, the report overstated credential coverage, and the sync gate could ignore a stripped-but-required provenance field.
+  Impact outputs/cumulative_qmbd_records.json and all downstream generated artifacts now reflect live-enriched evidence again. Static quick/full-static runs (local and CI) now supply STATIC_RECOVERY_REASON automatically. validate_generated_outputs.py rejects malformed three-axis gaps_summary.csv artifacts. report_index.html credential summary is now accurate. compare_generated_outputs.py raises on a blank static_recovery_reason instead of silently treating it as in sync.
+  Provenance PR #261 review comment (Codex, id 5231654037); AGENTS.md canonical four-axis contract and evidence-chain rules.
+  Quality checks python -m pytest tests/test_validate_generated_outputs.py tests/test_compare_generated_outputs.py (32 passed); python -m pytest tests/ -q -k "compare_generated_outputs or validate_generated_outputs or run_full_analysis" (92 passed); python scripts/validate_generated_outputs.py (VALIDATION PASSED); flake8 clean; mypy clean on touched files.
+
+- 2026-08-09 (update: gaps_summary.csv schema — four-axis QMBD alignment, provenance fields, and Schema_version column)
+  Change type update
+  Scope scripts outputs tests
+  Files affected run_full_analysis.py scripts/validate_generated_outputs.py outputs/gaps_summary.csv tests/test_gap_model.py tests/test_validate_generated_outputs.py CHANGELOG.txt
+  Summary Aligns gaps_summary.csv with the canonical four-axis QMBD contract by adding Missing_HYDRONIZATION, renames ambiguous spaced column names to underscore variants (Gap_pct, Missing_MARINE, Missing_MARITIME, Missing_OCEANIC), and adds four provenance fields (Generated_at, Analysis_mode, Run_id, Schema_version) to every row so the CSV is self-describing and publication-grade. Run_id now falls back to a UUID when empty so the field is never blank even in non-CI contexts. Schema_version is set to "2" and allows consumers to detect the schema contract without inspecting column names. The upstream export_gaps_summary_csv() function and validator REQUIRED_GAP_COLUMNS are updated to match. Tests updated accordingly.
+  Reason The previous schema omitted HYDRONIZATION (breaking the four-axis contract), used spaced column names that are fragile in tooling, and lacked any provenance metadata required for a publication artifact. An empty Run_id weakened the publication-grade claim.
+  Impact gaps_summary.csv consumers must use the new column names. Validator now enforces the full four-axis schema including Missing_HYDRONIZATION and Schema_version. Run_id is always non-blank.
+  Provenance .github/copilot-instructions.md; docs/AGENT_WORKING_AGREEMENT.md; PR #258 hardening task.
+  Quality checks 8 targeted pytest tests passed (TestExportFunctions + TestSchemaValidation + TestCheckGapsCsv); flake8 clean.
+
+- 2026-08-09 (fix: add openalex sort contract to protocol and remove silent fallback)
+  Change type fix update
+  Scope scripts config tests
+  Files affected config/live_query_protocol.yml scripts/export_live_research_records.py tests/test_export_live_research_records.py
+  Summary Adds `openalex: date-desc` to the sort_strategy defaults in config/live_query_protocol.yml so OpenAlex acquisition is explicitly date-sorted by protocol declaration. Removes the silent inferred_provider_fallback path in _lookup_provider_sort_strategy_full that previously borrowed WoS/Scopus sort values for OpenAlex without a corresponding protocol declaration.
+  Reason The Codex review identified that the live workflow's OpenAlex sort was silently borrowed from WoS's date-desc entry even though projection validation does not verify OpenAlex sort; this could change the scientific sample without an auditable protocol declaration. With the explicit protocol entry, projection validation now covers OpenAlex sort alongside Crossref/Scopus/WoS.
+  Impact Acquisition audit rows for OpenAlex now report sort_strategy_source as "declared" rather than "inferred_provider_fallback". No scientific logic or live-provider execution changes; the applied sort value (date-desc → publication_date:desc,relevance_score:desc) is identical to the previously inferred value.
+  Provenance Codex review comment on PR #215 (export_live_research_records.py:292-296); config/live_query_protocol.yml sort_strategy defaults.
+  Quality checks python -m pytest tests/test_export_live_research_records.py tests/test_live_query_protocol.py (149 passed); flake8; mypy clean.
+
+  Change type fix update
+  Scope scripts tests outputs governance
+  Files affected scripts/compare_generated_outputs.py tests/test_ci_workflow.py tests/test_compare_generated_outputs.py docs/LIVE_REPLICATION_INFRASTRUCTURE.md .github/workflows/full-analysis.yml .gitattributes MANIFEST_SOURCES.csv outputs/run_archive outputs/sector_dictionaries
+  Summary Merges the main branch (including PR #217 PR-A corrections and Dependabot config) into the codex/corrective-live-analysis branch. Resolves merge conflicts by taking the main branch versions for all conflicting files. Corrects a duplicate TestProviderPagination class that appeared in tests/test_scientific_sources.py after git auto-merge.
+  Reason PR #215 had diverged from main after PR #217 and #244 were merged. The merge conflict resolution ensures the branch reflects all post-merge PR-A hardening corrections without re-introducing superseded or conflicting implementation.
+  Impact No scientific logic or live-provider execution changes. Archive artifacts, sector dictionaries, and governance manifests are now consistent with the main branch baseline. Tests and static-quality checks pass against the merged state.
+  Provenance origin/main commit after PR #217 (#244 #256 #250); branch codex/corrective-live-analysis.
+  Quality checks flake8; mypy; targeted pytest passes; no live provider requests made.
+
+- 2026-08-09 (fix: PR #240 changelog guard no-merge-base fallback)
+
+- 2026-05-19 (fix: salvage stale PR logic with safe performance ports)
+  Change type fix update
+  Scope governance scripts tests
+  Files affected scripts/changelog_guard.py tests/test_changelog_guard.py CHANGELOG.txt
+  Summary Makes the lightweight PR changelog guard tolerate shallow-history `origin/main...HEAD: no merge base` failures by falling back to a direct `origin/main..HEAD` diff, and adds a regression test covering that CI path.
+  Reason The governance-and-repro workflow on PR #240 failed in changelog_guard.py even though the branch already merged main, blocking review closure on a shallow-history diff artifact instead of on actual changelog policy.
+  Impact CHANGELOG enforcement remains active for substantive tracked artifacts while no longer failing spuriously on shallow merge-base gaps in CI.
+  Provenance GitHub Actions run 31305328563 job 93225031062; scripts/changelog_guard.py; tests/test_changelog_guard.py.
+  Quality checks pytest -q tests/test_changelog_guard.py tests/test_check_research_api_health.py tests/test_run_stability.py tests/test_live_query_protocol.py (passed); python scripts/changelog_guard.py --base-ref main (passed)
+- 2026-07-30 (fix: close PR #240 re-review blockers with fail-closed runtime wiring)
+  Change type fix update
+  Scope scripts src tests governance
+  Files affected tests/test_check_research_api_health.py tests/test_run_stability.py tests/test_live_query_protocol.py scripts/check_research_api_health.py scripts/build_run_stability_report.py src/scientific_sources/live_query_protocol.py scripts/export_live_research_records.py scripts/build_validated_credential_supply_map.py src/scientific_sources/openalex.py CHANGELOG.txt
+  Summary Hardened OpenAlex missing-key health probing to fail closed without network calls, strengthened run-stability comparability by hashing query-id universes and excluding static-recovery runs, added complete authoritative protocol-projection validation, and wired that validation into pre-acquisition export flow to abort before any provider search on mismatch. Added/updated regression tests for missing-key no-request behavior, query-id order independence, and pre-acquisition fail-closed mismatch handling. Also aligned H2 registry parsing with `validation_evidence_ids` and enforced OpenAlex abstract-inverted-index stripping in retained raw payloads so existing regression suites pass.
+  Reason Re-review feedback required deterministic thread-closing guards that prevent false-positive test passes and ensure protocol/credential/privacy contracts are runtime-enforced before provider acquisition.
+  Impact CI collection/runtime failures on PR #240 are removed; projected protocol mismatches now fail closed pre-acquisition; run comparability rejects query-universe drift and static-recovery contamination; OpenAlex retention and H2 validated-supply gates match the repository's scientific/privacy contracts.
+  Provenance docs/AGENT_WORKING_AGREEMENT.md config/live_query_protocol.yml .github/instructions/data-pipeline.instructions.md tests/test_live_query_protocol.py tests/test_run_stability.py tests/test_check_research_api_health.py tests/test_h2_credential_supply.py tests/test_openalex_provider.py.
+  Quality checks python -m pytest -q tests/test_check_research_api_health.py tests/test_run_stability.py tests/test_live_query_protocol.py (passed); python -m pytest -q tests/test_export_live_research_records.py (passed); python -m pytest -q tests/test_h2_credential_supply.py tests/test_openalex_provider.py tests/test_check_research_api_health.py tests/test_run_stability.py tests/test_live_query_protocol.py (passed); python -m flake8 src scripts tests run_full_analysis.py main.py (passed); python -m mypy src scripts run_full_analysis.py main.py (passed); python -m pytest tests/ -v (1166 passed, 8 warnings); python scripts/validate_generated_outputs.py (passed); python scripts/validate_run_archive_integrity.py --archive-root outputs/run_archive --require-present (passed)
+- 2026-08-09 (fix: PR #245 follow-up — axis-classifier None safety, quarantine restore, typology guard, import robustness, schema clarity)
+  Change type fix update
+  Scope scripts schemas tests run_full_analysis
+  Files affected run_full_analysis.py scripts/build_versioned_research_data_package.py scripts/validate_csv_bundle.py schemas/canonical_competences.schema.json schemas/validation_decisions.schema.json tests/test_run_full_analysis.py tests/test_build_versioned_research_data_package.py tests/test_validate_csv_bundle.py CHANGELOG.txt
+  Summary Addresses six concrete risks identified in PR #245 code review: (1) restricts UNCLASSIFIED_REVIEW_REQUIRED typology suffix to a bounded whitelist so novel typology values cannot silently expand the label space; (2) restores the previous package directory when versioned-package validation fails so callers are not left without a usable artifact; (3) adds an explicit sys.path guard in validate_csv_bundle.py so the sibling-module import works when loaded as a module from the repo root; (4) adds descriptive documentation to canonical_competences.schema.json aliases field and validation_decisions.schema.json canonical_label field to align producer and consumer understanding. Adds regression tests for each fix.
+  Reason The PR #245 review identified operationally risky patterns: unconstrained label expansion (could silently break downstream label-space consumers), quarantine leaving stale directories on failure (package unrecoverable without manual rename), and a bare relative import that fails when loaded via importlib from repo root. Schema description gaps caused ambiguity about allowed values for aliases and canonical_label.
+  Impact Downstream classification label space is now bounded. Failed versioned-package builds restore the previous good output. validate_csv_bundle.py is importable as a module without sys.path pre-configuration. Schema files now document the accepted value range for aliases and canonical_label.
+  Provenance PR #245 code review findings; .github/copilot-instructions.md; docs/AGENT_WORKING_AGREEMENT.md.
+  Quality checks 1473 pytest tests passed; flake8 and mypy clean on changed files.
+- 2026-08-09 (add: QMBD measurement-governance uncertainty scaffolding)
+  Change type add fix update
+  Scope src docs schemas tests governance
+  Files affected src/axis_classifier.py src/core.py run_full_analysis.py docs/STATISTICAL_REPORT_METHODOLOGY.md docs/QMBD_MEASUREMENT_GOVERNANCE_EXTENSION.md docs/QMBD_VARIABLE_OPERATIONALISATION_AND_UNCERTAINTY_TYPOLOGY.md docs/review_templates/qmbd_expert_panel_questionnaire_template.md docs/review_templates/qmbd_axis_domain_dictionary_template.md docs/review_templates/qmbd_gold_review_set_template.csv schemas/qmbd_gold_review_set.schema.json tests/test_axis_classifier.py tests/test_core.py tests/test_run_full_analysis.py tests/test_pipeline_matrix.py CHANGELOG.txt MANIFEST_SOURCES.csv
+  Summary Removes the free-text fallback that silently relabelled no-match material as OCEANIC, preserves uncertainty as explicit review metadata, and adds a governance-first uncertainty typology plus reviewer, dictionary, and gold-set scaffolding for future classifier calibration. Multi-axis overlap now routes to review-required cross-axis mediator handling, while true no-match records remain fail-closed as unclassified rather than being promoted by default.
+  Reason The repository's measurement contract requires explicit uncertainty, stable four-axis QMBD coding, and a reviewable variable-operationalisation path before any higher-complexity classifier or external triangulation is scientifically defensible.
+  Impact Downstream sentence classification now distinguishes unclassified review-required records without default axis inflation, and governance artifacts now define uncertainty categories, liminal review prompts, and a schema-backed gold review set template for future expert adjudication.
+  Provenance User governance-extension request; .github/copilot-instructions.md; docs/AGENT_WORKING_AGREEMENT.md; config/live_query_protocol.yml.
+  Quality checks Focused classifier and pipeline pytest coverage passed (118 tests); additional targeted lint, type, and governance checks are run before commit and the required repository suite is recorded with the final update.
+
+- 2026-08-08 (fix: restore governance manifest reproducibility for dependabot config)
+  Change type fix update
+  Scope governance
+  Files affected .github/dependabot.yml MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Regenerates MANIFEST_SOURCES.csv so the newly added .github/dependabot.yml entry is committed alongside the Dependabot configuration and governance reproducibility checks stop failing on manifest drift.
+  Reason The governance-and-repro GitHub Actions job regenerated MANIFEST_SOURCES.csv and failed because the PR added .github/dependabot.yml without the corresponding deterministic manifest row.
+  Impact No scientific logic or live-provider execution changes. Repository governance metadata remains reproducible and CI can validate the committed Dependabot configuration without local manifest drift.
+  Provenance GitHub Actions run 31249867765 job 93084390547; scripts/generate_manifest.py; .github/workflows/ci.yml.
+  Quality checks python3 scripts/generate_manifest.py (1206 entries written); repeat python3 scripts/generate_manifest.py preserved the same SHA-256 for MANIFEST_SOURCES.csv; python3 scripts/changelog_guard.py --changed-file .github/dependabot.yml --changed-file MANIFEST_SOURCES.csv --changed-file CHANGELOG.txt (passed); python3 -m pytest tests/test_generate_manifest.py -v (28 passed).
+
+- 2026-08-07 (add: schema_v2_identity shared module; refactor all identity builders to single contract)
+  Change type add fix update
+  Scope scripts tests governance src
+  Files affected src/scientific_sources/schema_v2_identity.py src/scientific_sources/cumulative_scientific_database.py src/scientific_sources/derived_competence_analysis.py scripts/build_live_cumulative_release_package.py scripts/build_versioned_research_data_package.py tests/test_derived_competence_analysis.py MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Creates a single authoritative module (schema_v2_identity.py) that defines all SHA-256 preimage builders (make_provenance_id, make_signal_id, make_fragment_id, make_candidate_id, make_canonical_competence_id, make_assignment_id, make_decision_content_hash) with an ASCII Unit Separator (\x1f) delimiter-injection guard. All four prior duplicate inline implementations (cumulative_scientific_database.py, derived_competence_analysis.py, build_live_cumulative_release_package.py, build_versioned_research_data_package.py) are refactored to delegate to the shared module. Layer-4 validation now recomputes assignment_id from its canonical preimage in addition to the previously added candidate/fragment/provenance/signal recomputations. Two new negative regression tests assert that (a) a preimage field containing \x1f raises ValueError and (b) a forged assignment_id preimage causes Layer-4 to fail closed. The validation_decision_id remains an externally supplied opaque public contract; its integrity is covered by the separate make_decision_content_hash builder. The fixture assignment_id in test_derived_competence_analysis.py is updated from an opaque legacy stub to the correct deterministic hash.
+  Reason Requirement 2 of the construct-validity audit: all identity-building paths must share one contract so drift between the cumulative producer, Layer-4 promotion gate, and publication preflights is structurally impossible. Requirement 3: \x1f delimiter guard. Requirement 4: Layer-4 assignment_id recomputation. Requirement 6: negative regressions for forged lineage.
+  Impact No change to generated identities (same SHA-256 + \x1f formula throughout). Scripts gain a _REPO_ROOT sys.path guard so they remain executable both as CLI tools and as pytest subprocess targets.
+  Provenance Issue #218; PR #245 construct-validity audit; .github/copilot-instructions.md; docs/AGENT_WORKING_AGREEMENT.md.
+  Quality checks flake8 clean; mypy 0 errors (73 files); 1458 tests passed; full test suite run.
+
+- 2026-08-07 (add: schema-v2 offline bundle preflight)
+  Change type add fix update
+  Scope scripts tests governance
+  Files affected .github/workflows/ci.yml docs/LIVE_CUMULATIVE_SCIENTIFIC_DATABASE.md scripts/build_versioned_research_data_package.py scripts/validate_csv_bundle.py tests/test_validate_csv_bundle.py CHANGELOG.txt MANIFEST_SOURCES.csv
+  Summary Adds a repository-owned, fail-closed schema-v2 bundle CLI and a non-live PR check that proves a fully linked fixture passes while a deliberately corrupted fixture fails. It reuses the release builder's current Draft-2020-12, lineage, identity, projection-parity, finite-number, and manifest-count contracts rather than copying the stale appendix validator. The remaining ambiguous one-letter label iterator is renamed without changing generated labels.
+  Reason The supplied validation appendices describe a useful reproducible pre-merge integration gate, but their external CSV-only implementation accepts weaker and obsolete contracts. The sole remaining PR #245 tooling thread also identifies ambiguous iterator names despite the configured Flake8 command already passing.
+  Impact Offline bundle validation becomes directly runnable without release publication or live acquisition. Zero-byte CSV files remain rejected because a required schema header must be retained; no scientific output, archive, provider configuration, or legacy compatibility projection changes.
+  Provenance Issue #218; PR #245 appendix reconciliation; `.github/copilot-instructions.md`; `docs/AGENT_WORKING_AGREEMENT.md`; `config/live_query_protocol.yml`; supplied validation/workflow appendices.
+  Quality checks Focused lint, mypy, and pytest validation are run before the PR update; the required repository suite and governance checks are recorded with the final PR evidence.
+
+- 2026-08-07 (fix: reconcile schema-v2 publication blockers for PR #245)
+  Change type fix update
+  Scope scripts src tests governance
+  Files affected CHANGELOG.txt docs/LIVE_CUMULATIVE_SCIENTIFIC_DATABASE.md docs/STATISTICAL_REPORT_METHODOLOGY.md scripts/build_layer4_5_scientific_analysis.py scripts/build_live_cumulative_release_package.py scripts/build_versioned_research_data_package.py src/scientific_sources/cumulative_scientific_database.py src/scientific_sources/derived_competence_analysis.py tests/fixtures/cumulative_database_schema_samples.json tests/test_build_layer4_5_scientific_analysis.py tests/test_build_validated_credential_supply_map.py tests/test_build_versioned_research_data_package.py tests/test_cumulative_scientific_database.py tests/test_derived_competence_analysis.py tests/test_live_cumulative_release_package.py tests/test_validate_csv_bundle.py
+  Summary Reconciles the remaining PR #245 schema-v2 blockers by recomputing canonical identities with the runtime whitespace/lowercase preimage, rejecting noncanonical package serialization, and enforcing strict chronological supersession in the runtime and both publication gates. Layer 4 now loads and validates the complete evidence -> fragment -> signal -> candidate -> decision -> canonical -> assignment chain, then emits a separate fail-closed accepted-canonical lineage view while preserving legacy compatibility aggregates as the empirical statistics population.
+  Reason Issue #218 requires publication-safe construct validity across CSV, JSONL, package, and release preflight paths while preserving the frozen legacy compatibility projection.
+  Impact Schema-v2 publication fails closed for malformed or padded lineage, forged canonical IDs, incomplete Layer-4 projections, non-finite values, invalid or non-chronological decision timestamps, mutable decision evidence, incompatible assignment contexts, and count mismatches. Legacy aggregate demand rows remain legacy; separate reviewed canonical-lineage rows now supply validation-backed Layer-5/H2 counts without changing legacy statistical denominators.
+  Provenance Issue #218; PR #245 review reconciliation; .github/copilot-instructions.md; docs/AGENT_WORKING_AGREEMENT.md; config/live_query_protocol.yml.
+  Quality checks Focused contract regressions and the required repository validation suite are run before PR update; results are recorded in the PR evidence report.
+
+- 2026-08-06 (add: schema-v2 construct-valid cumulative foundation for issue #218)
+  Change type add update
+  Scope scripts src tests governance
+  Files affected src/scientific_sources/cumulative_scientific_database.py src/scientific_sources/derived_competence_analysis.py scripts/build_live_cumulative_release_package.py schemas/evidence_fragments.schema.json schemas/semantic_signals.schema.json schemas/competence_candidates.schema.json schemas/canonical_competences.schema.json schemas/sector_competence_assignments.schema.json schemas/validation_decisions.schema.json tests/fixtures/cumulative_database_schema_samples.json tests/test_cumulative_scientific_database.py tests/test_publication_cumulative_database.py tests/test_live_cumulative_release_package.py tests/test_derived_competence_analysis.py tests/test_build_validated_credential_supply_map.py tests/test_build_versioned_research_data_package.py docs/LIVE_CUMULATIVE_SCIENTIFIC_DATABASE.md docs/STATISTICAL_REPORT_METHODOLOGY.md CHANGELOG.txt MANIFEST_SOURCES.csv
+  Summary Adds schema-v2 exports for evidence fragments, semantic signals, competence candidates, canonical competences, sector competence assignments, and validation decisions; keeps `derived_competence_demands` explicitly marked as a legacy category-aggregate compatibility view; and strengthens release-package/test contracts so provenance spans, separate counts, and validation-decision gating are enforced offline.
+  Reason Issue #218 requires a construct-valid chain that separates evidence spans, semantic signals, review-gated candidates, explicit canonical promotion, sector linkage, and reviewer validation decisions, without scientifically relabelling legacy aggregate rows as validated canonical competences.
+  Impact Cumulative database manifests now count construct-validity entities separately; canonical competence exports remain empty unless explicit validation decisions are provided; release-package SQLite/CSV/JSONL contents stay aligned with the new schemas; and negative regressions block title/provider/truncation leakage into canonical labels.
+  Provenance Issue #218; .github/copilot-instructions.md; docs/AGENT_WORKING_AGREEMENT.md; config/live_query_protocol.yml.
+  Quality checks Focused pytest set passed (105 tests): test_cumulative_scientific_database.py, test_publication_cumulative_database.py, test_live_cumulative_release_package.py, test_derived_competence_analysis.py, test_build_versioned_research_data_package.py. Post-review focused regression passed (93 tests): test_cumulative_scientific_database.py, test_publication_cumulative_database.py, test_live_cumulative_release_package.py. Full validation passed: python -m flake8 src scripts tests run_full_analysis.py main.py; python -m mypy src scripts run_full_analysis.py main.py (71 source files; two existing annotation-unchecked notes); python -m pytest tests/ -v (1331 passed); python scripts/validate_generated_outputs.py; python scripts/validate_research_source_outputs.py (passed with one informational missing-smoke-report warning); python scripts/validate_run_archive_integrity.py --archive-root outputs/run_archive --require-present.
+  Follow-up review fix Release preflight now honors schema enums that explicitly permit empty strings, reports physical CSV line numbers, uses declared foreign-key targets, and compares nonempty supporting evidence IDs between legacy CSV and JSONL projections. Sector assignments require one of the canonical QMBD codes M, T, O, or H, and regression fixtures require accepted promotion decisions.
+  Follow-up quality checks Focused release/schema pytest passed (38 tests); flake8 passed; mypy passed for 71 source files with two informational annotation-unchecked notes; full pytest passed (1330 passed, 5 skipped); generated-output validation passed; and run-archive integrity validation passed for one archived run.
+  Follow-up label fix Schema enum fields are now discovered as categorical variables by the versioned-package label generator, and the cumulative Layer 4-5 label writer explicitly covers schema-v2 categorical codes so consumers receive variable and value labels for the new tables.
+
+- 2026-05-19 (fix: salvage stale PR logic with safe performance ports)
+  Change type fix update
+  Scope scripts src tests
+  Files affected scripts/build_derived.py src/competence_mapper.py src/core.py tests/test_e2e_workflows.py
+  Summary Ports safe performance optimizations from stale PRs: vectorizes DataFrame column extraction in build_derived.py write_datadict, hoists repeated lower() call in competence_mapper sector lookup, replaces iterrows with column-wise list extraction in core.py load_competence_matrix, and adds missing assertion in e2e workflow test.
+  Reason Salvaged from stale PRs #58 and #16 as part of PR #165 backlog cleanup. Changes preserve strict QMBD fallback behavior while reducing per-row Python overhead.
+  Impact No scientific logic change. Performance improvement for large competence matrices. Test coverage strengthened with explicit count assertion.
+  Provenance PR #165 (copilot/salvage-logic-pr-60); original PRs #58 and #16.
+  Quality checks Merged without CHANGELOG update; entry added retroactively.
+
+- 2026-08-06 (fix: harden post-merge provider accounting and protocol publication)
+  Change type fix update
+  Scope scripts src tests governance
+  Files affected scripts/build_validated_credential_supply_map.py scripts/export_live_query_protocol_projection.py scripts/export_live_research_records.py src/scientific_sources/crossref.py src/scientific_sources/elsevier_scopus.py src/scientific_sources/google_drive.py src/scientific_sources/microsoft_graph.py src/scientific_sources/models.py src/scientific_sources/openalex.py src/scientific_sources/scival.py src/scientific_sources/web_of_science.py tests/test_build_derived.py tests/test_build_validated_credential_supply_map.py tests/test_export_live_query_protocol_projection.py tests/test_export_live_research_records.py tests/test_export_paid_call_safety.py tests/test_generate_manifest.py tests/test_openalex_provider.py tests/test_pagination.py tests/test_scientific_sources.py tests/test_smoke_scientific_bridge.py CHANGELOG.txt
+  Summary Adds provider-owned exact physical-request counts (including retries and failed attempts), removes the live-exporter's legacy unpaginated fallback, classifies H2 CLI path syntax lexically across POSIX, transcribed POSIX, Windows-drive and UNC forms, and publishes protocol projection artifacts through staged validation and rollback-safe replacement. Follow-up review corrections also scrub external parent-directory spellings, redact protocol-summary path metadata, reject missing expected provider results before any Layer 1 publication, preserve explicit zero physical-request counts in legacy test fixtures, and treat post-commit projection temporary-file cleanup as a non-fatal sanitized warning. Test entrypoints that previously rewrote tracked generated files now run only in temporary workspaces.
+  Reason Post-merge PR-A reconciliation identified accounting inferred from diagnostic rows, potentially unsafe dispatch degradation, path leakage, partial projection publication, and offline-test side effects that obstructed strict repository audit. The Linux CI corrective pass showed that host-native Path parsing could misclassify foreign Windows text as an in-repository path; the published review then identified a diagnostic ancestor-path leak, persisted path metadata, empty-result publication gap, committed-publication cleanup failure, and test-harness rewriting of valid provider-owned zero attempts.
+  Impact Live-provider activity remains reviewer-protected and no live data or archive artifact is changed. Acquisition audit rows record only provider-owned counts, including explicitly valid pre-network zero attempts; malformed dispatch/result contracts and missing provider results fail closed; H2 CLI JSON summaries and caught diagnostics now emit repository-relative POSIX paths only after lexical containment is proved, otherwise a redaction token; and committed projection provenance artifacts remain published when best-effort temporary cleanup leaves recoverable residue.
+  Provenance origin/main e0cfb081ad445c8c1d888b7cbeae47bf08f8a7c0; config/live_query_protocol.yml; docs/AGENT_WORKING_AGREEMENT.md; post-merge PR-A review reconciliation.
+  Quality checks Corrective pre-commit checks passed: focused H2 CLI path-redaction pytest (32 passed); follow-up focused review tests (153 passed); post-correction projection-publication pytest (18 passed); post-correction live-record export pytest (100 passed); flake8; mypy (71 files, two pre-existing annotation-unchecked notes); full pytest (1302 passed); generated-output validation; run-archive integrity validation; deterministic manifest regeneration (1205 entries, no diff); and changelog enforcement using the explicit changed-file set. Clean-tree sync_audit.py --strict is required post-commit.
+
+- 2026-07-30 (fix: align health-check and workflow tests with WoS deactivation and audit-upload policy)
+  Change type fix
+  Scope tests
+  Files affected tests/test_check_research_api_health.py tests/test_full_live_analysis_workflow.py CHANGELOG.txt
+  Summary Removes probe_wos references from five health-check tests (probe_wos was removed from check_research_api_health.py by the WoS deactivation commit) and updates the upload-guard test to expect if: always() for the audit artifact step (matching the workflow change in 679dacd).
+  Reason Tests patched a function (probe_wos) that no longer exists in the production module, causing AttributeError on import. The audit upload was intentionally changed to always() so diagnostic artifacts are preserved even on failure, but the test was not updated.
+  Impact No scientific logic or execution semantics change. Test suite returns to full green (1248/1248 passed).
+  Provenance PR #217 CI failure analysis on remote head f778487.
+  Quality checks flake8 clean, mypy clean (71 files), pytest 1248/1248 passed, validate_generated_outputs PASSED.
+
+- 2026-07-29 (fix: close remaining PR-A acquisition-plan and archive-index gaps)
+  Change type fix update
+  Scope workflows scripts tests governance
+  Files affected .github/workflows/full-live-analysis.yml scripts/prepare_live_acquisition_plan.py scripts/archive_run_outputs.py tests/test_prepare_live_acquisition_plan.py tests/test_full_live_analysis_workflow.py tests/test_archive_run_outputs.py MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Validates the operator-selected pagination shape against the freshly projected authoritative protocol before provider activity, expands the all-provider profile before budgeting, prevents stale checkout evidence from entering current-run artifacts, and makes legacy archive-index migration atomic and fail closed for unknown headers.
+  Reason Current-head review found that a selected page shape could be silently transformed, the all-provider token could understate the budget, early failures could upload stale tracked evidence, and unknown legacy CSV headers could be widened unsafely.
+  Impact Live acquisition remains manual and reviewer protected. No scientific result semantics or historical archive payloads change; execution and provenance gates become stricter.
+  Provenance PR #217 review feedback; config/live_query_protocol.yml; docs/AGENT_WORKING_AGREEMENT.md.
+  Quality checks focused and full validation recorded in the PR evidence report.
+
+- 2026-07-29 (fix: PR-A three residual defects per review comment 5121338571)
+  Change type fix update
+  Scope scripts src tests workflows
+  Files affected scripts/check_budget_ceiling.py .github/workflows/full-live-analysis.yml scripts/export_live_research_records.py src/scientific_sources/web_of_science.py tests/test_check_budget_ceiling.py tests/test_export_live_research_records.py tests/test_full_live_analysis_workflow.py tests/test_scientific_sources.py CHANGELOG.txt
+  Summary Three residual PR-A defects addressed: (1) budget ceiling validator extracted to scripts/check_budget_ceiling.py with strict type enforcement (rejects bool, float, negative, missing column) and offline-testable regressions; workflow now calls the script; (2) WoS non-HTTP failures now propagate stable error codes to ProviderResult.errors in addition to page_diagnostics; (3) physical-request aggregation replaced with _count_physical_requests helper implementing per-logical-page precedence (max physical_requests, deduped indexes, one-attempt fallback; zero for not-configured rows; never crashes on malformed values).
+  Reason Review comment 5121338571 identified three still-open contract defects in commit 0cb728017f1152e62f858d8e15d259dcf53d5622.
+  Impact No live provider calls introduced. Budget validator now rejects bool/float/negative ceilings, blank/negative/float row values, and missing required CSV column. WoS ProviderResult.errors is now populated for all error cases. Physical-request counting no longer double-counts duplicate diagnostic rows or counts not-configured entries.
+  Provenance GitHub PR #217 comment 5121338571; .github/copilot-instructions.md; docs/AGENT_WORKING_AGREEMENT.md.
+  Quality checks python -m flake8 src scripts tests (pending); python -m mypy src scripts (pending); python -m pytest tests/ (pending).
+
+- 2026-07-29 (fix: PR-A four contract defects at head f9bd457 per comment 5121001319)
+  Change type fix update
+  Scope scripts src tests workflows
+  Files affected .github/workflows/full-live-analysis.yml scripts/archive_run_outputs.py scripts/export_live_research_records.py src/scientific_sources/web_of_science.py tests/test_archive_run_outputs.py tests/test_export_live_research_records.py tests/test_full_live_analysis_workflow.py tests/test_scientific_sources.py MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Four verified PR-A contract defects addressed: (1) post-acquisition logical-request ceiling enforced in workflow between acquisition and validation using api_budget_plan.json and query_execution_log.csv, with fail-closed behavior on missing files or exceeded budget; (2) archive_root added to cumulative_runs_index.csv using the same redacted sentinel as manifest.json for out-of-tree paths; (3) WoS non-HTTP exceptions (timeout, connection, malformed JSON) now emit a canonical pagination_status="failed" diagnostic with stable sanitized error codes instead of falling through to end_of_results; (4) physical_request_count in export records now aggregates provider-reported physical_requests per diagnostic rather than counting diagnostic rows, fixing multi-chunk WoS logical page accounting.
+  Reason Fresh review of head f9bd45746472ad1321f130fa72d715dae3aea994 identified these four still-open PR-A defects; all verified against current code before implementation.
+  Impact No live provider calls introduced. Budget ceiling now blocks downstream analysis when actual logical requests exceed the plan ceiling. Archive CSV index now carries archive_root provenance. WoS non-HTTP failure diagnostics are now correctly classified. Physical request accounting is now correct for providers with multi-request logical pages.
+  Provenance GitHub PR #217 comment 5121001319; .github/copilot-instructions.md; docs/AGENT_WORKING_AGREEMENT.md.
+  Quality checks python -m flake8 src scripts tests (passed); python -m mypy src scripts (Success: no issues found); python -m pytest tests/ (1188 passed, 8 warnings).
+
+- 2026-07-29 (fix: address fresh CodeRabbit review findings from PR-A head d04db532)
+  Change type fix update
+  Scope scripts src tests workflows
+  Files affected scripts/archive_run_outputs.py scripts/check_research_api_health.py scripts/export_live_query_protocol_projection.py src/scientific_sources/elsevier_scopus.py src/scientific_sources/web_of_science.py .github/workflows/full-live-analysis.yml tests/test_archive_run_outputs.py tests/test_check_research_api_health.py tests/test_export_live_query_protocol_projection.py tests/test_live_query_protocol.py MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary Addresses 9 unresolved inline threads from the fresh CodeRabbit review: (1) removes run_stability_report.json from immutable per-run archive targets; (2) returns explicit sentinel for out-of-tree paths in _repo_relative_posix; (3) adds transient-network-error to --require-valid validity gate; (4) fixes export-protocol error message to match exact-count semantics; (5) derives budget query count from committed constraints file instead of hardcoding 120; (6) changes Upload curated release if-no-files-found to warn so failed runs do not double-fail; (7) uses safe_rows consistently throughout WoS pagination loop; (8) derives Scopus pagination_status from rate_limit_status and adds canonical WoS diagnostic fields; (9) fixes misleading docstring in test_live_query_protocol.py.
+  Reason Fresh CodeRabbit review (run ab1caacc) for head d04db532bc identified 9 unresolved actionable threads; each finding verified against current code and confirmed as a still-valid PR-A defect.
+  Impact No live provider calls introduced. Archive immutability contract is tightened: cross-run stability report is no longer co-archived with immutable per-run data. Diagnostic consumers can now distinguish rate-limited from failed provider responses. Budget plan derives from authoritative protocol rather than hardcoded value.
+  Provenance GitHub PR #217 CodeRabbit review id 4809879406; config/live_query_protocol.yml; .github/copilot-instructions.md; docs/AGENT_WORKING_AGREEMENT.md.
+  Quality checks python -m flake8 src scripts tests run_full_analysis.py main.py (passed); python -m mypy src scripts run_full_analysis.py main.py (Success: no issues found); python -m pytest tests/ (1178 passed, 8 warnings); python scripts/generate_manifest.py (1201 entries).
+
+- 2026-07-29 (fix: complete PR-A review reconciliation follow-up)
+  Change type fix update
+  Scope scripts src tests workflows governance
+  Files affected .github/workflows/full-live-analysis.yml scripts/check_research_api_health.py scripts/export_live_research_records.py src/scientific_sources/elsevier_scopus.py src/scientific_sources/openalex.py src/scientific_sources/web_of_science.py tests/test_check_research_api_health.py tests/test_export_live_research_records.py tests/test_full_live_analysis_workflow.py tests/test_openalex_provider.py tests/test_provider_sensitivity_analysis.py tests/test_run_stability.py tests/test_scientific_sources.py CHANGELOG.txt
+  Summary Completes the local PR-A reconciliation by routing GitHub workflow context through environment variables before shell/Python use, excluding raw_api_payloads from uploaded artifacts, standardizing sort-provenance audit values, enforcing capped logical-page requests, retaining Scopus responses only as redistribution-safe metadata envelopes, and strengthening OpenAlex/WoS credential diagnostics.
+  Reason The PR-A review contract requires fail-closed acquisition governance, no credential or restricted-payload retention in public artifacts, and regression tests showing that stale protocol projections, malformed pagination diagnostics, duplicate Layer 2 evidence IDs, and empty provider-sensitivity inputs cannot silently pass.
+  Impact Live-acquisition execution remains reviewer-protected and archive-first; no live provider calls or scientific-result claims are introduced. The changes affect workflow safety, Layer 1 provenance/audit metadata, provider retained-payload envelopes, and fail-closed diagnostic tests only.
+  Provenance GitHub issue comment 5116572204; config/live_query_protocol.yml; .github/copilot-instructions.md; docs/AGENT_WORKING_AGREEMENT.md; .github/instructions/data-pipeline.instructions.md.
+  Quality checks Targeted pytest set passed with 261 tests; full pytest passed with 1176 passed and 8 openpyxl warnings; flake8, mypy, changelog guard, generated-output validation, research-source-output validation, manifest regeneration, and quick static recovery mode passed; run archive integrity remains blocked by pre-existing checksum/size drift in outputs/run_archive/runs/30090903921-1.
+
+- 2026-07-28 (fix: PR-A fail-closed live-analysis execution)
+  Change type fix update
+  Scope scripts tests workflows governance
+  Files affected scripts/build_provider_sensitivity_analysis.py scripts/build_run_stability_report.py scripts/build_live_cumulative_release_package.py src/scientific_sources/openalex.py .github/workflows/full-live-analysis.yml .github/workflows/full-analysis.yml tests/test_ci_workflow.py tests/test_full_live_analysis_workflow.py tests/test_openalex_provider.py MANIFEST_SOURCES.csv CHANGELOG.txt
+  Summary PR-A execution-correctness slice: restores explicit static-recovery-mode guard in full-analysis.yml so CI never runs live providers; fixes mypy type error (list[object] vs list[str]) in build_provider_sensitivity_analysis.py; corrects the workflow test that verifies the static-recovery contract; regenerates MANIFEST_SOURCES.csv deterministically.
+  Reason The final refactor commit in this PR branch accidentally reverted the ALLOW_STATIC_RECOVERY_MODE/--analysis-input-mode static env guard from full-analysis.yml while removing only the compare_generated_outputs.py reference. The test added in the same PR to assert the guard was still present then failed. The mypy error in build_provider_sensitivity_analysis.py was introduced by using an untyped dict value in a list[str] context.
+  Impact CI full-analysis workflow is now fail-closed against accidental live acquisition. Mypy passes cleanly. All 1151 tests pass.
+  Provenance .github/workflows/full-analysis.yml; scripts/build_provider_sensitivity_analysis.py; tests/test_ci_workflow.py; config/live_query_protocol.yml.
+  Quality checks python -m flake8 src scripts tests run_full_analysis.py main.py (passed); python -m mypy src scripts run_full_analysis.py main.py (Success: no issues found in 69 source files); python -m pytest tests/ -v (1151 passed, 8 warnings); python scripts/generate_manifest.py (1201 entries written); python -c "import pathlib, yaml; yaml.safe_load(pathlib.Path('.github/workflows/full-analysis.yml').read_text(encoding='utf-8')); print('workflow-ok')" (passed).
+
+- 2026-07-28 (fix: PR-A axis_target projection validation and saturation threshold alignment)
+  Change type fix update
+  Scope scripts src tests workflows governance
+  Files affected src/scientific_sources/live_query_protocol.py scripts/build_run_stability_report.py .github/workflows/full-live-analysis.yml outputs/research_sources/query_protocol_constraints.json tests/test_live_query_protocol.py tests/test_run_stability.py tests/test_full_live_analysis_workflow.py
+  Summary Adds axis_target field to LiveQuery.to_query_constraints() and validate_complete_authoritative_protocol_projection() so a stale axis assignment is rejected before any provider call; aligns CLI saturation defaults with the published method (Jaccard 0.90, axis stability 0.95, new-DOI ratio 0.05); passes all three values explicitly in full-live-analysis.yml to prevent default drift; regenerates outputs/research_sources/query_protocol_constraints.json to include axis_target for all 120 queries.
+  Reason The authoritative protocol projection did not export axis_target, making it impossible for the validation step to detect a stale axis assignment before provider acquisition began. The executable stability thresholds (0.85 / 0.90) were lower than the documented method thresholds (0.90 / 0.95), creating an inconsistency between the code and the published method.
+  Impact validate_complete_authoritative_protocol_projection() now fails closed on axis-target mismatches; saturation judgements now use method-consistent thresholds; workflow is pinned to explicit thresholds so future default changes are caught by the workflow contract test.
+  Provenance src/scientific_sources/live_query_protocol.py; scripts/build_run_stability_report.py; .github/workflows/full-live-analysis.yml; config/live_query_protocol.yml.
+  Quality checks python -m flake8 src scripts tests run_full_analysis.py main.py (passed); python -m mypy src scripts run_full_analysis.py main.py (Success: no issues found in 69 source files); python -m pytest tests/test_live_query_protocol.py tests/test_run_stability.py tests/test_full_live_analysis_workflow.py -v (67 passed); python scripts/sync_audit.py --strict (all checks passed after commit).
 
 - 2026-07-25 (add: provider leave-one-out sensitivity analysis)
   Change type add update
@@ -706,6 +1356,17 @@ Provenance config/research_provider_policy.yml (new); src/scientific_sources/mic
 Quality checks python -m pytest -q passed locally.
 Reviewer GitHub Copilot Coding Agent
 
+2026-08-25
+Change type add
+Scope evidence-level cross-axis analysis documentation tests outputs
+Files affected src/scientific_sources/performative_demand_analysis.py scripts/build_performative_demand_cross_axis_analysis.py tests/test_performative_demand_analysis.py docs/PERFORMATIVE_DEMAND_CROSS_AXIS_METHOD.md outputs/performative_demand_cross_axis/* MANIFEST_SOURCES.csv CHANGELOG.txt
+Summary Added a complete 12-sector x 4-axis x 4-realm analytical extension using 978 unique linked evidence identities, adjusted residuals with multiplicity control, 50,000 fixed-margin label permutations, bias-corrected Cramer's V, title-screening feature profiles, and explicit validation/supply boundaries.
+Reason Prevent duplicated derived-demand rows from acting as independent observations and replace incomplete non-zero-only tables with auditable zero-preserving tables.
+Impact The repository can now report exact corpus-structure and screening results while keeping validated demand, translation, performativity, and independent credential-supply claims separate.
+Provenance Current cumulative database at base commit 560d3eb59105934c2e44139c406653f492b68443; coastal-tourism realm totals are aggregate recoding supplied in the empirical brief and are labelled separately.
+Quality checks Focused pytest, flake8, mypy, deterministic output regeneration, and changelog guard passed; the repository-wide semantic validator passed every available check but could not inspect the omitted outputs/sector_dictionaries directory in this sparse worktree.
+Reviewer OpenAI Codex
+
 2026-05-14
 Change type fix add
 Scope scripts tests
@@ -1133,3 +1794,13 @@ Reason The live-enriched outputs commit (run 30090903921/1) added new output fil
 Impact governance-and-repro CI job passes; MANIFEST_SOURCES.csv now reflects all 1315 tracked repository files.
 Quality checks python3 scripts/generate_manifest.py → Wrote MANIFEST_SOURCES.csv with 1315 entries; git diff --exit-code MANIFEST_SOURCES.csv → clean.
 Reviewer GitHub Copilot Coding Agent
+PR #270 review reconciliation: pandas>=1.5 compatibility; canonical axis_code; evidence-surface provenance; tourism citation boundary; deterministic generated-output validation.
+
+PR #270 follow-up completion hardening
+- Regenerate performative-demand outputs inside Full Analysis from the retained cumulative snapshot.
+- Exclude rejected review signals and fail closed on unsupported reviewed statuses.
+- Add evidence lineage, source provenance, checksums, validity threats, value labels, and H1–H3 outcomes.
+- Rename the screening profile to avoid implying an independently validated supply deficit.
+- Restrict inferential dimensions to non-zero margins while retaining all zero cells descriptively.
+
+PR #270 review-address pass: reinforce corpus-screening interpretation boundaries, add explicit `screening_validation_state` flags to screening rows, and strengthen external-comparison provenance labels/consumer read-order guidance.

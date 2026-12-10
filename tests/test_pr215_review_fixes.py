@@ -10,7 +10,6 @@ import importlib.util
 import json
 import os
 import sys
-import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -96,9 +95,12 @@ class TestFingerprintQueryIdHash:
                 {"query_id": "Q002", "time_window": {}, "sampling_strategy": {}},
             ],
         }
-        result = mod._normalize_query_constraints(constraints)
+        result = mod._normalise_query_constraints(constraints)
         expected_hash = hashlib.sha256(
-            ",".join(sorted(["Q001", "Q002"])).encode("utf-8")
+            json.dumps(
+                ["Q001", "Q002"],
+                separators=(",", ":"),
+            ).encode("utf-8")
         ).hexdigest()
         assert result["query_id_hash"] == expected_hash
 
@@ -136,57 +138,50 @@ class TestStaticRecoveryExclusion:
 class TestValidationEvidenceRequired:
     """Thread: 'Require explicit validation evidence before including supply'."""
 
-    def test_validated_without_evidence_is_not_computable(self) -> None:
+    def test_validated_without_evidence_is_rejected(self, tmp_path: Path) -> None:
         mod = _load_script("build_validated_credential_supply_map")
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            reg_path = root / "registry.csv"
-            sig_path = root / "signals.jsonl"
-
-            with reg_path.open("w", encoding="utf-8", newline="") as f:
-                writer = csv.DictWriter(
-                    f,
-                    fieldnames=[
-                        "credential_id", "credential_name", "eqf_level",
-                        "issuing_body", "country_iso", "axis_coverage",
-                        "validation_status", "source_url",
-                        "validation_evidence_ids", "notes",
-                    ],
-                )
-                writer.writeheader()
-                writer.writerow({
-                    "credential_id": "cred-1",
-                    "credential_name": "Test Credential",
-                    "eqf_level": 7,
-                    "issuing_body": "Test",
-                    "country_iso": "EU",
-                    "axis_coverage": "HYDRONIZATION",
+        reg_path = tmp_path / "registry.csv"
+        demands_path = tmp_path / "derived_demands.csv"
+        with reg_path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=mod.REGISTRY_FIELDS)
+            writer.writeheader()
+            writer.writerow(
+                {
+                    "credential_supply_id": "SUP-1",
+                    "programme_title": "Test Credential",
+                    "awarding_institution": "Test Institution",
+                    "country": "EU",
+                    "programme_url": "https://example.edu/programme",
+                    "source_type": "programme_catalogue",
+                    "source_access_date": "2026-07-25",
+                    "eqf_level": "7",
+                    "qualification_framework": "EQF",
+                    "competence_demand_id": "cd:hydro:1",
+                    "mapping_basis": "manual review",
+                    "mapping_evidence": "published outcome",
+                    "mapping_confidence": "high",
                     "validation_status": "validated",
-                    "source_url": "",
-                    "validation_evidence_ids": "",  # blank!
-                    "notes": "",
-                })
-
-            sig_path.write_text(
-                json.dumps({
-                    "signal_id": "sig-1",
-                    "axis_group": "HYDRONIZATION",
-                    "sector": "water",
-                    "competence_label": "Test",
-                    "competence_description": "Test",
-                    "demand_phrase": "test credential governance",
-                    "learning_outcome_candidate": "Test",
-                }) + "\n",
-                encoding="utf-8",
+                    "validated_by": "reviewer",
+                    "validation_date": "2026-07-25",
+                    "validation_evidence_ids": "",
+                }
+            )
+        with demands_path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(
+                handle, fieldnames=["competence_demand_id", "sector"]
+            )
+            writer.writeheader()
+            writer.writerow(
+                {"competence_demand_id": "cd:hydro:1", "sector": "desalination"}
             )
 
-            payload = mod.compute_h2_supply_map(
-                registry_entries=mod.load_registry(reg_path),
-                demand_signals=mod.load_demand_signals(sig_path),
+        with pytest.raises(ValueError, match="validation_evidence_id"):
+            mod.build_validated_supply_map(
+                registry_path=reg_path,
+                derived_demands_path=demands_path,
+                output_path=tmp_path / "map.json",
+                audit_output_path=tmp_path / "audit.json",
             )
-            # Validated without evidence should be treated as not computable
-            assert payload["interpretation"] == "not_computable"
-            assert payload["validated_covered_demand_count"] == 0
 
 
 # ── 5. OpenAlex probe requires API key ────────────────────────────────────────
@@ -211,8 +206,8 @@ class TestOpenAlexProbeRequiresKey:
 class TestOpenAlexAbstractStripped:
     """Thread: 'Strip OpenAlex abstracts before retaining raw pages'."""
 
-    def test_strip_abstract_fields_removes_inverted_index(self) -> None:
-        from src.scientific_sources.openalex import _strip_abstract_fields
+    def test_safe_payload_envelope_omits_inverted_index(self) -> None:
+        from src.scientific_sources.openalex import OpenAlexProvider
 
         payload = {
             "results": [
@@ -221,10 +216,11 @@ class TestOpenAlexAbstractStripped:
             ],
             "meta": {"count": 2},
         }
-        cleaned = _strip_abstract_fields(payload)
+        cleaned = OpenAlexProvider._safe_payload_envelope(payload)
         assert "abstract_inverted_index" not in cleaned["results"][0]
         assert cleaned["results"][0]["title"] == "Test"
         assert cleaned["results"][1]["title"] == "Test2"
+        assert cleaned["results"][0]["abstract_available"] is True
         assert cleaned["meta"]["count"] == 2
 
 
@@ -236,13 +232,13 @@ class TestPathRedaction:
 
     def test_out_of_repo_path_is_redacted(self) -> None:
         mod = _load_script("build_validated_credential_supply_map")
-        result = mod._repo_relative_posix(Path("/tmp/external/registry.csv"))
+        result = mod._to_repo_relative_posix(Path("/tmp/external/registry.csv"))
         assert not result.startswith("/tmp")
-        assert "registry.csv" in result
+        assert result == mod._REDACTED_OUT_OF_TREE_PATH
 
     def test_in_repo_path_is_relative(self) -> None:
         mod = _load_script("build_validated_credential_supply_map")
-        result = mod._repo_relative_posix(
+        result = mod._to_repo_relative_posix(
             REPO_ROOT / "data" / "validated" / "credential_supply_registry.csv"
         )
         assert result == "data/validated/credential_supply_registry.csv"
@@ -309,7 +305,7 @@ class TestProtocolProjectionValidation:
             "protocol_version": "0.0.0-stale",
             "queries": protocol.to_query_constraints(),
         }
-        with pytest.raises(LiveQueryProtocolError, match="protocol_version mismatch"):
+        with pytest.raises(LiveQueryProtocolError, match="protocol-version mismatch"):
             validate_complete_authoritative_protocol_projection(protocol, bad_constraints)
 
 
@@ -424,7 +420,14 @@ class TestWorkflowStructure:
         wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
         steps = wf["jobs"]["live-analysis"]["steps"]
         step_names = [s.get("name", "") for s in steps]
-        assert "Rebuild Layer 5 with validated supply map" in step_names
+        assert "Build and conditionally consume validated H2 supply map" in step_names
+        h2_step = next(
+            step
+            for step in steps
+            if step.get("name") == "Build and conditionally consume validated H2 supply map"
+        )
+        assert "--validated-supply-map" in h2_step["run"]
+        assert "validated_credential_supply_map.json" in h2_step["run"]
 
     def test_archive_precedes_stability_in_workflow(self) -> None:
         import yaml  # type: ignore[import-untyped]
@@ -433,8 +436,8 @@ class TestWorkflowStructure:
         wf = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
         steps = wf["jobs"]["live-analysis"]["steps"]
         step_names = [s.get("name", "") for s in steps]
-        archive_idx = step_names.index("Archive full run outputs")
-        stability_idx = step_names.index("Build cross-run stability report")
+        archive_idx = step_names.index("Archive immutable current-run outputs")
+        stability_idx = step_names.index("Build cross-run stability outside immutable archives")
         assert archive_idx < stability_idx, (
             "Archive must precede stability report in workflow"
         )

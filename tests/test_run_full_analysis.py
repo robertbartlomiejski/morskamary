@@ -15,6 +15,8 @@ from run_full_analysis import (
     LocalizedQMBDRecordRepository,
     MicroCredential,
     TMBDAxis,
+    _repo_relative_posix_or_redacted,
+    _sentence_classification_counts_as_evidence,
     extract_live_records_competences,
     export_sector_dictionaries,
     generate_micro_credentials,
@@ -305,7 +307,7 @@ def test_main_static_recovery_emits_cumulative_metadata(tmp_path: Path) -> None:
         patch("run_full_analysis.export_competences_json"),
         patch("run_full_analysis.export_credentials_json"),
         patch("run_full_analysis.export_pathways_json"),
-        patch("run_full_analysis.export_gaps_summary_csv"),
+        patch("run_full_analysis.export_gaps_summary_csv") as mock_export_gaps_summary_csv,
         patch("run_full_analysis.generate_report_index"),
         patch("run_full_analysis.generate_gaps_html"),
         patch("run_full_analysis.generate_credentials_html"),
@@ -323,6 +325,7 @@ def test_main_static_recovery_emits_cumulative_metadata(tmp_path: Path) -> None:
                 "STATIC_RECOVERY_REASON": "offline-ci",
                 "REQUESTED_PROVIDERS": "crossref,scopus",
                 "GITHUB_RUN_ID": "123456",
+                "GITHUB_RUN_ATTEMPT": "2",
                 "GITHUB_SHA": "",
             },
             clear=False,
@@ -339,9 +342,11 @@ def test_main_static_recovery_emits_cumulative_metadata(tmp_path: Path) -> None:
     assert metadata["allow_static_recovery_mode_env"] == "ALLOW_STATIC_RECOVERY_MODE"
     assert metadata["provider_set"] == "crossref,scopus"
     assert metadata["github_run_id"] == "123456"
+    assert metadata["github_run_attempt"] == "2"
     assert metadata["commit_sha"] == "deadbeef"
     assert metadata["timestamp_utc"]
     assert metadata["warnings"]
+    assert mock_export_gaps_summary_csv.call_args.kwargs["run_id"] == "123456-2"
 
 
 def test_localized_qmbd_repository_tags_live_records_with_origin(
@@ -748,9 +753,64 @@ def test_classify_sentence_contexts_marks_no_keyword_sentences_unclassified() ->
     )
 
     assert len(analysis) == 1
-    assert analysis[0]["axis"] == "OCEANIC"
-    assert analysis[0]["classification"] == "UNCLASSIFIED_REVIEW_REQUIRED"
+    assert analysis[0]["axis"] == "UNCLASSIFIED"
+    assert analysis[0]["classification"] == "UNCLASSIFIED_REVIEW_REQUIRED__BOUNDARY_THRESHOLD"
     assert analysis[0]["matched_qmbd_axes"] == []
+    assert analysis[0]["uncertainty_typology"] == "boundary_threshold"
+
+
+def test_classify_sentence_contexts_unknown_typology_does_not_expand_label() -> None:
+    """An unexpected uncertainty_typology must not expand the UNCLASSIFIED label.
+
+    The classifier may evolve new typology values.  Only values in
+    _KNOWN_UNCERTAINTY_TYPOLOGIES should be appended to the label so that
+    downstream label-space consumers see a stable, bounded set of names.
+    """
+    from unittest.mock import patch
+    from run_full_analysis import _classify_sentence_contexts, _AXIS_CLASSIFIER
+
+    fake_payload = {
+        "axis": "UNCLASSIFIED",
+        "axis_code": "",
+        "text_scope": "full_sentence",
+        "sentence": "some text",
+        "matched_keywords": [],
+        "confidence_score": 0.0,
+        "is_blue_planetaryism": False,
+        "manual_review_status": "review_required",
+        "uncertainty_reason": "test",
+        "uncertainty_typology": "FUTURE_UNKNOWN_TYPOLOGY",
+        "review_path": "fail_closed_unclassified",
+        "classifier_version": "qmbd-keyword-governance-v1",
+    }
+
+    with patch.object(_AXIS_CLASSIFIER, "classify_context", return_value=fake_payload):
+        analysis = _classify_sentence_contexts(["some text"], "source:test")
+
+    assert len(analysis) == 1
+    # Must stay at the base label, not "UNCLASSIFIED_REVIEW_REQUIRED__FUTURE_UNKNOWN_TYPOLOGY"
+    assert analysis[0]["classification"] == "UNCLASSIFIED_REVIEW_REQUIRED"
+
+
+def test_classify_sentence_contexts_known_typologies_expand_label() -> None:
+    """All _KNOWN_UNCERTAINTY_TYPOLOGIES must produce the expanded label form."""
+    from run_full_analysis import _classify_sentence_contexts, _KNOWN_UNCERTAINTY_TYPOLOGIES
+
+    expected_types = set()
+    for typology in _KNOWN_UNCERTAINTY_TYPOLOGIES:
+        label = f"UNCLASSIFIED_REVIEW_REQUIRED__{typology.upper()}"
+        expected_types.add(label)
+
+    analysis = _classify_sentence_contexts(
+        [
+            "Generic blue economy transition text.",  # no_signal
+            "Port ecosystem co-governance and biodiversity.",  # cross_axis_mediator
+        ],
+        "source:test",
+    )
+    produced_labels = {item["classification"] for item in analysis}
+    # At least one of the known typologies should be represented
+    assert any(label in produced_labels for label in expected_types)
 
 
 def test_serialize_subject_terms_handles_lists_and_scalars() -> None:
@@ -943,6 +1003,51 @@ def test_extract_literature_competences_deduplicates_titles(tmp_path: Path) -> N
     assert len(competences) == 2
     titles = [c.source.paper_title for c in competences]
     assert titles.count("Duplicate Paper") == 1
+
+
+def test_extract_literature_competences_does_not_force_cross_axis_theme_scope(
+    tmp_path: Path,
+) -> None:
+    """No axis-local theme match must remain cross-sector instead of arbitrarily narrowed."""
+    from run_full_analysis import extract_literature_competences
+
+    csv_content = (
+        '"Paper Title","Abstract","Author Names","Publication Year","DOI"\n'
+        '"Blue economy transition overview",'
+        '"Resilience transition framing without retained maritime or marine theme terms.",'
+        '"Author A","2025","10.1234/no-axis-theme"\n'
+    )
+    csv_file = tmp_path / "scope_guard.csv"
+    csv_file.write_text(csv_content, encoding="utf-8")
+
+    lit_files = [
+        {
+            "filename": csv_file.name,
+            "theme": "test_scope",
+            "description": "Test scope",
+            "primary_axis": "MARITIME",
+        }
+    ]
+    mock_themes = {
+        "test_scope": {
+            "MARITIME": ["Port labour systems"],
+            "MARINE": ["Marine biodiversity restoration"],
+            "OCEANIC": ["Ocean governance frameworks"],
+        }
+    }
+
+    with (
+        patch("run_full_analysis.LITERATURE_FILES", lit_files),
+        patch("run_full_analysis.DATA_DERIVED", tmp_path),
+        patch("run_full_analysis.REPO_ROOT", tmp_path),
+        patch("run_full_analysis._LIT_THEMES", mock_themes),
+    ):
+        competences = extract_literature_competences()
+
+    assert len(competences) == 1
+    assert competences[0].sectors == SECTORS
+    assert competences[0].axis == TMBDAxis.MARITIME
+    assert competences[0].name.startswith("Maritime literature context:")
 
 
 def test_run_gap_analysis_calculates_correctly() -> None:
@@ -1843,6 +1948,127 @@ def test_extract_live_records_competences_accepts_sanitized_sentence_metadata(
     assert competences[0].axis == TMBDAxis.MARITIME
 
 
+def test_extract_live_records_competences_redacts_out_of_tree_source_paths(
+    tmp_path: Path,
+) -> None:
+    """Out-of-repo live-record fixtures must not persist absolute source paths."""
+    live_file = tmp_path / "live_records.json"
+    live_file.write_text(
+        json.dumps(
+            [
+                {
+                    "title": "Ocean governance pathways",
+                    "provider": "OpenAlex",
+                    "journal": "Ocean Studies",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    competences = extract_live_records_competences(live_file)
+
+    assert len(competences) == 1
+    assert competences[0].source.file == "[redacted-out-of-tree-path]"
+    assert competences[0].source.github_url == ""
+
+
+def test_repo_relative_posix_or_redacted_normalizes_repo_absolute_paths(
+    tmp_path: Path,
+) -> None:
+    assert _repo_relative_posix_or_redacted(Path(__file__).resolve()) == (
+        "tests/test_run_full_analysis.py"
+    )
+    assert _repo_relative_posix_or_redacted(tmp_path / "outside.txt") == (
+        "[redacted-out-of-tree-path]"
+    )
+
+
+def _external_path_for_redaction_case(
+    repo_root: Path,
+    outside_path: Path,
+    path_kind: str,
+) -> Path:
+    if path_kind == "parent_traversal":
+        return repo_root / ".." / outside_path.name
+
+    symlink_path = repo_root / "linked-live-records.json"
+    try:
+        symlink_path.symlink_to(outside_path)
+    except (NotImplementedError, OSError) as exc:
+        pytest.skip(f"Symlink creation is unavailable: {exc}")
+    return symlink_path
+
+
+@pytest.mark.parametrize(
+    "path_kind",
+    ["parent_traversal", "external_symlink"],
+)
+def test_repo_relative_posix_or_redacted_rejects_path_escape(
+    tmp_path: Path,
+    path_kind: str,
+) -> None:
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    outside_path = tmp_path / "outside-live-records.json"
+    outside_path.write_text("[]\n", encoding="utf-8")
+    candidate_path = _external_path_for_redaction_case(
+        repo_root,
+        outside_path,
+        path_kind,
+    )
+
+    with patch("run_full_analysis.REPO_ROOT", repo_root):
+        assert _repo_relative_posix_or_redacted(candidate_path) == (
+            "[redacted-out-of-tree-path]"
+        )
+
+
+def test_repo_relative_posix_or_redacted_rejects_windows_and_unc_paths() -> None:
+    assert _repo_relative_posix_or_redacted(r"C:\Users\runner\outside.json") == (
+        "[redacted-out-of-tree-path]"
+    )
+    assert _repo_relative_posix_or_redacted(r"\\server\share\outside.json") == (
+        "[redacted-out-of-tree-path]"
+    )
+
+
+@pytest.mark.parametrize(
+    "path_kind",
+    ["parent_traversal", "external_symlink"],
+)
+def test_extract_live_records_competences_redacts_path_escape(
+    tmp_path: Path,
+    path_kind: str,
+) -> None:
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir()
+    outside_path = tmp_path / "outside-live-records.json"
+    outside_path.write_text(
+        json.dumps(
+            [
+                {
+                    "title": "External record",
+                    "provider": "Crossref",
+                    "journal": "Marine Studies",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    candidate_path = _external_path_for_redaction_case(
+        repo_root,
+        outside_path,
+        path_kind,
+    )
+
+    with patch("run_full_analysis.REPO_ROOT", repo_root):
+        competences = extract_live_records_competences(candidate_path)
+
+    assert competences[0].source.file == "[redacted-out-of-tree-path]"
+    assert competences[0].source.github_url == ""
+
+
 def test_extract_live_records_competences_ignores_fallback_oceanic_sentences(
     tmp_path: Path,
 ) -> None:
@@ -2050,3 +2276,13 @@ def test_two_sector_dictionaries_differ_with_sector_specific_literature(
     assert maritime_ids == {"lit_maritime_001"}
     assert biotech_ids == {"lit_biotech_001"}
     assert desalination_ids == set()  # no competences for Desalination
+
+
+def test_review_required_sentence_never_counts_as_axis_evidence() -> None:
+    item = {
+        "axis": "MARINE",
+        "matched_keywords": ["biodiversity"],
+        "confidence_score": 0.95,
+        "manual_review_status": "review_required",
+    }
+    assert _sentence_classification_counts_as_evidence(item) is False

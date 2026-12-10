@@ -6,15 +6,29 @@ All tests use mocked Crossref responses — no network access required.
 
 from __future__ import annotations
 
+import csv
 import json
+from pathlib import Path
+
+import pytest
+import yaml
 from unittest.mock import MagicMock, patch
 
 from scripts.export_live_research_records import (
     LiveContextClassificationRepository,
+    PhysicalRequestCountContractError,
     QUERY_EXECUTION_FIELDS,
+    PROTOCOL_PROJECTED_QUERY_FILE_NAME,
     STAGE1_CSV_FIELDS,
     _apply_query_constraint,
+    _attempted_logical_pages,
+    _lookup_provider_sort_strategy_full,
+    _normalise_page_diagnostics,
+    _resolve_effective_sampling_request,
+    _resolve_provider_sort_strategies,
+    _search_registry_paginated,
     _to_stage1_compliant_dict,
+    _validate_provider_physical_request_count,
     build_thematic_loop_audit,
     build_coverage_report,
     deduplicate_records,
@@ -26,6 +40,8 @@ from scripts.export_live_research_records import (
     normalize_title,
     triangulate_identity_loop,
 )
+from src.scientific_sources.elsevier_scopus import ElsevierScopusProvider
+from src.scientific_sources.live_query_protocol import load_live_query_protocol
 from src.scientific_sources.models import (
     LiteratureRecord,
     ProviderResult,
@@ -75,8 +91,45 @@ def _make_capability(*names: str) -> list:
     for name in names:
         cap = MagicMock()
         cap.name = name
+        cap.configured = True
         caps.append(cap)
     return caps
+
+
+def _scopus_page_result(records, provenance=()):
+    return ProviderResult(
+        records=records,
+        provenance=list(provenance),
+        physical_request_count=1,
+        page_diagnostics=[{
+            "logical_page": 1, "physical_request_index": 1, "requested_rows": 5,
+            "returned_rows": len(records), "normalized_rows": len(records),
+            "pagination_status": "end_of_results",
+        }],
+    )
+
+
+def _adapt_legacy_search_for_paginated_dispatch(legacy_search):
+    """Adapt a synthetic legacy fixture without exercising the legacy path."""
+
+    def search_paginated(
+        query,
+        *,
+        pages,
+        rows_per_page,
+        providers,
+        sort_strategy_by_provider,
+        time_window,
+    ):
+        del sort_strategy_by_provider, time_window
+        results = legacy_search(
+            query,
+            max_results=pages * rows_per_page,
+            providers=providers,
+        )
+        return results
+
+    return search_paginated
 
 
 # ---------------------------------------------------------------------------
@@ -243,6 +296,7 @@ class TestApplyQueryConstraint:
             constraint={"time_window": {}},
             provider_name="Crossref",
             max_results=10,
+            physical_request_count=1,
         )
         assert len(accepted) == 2
         assert audit["excluded_missing_year_count"] == 0
@@ -257,10 +311,253 @@ class TestApplyQueryConstraint:
             constraint={"time_window": {"from_year": 2020, "to_year": 2026}},
             provider_name="Crossref",
             max_results=10,
+            physical_request_count=1,
         )
         assert len(accepted) == 1
         assert accepted[0].year == "2024"
         assert audit["excluded_missing_year_count"] == 1
+
+    def test_records_actual_attempted_pages_when_max_results_caps_sampling(self):
+        accepted, audit = _apply_query_constraint(
+            records=[_make_record(year="2024") for _ in range(60)],
+            constraint={
+                "time_window": {"from_year": 2020, "to_year": 2026},
+                "sampling_strategy": {
+                    "mode": "stratified",
+                    "pages": 3,
+                    "rows_per_page": 50,
+                },
+            },
+            provider_name="Crossref",
+            max_results=20,
+            physical_request_count=1,
+            attempted_logical_pages=1,
+        )
+
+        assert len(accepted) == 20
+        assert audit["logical_pages_attempted"] == 1
+
+    def test_malformed_page_diagnostics_do_not_abort_constraint_audit(self):
+        accepted, audit = _apply_query_constraint(
+            records=[_make_record(year="2024")],
+            constraint={
+                "time_window": {"from_year": 2020, "to_year": 2026},
+                "sampling_strategy": {
+                    "mode": "stratified",
+                    "pages": 2,
+                    "rows_per_page": 50,
+                },
+            },
+            provider_name="Crossref",
+            max_results=10,
+            physical_request_count=1,
+            page_diagnostics=[
+                {
+                    "logical_page": {"malformed": True},
+                    "pagination_status": "applied",
+                    "errors": "",
+                    "warnings": "provider returned malformed page index",
+                }
+            ],
+            attempted_logical_pages=2,
+        )
+
+        assert len(accepted) == 1
+        assert audit["logical_pages_completed"] == 0
+        assert audit["sampling_status"] == "partially_applied_pagination_incomplete"
+        assert "filter_not_applied:multi_page_sampling" in audit["validity_warnings"]
+
+    def test_normalise_page_diagnostics_converts_non_mapping_entries(self):
+        diagnostics = _normalise_page_diagnostics(
+            [None, "bad-diagnostic"],
+            provider_name="Crossref",
+            query="offshore wind",
+        )
+
+        assert len(diagnostics) == 2
+        for idx, row in enumerate(diagnostics, start=1):
+            assert row["provider"] == "crossref"
+            assert row["query"] == "offshore wind"
+            assert row["pagination_status"] == "failed"
+            assert row["errors"] == "malformed_page_diagnostic_non_mapping"
+            assert row["warnings"] == f"malformed_page_diagnostic_index:{idx}"
+
+    def test_normalise_page_diagnostics_rejects_incomplete_mapping(self):
+        diagnostics = _normalise_page_diagnostics(
+            [{"pagination_status": "end_of_results"}],
+            provider_name="Crossref",
+            query="offshore wind",
+        )
+        assert diagnostics[0]["pagination_status"] == "failed"
+        assert diagnostics[0]["errors"] == "malformed_page_diagnostic_mapping"
+        assert diagnostics[0]["logical_page"] == 0
+
+    def test_zero_attempted_pages_remains_zero(self):
+        _, audit = _apply_query_constraint(
+            records=[],
+            constraint={
+                "time_window": {"from_year": 2020, "to_year": 2026},
+                "sampling_strategy": {
+                    "mode": "stratified",
+                    "pages": 3,
+                    "rows_per_page": 50,
+                },
+            },
+            provider_name="Crossref",
+            max_results=150,
+            physical_request_count=0,
+            page_diagnostics=[],
+            attempted_logical_pages=0,
+        )
+        assert audit["logical_pages_attempted"] == 0
+
+    def test_physical_request_count_uses_provider_result_not_diagnostics(self):
+        """The provider count wins even when diagnostic rows disagree."""
+        _, audit = _apply_query_constraint(
+            records=[_make_record(year="2024")],
+            constraint={
+                "time_window": {"from_year": 2020, "to_year": 2026},
+                "sampling_strategy": {"mode": "paginated", "pages": 1, "rows_per_page": 50},
+            },
+            provider_name="wos",
+            max_results=100,
+            physical_request_count=7,
+            page_diagnostics=[
+                {
+                    "provider": "wos",
+                    "logical_page": 1,
+                    "physical_requests": 2,
+                    "pagination_status": "applied",
+                    "errors": "",
+                }
+            ],
+            attempted_logical_pages=1,
+        )
+        assert audit["physical_request_count"] == 7
+
+    def test_physical_request_count_never_falls_back_to_diagnostics(self):
+        """Diagnostic indexes cannot create a provider request count."""
+        _, audit = _apply_query_constraint(
+            records=[_make_record(year="2024")],
+            constraint={
+                "time_window": {"from_year": 2020, "to_year": 2026},
+                "sampling_strategy": {"mode": "paginated", "pages": 2, "rows_per_page": 50},
+            },
+            provider_name="openalex",
+            max_results=100,
+            physical_request_count=3,
+            page_diagnostics=[
+                {
+                    "provider": "openalex",
+                    "logical_page": 1,
+                    "physical_request_index": 1,
+                    "pagination_status": "applied",
+                    "errors": "",
+                },
+                {
+                    "provider": "openalex",
+                    "logical_page": 2,
+                    "physical_request_index": 2,
+                    "pagination_status": "applied",
+                    "errors": "",
+                },
+            ],
+            attempted_logical_pages=2,
+        )
+        assert audit["physical_request_count"] == 3
+
+
+def test_resolve_provider_sort_strategies_uses_declared_openalex_sort() -> None:
+    resolved = _resolve_provider_sort_strategies(
+        {"crossref": "published-desc", "scopus": "date-desc", "openalex": "date-desc"},
+        ["Crossref", "OpenAlex"],
+    )
+
+    assert resolved == {
+        "crossref": "published-desc",
+        "openalex": "date-desc",
+    }
+
+
+def test_resolve_provider_sort_strategies_openalex_undeclared_returns_empty() -> None:
+    resolved = _resolve_provider_sort_strategies(
+        {"crossref": "published-desc", "scopus": "date-desc"},
+        ["Crossref", "OpenAlex"],
+    )
+
+    assert resolved == {
+        "crossref": "published-desc",
+        "openalex": "",
+    }
+
+
+def test_provider_sort_strategy_source_uses_canonical_audit_values() -> None:
+    assert _lookup_provider_sort_strategy_full(
+        {"crossref": "published-desc"},
+        "crossref",
+    ) == ("published-desc", "published-desc", "declared")
+    assert _lookup_provider_sort_strategy_full(
+        {"scopus": "date-desc"},
+        "openalex",
+    ) == ("", "", "not_declared")
+    assert _lookup_provider_sort_strategy_full({}, "wos") == (
+        "",
+        "",
+        "not_declared",
+    )
+
+
+def test_effective_sampling_uses_complete_pages_or_one_reduced_page() -> None:
+    assert _resolve_effective_sampling_request(
+        declared_pages=3,
+        declared_rows_per_page=50,
+        max_results=120,
+    ) == (2, 50)
+    assert _resolve_effective_sampling_request(
+        declared_pages=3,
+        declared_rows_per_page=50,
+        max_results=20,
+    ) == (1, 20)
+
+
+def test_search_registry_paginated_propagates_provider_typeerror() -> None:
+    class Registry:
+        def search_paginated(
+            self,
+            query: str,
+            *,
+            pages: int,
+            rows_per_page: int,
+            providers: list[str],
+            sort_strategy_by_provider: dict[str, str],
+            time_window: dict[str, int],
+        ):
+            del (
+                query,
+                pages,
+                rows_per_page,
+                providers,
+                sort_strategy_by_provider,
+                time_window,
+            )
+            raise TypeError("provider-side failure")
+
+    try:
+        _search_registry_paginated(
+            Registry(),
+            query="blue economy",
+            pages=2,
+            rows_per_page=50,
+            providers=["crossref"],
+            sort_strategy_by_provider={"crossref": "published-desc"},
+            time_window={"from_year": 2020, "to_year": 2026},
+        )
+    except TypeError as exc:
+        assert "provider-side failure" in str(exc)
+    else:
+        raise AssertionError(
+            "provider TypeError must not be masked as legacy signature handling"
+        )
 
 
 class TestSentenceLevelClassification:
@@ -519,17 +816,18 @@ class TestMainIntegration:
         """Legacy research_queries.yml should trigger ad-hoc constraints fallback."""
         query_file = tmp_path / "config" / "research_queries.yml"
         query_file.parent.mkdir(parents=True, exist_ok=True)
-        query_file.write_text(
-            """
+        query_file.write_text("""
 query_groups:
   test_sector:
     label: "Test Sector"
     queries:
       - "test query"
-"""
-        )
+""")
         constraints_file = (
-            tmp_path / "outputs" / "research_sources" / "query_protocol_constraints.json"
+            tmp_path
+            / "outputs"
+            / "research_sources"
+            / "query_protocol_constraints.json"
         )
         constraints_file.parent.mkdir(parents=True, exist_ok=True)
         constraints_file.write_text(
@@ -595,17 +893,18 @@ query_groups:
             / "research_queries_from_protocol.yml"
         )
         query_file.parent.mkdir(parents=True, exist_ok=True)
-        query_file.write_text(
-            """
+        query_file.write_text("""
 query_groups:
   maritime_transport:
     label: "Maritime Transport"
     queries:
       - "port decarbonization maritime workforce"
-"""
-        )
+""")
         constraints_file = (
-            tmp_path / "outputs" / "research_sources" / "query_protocol_constraints.json"
+            tmp_path
+            / "outputs"
+            / "research_sources"
+            / "query_protocol_constraints.json"
         )
         constraints_file.parent.mkdir(parents=True, exist_ok=True)
         constraints_file.write_text(
@@ -643,7 +942,9 @@ query_groups:
         captured = capsys.readouterr()
 
         assert result == 1
-        assert "authoritative protocol projection and constraints differ" in captured.err
+        assert (
+            "authoritative protocol projection and constraints differ" in captured.err
+        )
 
     def test_offline_mode_skips_network_calls(self, tmp_path, monkeypatch):
         """Test that offline mode produces empty outputs without network calls."""
@@ -694,6 +995,549 @@ query_groups:
         records = json.loads((output_dir / "live_records.json").read_text())
         assert len(records) == 0
 
+    def test_protocol_projection_119_queries_fails_before_provider_setup(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        repo_root = Path(__file__).resolve().parents[1]
+        protocol_path = repo_root / "config" / "live_query_protocol.yml"
+        protocol = load_live_query_protocol(protocol_path)
+        constraints = protocol.to_query_constraints()[:-1]
+        dropped_query_text = protocol.to_query_constraints()[-1]["query_text"]
+        legacy_projection = protocol.to_legacy_query_groups()
+        for group in legacy_projection["query_groups"].values():
+            group["queries"] = [
+                query for query in group["queries"] if query != dropped_query_text
+            ]
+        query_file = tmp_path / PROTOCOL_PROJECTED_QUERY_FILE_NAME
+        query_file.write_text(
+            yaml.safe_dump(legacy_projection, sort_keys=False), encoding="utf-8"
+        )
+        constraints_file = tmp_path / "query_protocol_constraints.json"
+        constraints_file.write_text(
+            json.dumps(
+                {
+                    "protocol_version": protocol.protocol_version,
+                    "query_count": len(constraints),
+                    "queries": constraints,
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
+
+        with patch("scripts.export_live_research_records.SourceRegistry") as registry:
+            monkeypatch.setattr(
+                "sys.argv",
+                [
+                    "export_live_research_records.py",
+                    "--query-file",
+                    str(query_file),
+                    "--query-constraints-file",
+                    str(constraints_file),
+                    "--protocol-path",
+                    str(protocol_path),
+                    "--output-dir",
+                    str(tmp_path / "out"),
+                    "--offline",
+                    "false",
+                    "--providers",
+                    "crossref",
+                ],
+            )
+
+            result = main()
+
+        captured = capsys.readouterr()
+        assert result == 1
+        registry.assert_not_called()
+        assert "exactly 120 queries" in captured.err
+
+    @pytest.mark.parametrize(
+        "field_name",
+        [
+            "query_text",
+            "sector_slug",
+            "query_family",
+            "axis_target",
+            "evidence_intent",
+            "time_window",
+            "sort_strategy",
+            "sampling_strategy",
+            "protocol_version",
+        ],
+    )
+    def test_protocol_projection_field_mismatch_fails_before_provider_setup(
+        self, field_name, tmp_path, monkeypatch
+    ):
+        repo_root = Path(__file__).resolve().parents[1]
+        protocol_path = repo_root / "config" / "live_query_protocol.yml"
+        protocol = load_live_query_protocol(protocol_path)
+        constraints = json.loads(json.dumps(protocol.to_query_constraints()))
+        first = constraints[0]
+        payload = {
+            "protocol_version": protocol.protocol_version,
+            "query_count": len(constraints),
+            "queries": constraints,
+        }
+        if field_name == "query_text":
+            first["query_text"] = f"{first['query_text']} stale"
+        elif field_name == "sector_slug":
+            first["sector_slug"] = "wrong_sector"
+        elif field_name == "query_family":
+            first["query_family"] = "wrong_family"
+        elif field_name == "axis_target":
+            first["axis_target"] = (
+                "MARITIME" if first["axis_target"] != "MARITIME" else "OCEANIC"
+            )
+        elif field_name == "evidence_intent":
+            first["evidence_intent"] = "wrong_intent"
+        elif field_name == "time_window":
+            first["time_window"] = {"from_year": 1900, "to_year": 1901}
+        elif field_name == "sort_strategy":
+            first["sort_strategy"] = {
+                "crossref": "relevance",
+                "scopus": "relevance",
+                "wos": "relevance",
+            }
+        elif field_name == "sampling_strategy":
+            first["sampling_strategy"] = {
+                "mode": "stratified",
+                "pages": int(first["sampling_strategy"]["pages"]) + 1,
+                "rows_per_page": first["sampling_strategy"]["rows_per_page"],
+                "dedupe_key": first["sampling_strategy"]["dedupe_key"],
+            }
+        elif field_name == "protocol_version":
+            payload["protocol_version"] = "0.0.0"
+        query_file = tmp_path / PROTOCOL_PROJECTED_QUERY_FILE_NAME
+        query_file.write_text(
+            yaml.safe_dump(protocol.to_legacy_query_groups(), sort_keys=False),
+            encoding="utf-8",
+        )
+        constraints_file = tmp_path / "query_protocol_constraints.json"
+        constraints_file.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+        with patch("scripts.export_live_research_records.SourceRegistry") as registry:
+            monkeypatch.setattr(
+                "sys.argv",
+                [
+                    "export_live_research_records.py",
+                    "--query-file",
+                    str(query_file),
+                    "--query-constraints-file",
+                    str(constraints_file),
+                    "--protocol-path",
+                    str(protocol_path),
+                    "--output-dir",
+                    str(tmp_path / "out"),
+                    "--offline",
+                    "false",
+                    "--providers",
+                    "crossref",
+                ],
+            )
+
+            result = main()
+
+        assert result == 1
+        registry.assert_not_called()
+
+    def test_live_mode_uses_paginated_registry_search(self, tmp_path, monkeypatch):
+        query_file = tmp_path / "queries.yml"
+        query_file.write_text(
+            """
+query_groups:
+  offshore_energy:
+    label: "Offshore Energy"
+    queries:
+      - "offshore wind"
+""",
+            encoding="utf-8",
+        )
+        constraints_file = tmp_path / "constraints.json"
+        constraints_file.write_text(
+            json.dumps(
+                {
+                    "query_count": 1,
+                    "queries": [
+                        {
+                            "query_id": "Q_TEST_001",
+                            "query_text": "offshore wind",
+                            "sector_slug": "offshore_energy",
+                            "query_family": "core_sector",
+                            "time_window": {"from_year": 2019, "to_year": 2026},
+                            "sort_strategy": {"crossref": "published-desc"},
+                            "sampling_strategy": {
+                                "mode": "stratified",
+                                "pages": 3,
+                                "rows_per_page": 1,
+                            },
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        output_dir = tmp_path / "outputs"
+        mock_record = _make_record(
+            title="Offshore Wind Energy",
+            doi="10.1234/wind",
+            source_id="crossref:10.1234/wind",
+        )
+        mock_evidence = _make_evidence(
+            record_id="crossref:10.1234/wind", query="offshore wind"
+        )
+        mock_result = ProviderResult(
+            records=[mock_record],
+            provenance=[mock_evidence],
+            physical_request_count=7,
+            page_diagnostics=[
+                {
+                    "provider": "crossref",
+                    "query": "offshore wind",
+                    "logical_page": 1,
+                    "physical_request_index": 1,
+                    "cursor_or_offset": "*",
+                    "requested_rows": 1,
+                    "returned_rows": 1,
+                    "normalized_rows": 1,
+                    "pagination_status": "applied",
+                },
+                {
+                    "provider": "crossref",
+                    "query": "offshore wind",
+                    "logical_page": 2,
+                    "physical_request_index": 2,
+                    "cursor_or_offset": "sha256:two",
+                    "requested_rows": 1,
+                    "returned_rows": 1,
+                    "normalized_rows": 1,
+                    "pagination_status": "applied",
+                },
+                {
+                    "provider": "crossref",
+                    "query": "offshore wind",
+                    "logical_page": 3,
+                    "physical_request_index": 3,
+                    "cursor_or_offset": "sha256:three",
+                    "requested_rows": 1,
+                    "returned_rows": 1,
+                    "normalized_rows": 1,
+                    "pagination_status": "applied",
+                },
+            ],
+        )
+        seen: dict[str, object] = {}
+
+        def mock_search_paginated(
+            query,
+            *,
+            pages,
+            rows_per_page,
+            providers,
+            sort_strategy_by_provider,
+            time_window,
+        ):
+            seen.update(
+                {
+                    "query": query,
+                    "pages": pages,
+                    "rows_per_page": rows_per_page,
+                    "providers": providers,
+                    "sort_strategy_by_provider": sort_strategy_by_provider,
+                    "time_window": time_window,
+                }
+            )
+            return [mock_result]
+
+        with patch(
+            "scripts.export_live_research_records.SourceRegistry"
+        ) as MockRegistry:
+            mock_instance = MagicMock()
+            mock_instance.search_paginated = mock_search_paginated
+            mock_instance.search.side_effect = AssertionError("old search path used")
+            mock_instance.list_capabilities.return_value = _make_capability("crossref")
+            MockRegistry.return_value = mock_instance
+            monkeypatch.setattr(
+                "sys.argv",
+                [
+                    "export_live_research_records.py",
+                    "--query-file",
+                    str(query_file),
+                    "--query-constraints-file",
+                    str(constraints_file),
+                    "--output-dir",
+                    str(output_dir),
+                    "--offline",
+                    "false",
+                    "--providers",
+                    "crossref",
+                ],
+            )
+
+            result = main()
+
+        assert result == 0
+        assert seen["pages"] == 3
+        assert seen["rows_per_page"] == 1
+        assert seen["providers"] == ["crossref"]
+        rows = json.loads(
+            (output_dir / "provider_pagination_diagnostics.json").read_text()
+        )
+        assert [row["logical_page"] for row in rows] == [1, 2, 3]
+        execution_rows = list(
+            csv.DictReader(
+                (output_dir / "query_execution_log.csv").read_text().splitlines()
+            )
+        )
+        assert execution_rows[0]["sampling_status"] == "applied_logical_pagination"
+        assert execution_rows[0]["physical_request_count"] == "7"
+
+    def test_empty_paginated_result_fails_without_publishing_or_registry_fallback(
+        self, tmp_path, monkeypatch
+    ):
+        query_file = tmp_path / "queries.yml"
+        query_file.write_text(
+            """
+query_groups:
+  test_sector:
+    label: "Test"
+    queries:
+      - "empty-result query"
+""",
+            encoding="utf-8",
+        )
+        output_dir = tmp_path / "outputs"
+        paginated_calls = 0
+
+        def mock_search_paginated(
+            query,
+            *,
+            pages,
+            rows_per_page,
+            providers,
+            sort_strategy_by_provider,
+            time_window,
+        ):
+            nonlocal paginated_calls
+            del (
+                query,
+                pages,
+                rows_per_page,
+                providers,
+                sort_strategy_by_provider,
+                time_window,
+            )
+            paginated_calls += 1
+            return []
+
+        with patch(
+            "scripts.export_live_research_records.SourceRegistry"
+        ) as MockRegistry:
+            mock_instance = MagicMock()
+            mock_instance.search_paginated = mock_search_paginated
+            mock_instance.search.side_effect = AssertionError("unpaginated fallback used")
+            mock_instance.list_capabilities.return_value = _make_capability("crossref")
+            MockRegistry.return_value = mock_instance
+            monkeypatch.setattr(
+                "sys.argv",
+                [
+                    "export_live_research_records.py",
+                    "--query-file",
+                    str(query_file),
+                    "--output-dir",
+                    str(output_dir),
+                    "--offline",
+                    "false",
+                    "--providers",
+                    "crossref",
+                ],
+            )
+
+            assert main() == 1
+
+        assert paginated_calls == 1
+        mock_instance.search.assert_not_called()
+        assert not output_dir.exists()
+
+    @pytest.mark.parametrize("invalid_count", [True, 1.0, -1, "1"])
+    def test_main_fails_closed_for_invalid_provider_request_count(
+        self, invalid_count, tmp_path, monkeypatch, capsys
+    ):
+        query_file = tmp_path / "queries.yml"
+        query_file.write_text(
+            """
+query_groups:
+  test_sector:
+    label: "Test"
+    queries:
+      - "invalid-count query"
+""",
+            encoding="utf-8",
+        )
+        mock_result = ProviderResult(physical_request_count=invalid_count)
+        paginated_calls = 0
+
+        def mock_search_paginated(
+            query,
+            *,
+            pages,
+            rows_per_page,
+            providers,
+            sort_strategy_by_provider,
+            time_window,
+        ):
+            nonlocal paginated_calls
+            del (
+                query,
+                pages,
+                rows_per_page,
+                providers,
+                sort_strategy_by_provider,
+                time_window,
+            )
+            paginated_calls += 1
+            return [mock_result]
+
+        with patch(
+            "scripts.export_live_research_records.SourceRegistry"
+        ) as MockRegistry:
+            mock_instance = MagicMock()
+            mock_instance.search_paginated = mock_search_paginated
+            mock_instance.search.side_effect = AssertionError("unpaginated fallback used")
+            mock_instance.list_capabilities.return_value = _make_capability("crossref")
+            MockRegistry.return_value = mock_instance
+            monkeypatch.setattr(
+                "sys.argv",
+                [
+                    "export_live_research_records.py",
+                    "--query-file",
+                    str(query_file),
+                    "--output-dir",
+                    str(tmp_path / "outputs"),
+                    "--offline",
+                    "false",
+                    "--providers",
+                    "crossref",
+                ],
+            )
+
+            assert main() == 1
+
+        assert paginated_calls == 1
+        mock_instance.search.assert_not_called()
+        assert "provider result contract failed" in capsys.readouterr().err
+
+    @pytest.mark.parametrize("invalid_diagnostics", [{}, ["not-a-mapping"]])
+    def test_main_fails_closed_for_malformed_page_diagnostics(
+        self, invalid_diagnostics, tmp_path, monkeypatch, capsys
+    ):
+        query_file = tmp_path / "queries.yml"
+        query_file.write_text(
+            """
+query_groups:
+  test_sector:
+    label: "Test"
+    queries:
+      - "malformed-diagnostic query"
+""",
+            encoding="utf-8",
+        )
+        mock_result = ProviderResult(
+            physical_request_count=1,
+            page_diagnostics=invalid_diagnostics,
+        )
+        paginated_calls = 0
+
+        def mock_search_paginated(
+            query,
+            *,
+            pages,
+            rows_per_page,
+            providers,
+            sort_strategy_by_provider,
+            time_window,
+        ):
+            nonlocal paginated_calls
+            del (
+                query,
+                pages,
+                rows_per_page,
+                providers,
+                sort_strategy_by_provider,
+                time_window,
+            )
+            paginated_calls += 1
+            return [mock_result]
+
+        with patch(
+            "scripts.export_live_research_records.SourceRegistry"
+        ) as MockRegistry:
+            mock_instance = MagicMock()
+            mock_instance.search_paginated = mock_search_paginated
+            mock_instance.search.side_effect = AssertionError("unpaginated fallback used")
+            mock_instance.list_capabilities.return_value = _make_capability("crossref")
+            MockRegistry.return_value = mock_instance
+            monkeypatch.setattr(
+                "sys.argv",
+                [
+                    "export_live_research_records.py",
+                    "--query-file",
+                    str(query_file),
+                    "--output-dir",
+                    str(tmp_path / "outputs"),
+                    "--offline",
+                    "false",
+                    "--providers",
+                    "crossref",
+                ],
+            )
+
+            assert main() == 1
+
+        assert paginated_calls == 1
+        mock_instance.search.assert_not_called()
+        assert "provider result contract failed" in capsys.readouterr().err
+
+    def test_apply_query_constraint_rejects_replayed_page_tokens(self):
+        records = [
+            _make_record(title=f"Record {idx}", doi=f"10.1234/{idx}")
+            for idx in range(3)
+        ]
+        constraint = {
+            "time_window": {"from_year": 2019, "to_year": 2026},
+            "sort_strategy": {"crossref": "published-desc"},
+            "sampling_strategy": {
+                "mode": "stratified",
+                "pages": 3,
+                "rows_per_page": 1,
+            },
+        }
+        page_diagnostics = [
+            {
+                "logical_page": page,
+                "physical_request_index": page,
+                "cursor_or_offset": "*",
+                "requested_rows": 1,
+                "returned_rows": 1,
+                "normalized_rows": 1,
+                "pagination_status": "applied",
+            }
+            for page in (1, 2, 3)
+        ]
+
+        _accepted, audit = _apply_query_constraint(
+            records,
+            constraint,
+            "crossref",
+            max_results=50,
+            physical_request_count=3,
+            page_diagnostics=page_diagnostics,
+        )
+
+        assert audit["sampling_status"] == "invalid_replayed_page"
+        assert "invalid_sampling:replayed_page" in audit["validity_warnings"]
+        assert "sampling_strategy" in audit["unapplied_constraint_filters"]
+
     def test_live_mode_with_mocked_registry(self, tmp_path, monkeypatch):
         """Test live mode with mocked SourceRegistry returning synthetic records."""
         # Create minimal query file
@@ -717,7 +1561,9 @@ query_groups:
         mock_evidence = _make_evidence(
             record_id="crossref:10.1234/wind", query="offshore wind"
         )
-        mock_result = ProviderResult(records=[mock_record], provenance=[mock_evidence])
+        mock_result = ProviderResult(
+            records=[mock_record], provenance=[mock_evidence], physical_request_count=1
+        )
 
         def mock_search(query, max_results, providers):
             return [mock_result]
@@ -726,7 +1572,9 @@ query_groups:
             "scripts.export_live_research_records.SourceRegistry"
         ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
             mock_instance.list_capabilities.return_value = _make_capability("crossref")
             MockRegistry.return_value = mock_instance
 
@@ -790,17 +1638,28 @@ query_groups:
         mock_evidence = _make_evidence(
             record_id="crossref:10.1234/wind", query="offshore wind"
         )
-        raw_payload = {"message": {"items": [{"DOI": "10.1234/wind", "title": ["Offshore Wind Energy"]}]}}
+        raw_payload = {
+            "message": {
+                "items": [{"DOI": "10.1234/wind", "title": ["Offshore Wind Energy"]}]
+            }
+        }
         mock_result = ProviderResult(
-            records=[mock_record], provenance=[mock_evidence], raw_payload=raw_payload
+            records=[mock_record],
+            provenance=[mock_evidence],
+            raw_payload=raw_payload,
+            physical_request_count=1,
         )
 
         def mock_search(query, max_results, providers):
             return [mock_result]
 
-        with patch("scripts.export_live_research_records.SourceRegistry") as MockRegistry:
+        with patch(
+            "scripts.export_live_research_records.SourceRegistry"
+        ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
             mock_instance.list_capabilities.return_value = _make_capability("crossref")
             MockRegistry.return_value = mock_instance
 
@@ -808,11 +1667,16 @@ query_groups:
                 "sys.argv",
                 [
                     "export_live_research_records.py",
-                    "--query-file", str(query_file),
-                    "--output-dir", str(output_dir),
-                    "--offline", "false",
-                    "--providers", "crossref",
-                    "--max-results-per-query", "10",
+                    "--query-file",
+                    str(query_file),
+                    "--output-dir",
+                    str(output_dir),
+                    "--offline",
+                    "false",
+                    "--providers",
+                    "crossref",
+                    "--max-results-per-query",
+                    "10",
                 ],
             )
 
@@ -864,10 +1728,14 @@ query_groups:
             source_provider="SciVal",
         )
         mock_crossref_result = ProviderResult(
-            records=[crossref_record], provenance=[crossref_ev]
+            records=[crossref_record],
+            provenance=[crossref_ev],
+            physical_request_count=1,
         )
         mock_scival_result = ProviderResult(
-            records=[scival_record], provenance=[scival_ev]
+            records=[scival_record],
+            provenance=[scival_ev],
+            physical_request_count=1,
         )
 
         def mock_search(query, max_results, providers):
@@ -877,7 +1745,9 @@ query_groups:
             "scripts.export_live_research_records.SourceRegistry"
         ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
             mock_instance.list_capabilities.return_value = _make_capability(
                 "crossref", "scival"
             )
@@ -927,7 +1797,9 @@ query_groups:
         # Mock two identical records from different queries
         mock_record = _make_record(doi="10.1234/same")
         mock_evidence = _make_evidence()
-        mock_result = ProviderResult(records=[mock_record], provenance=[mock_evidence])
+        mock_result = ProviderResult(
+            records=[mock_record], provenance=[mock_evidence], physical_request_count=1
+        )
 
         def mock_search(query, max_results, providers):
             return [mock_result]
@@ -936,7 +1808,9 @@ query_groups:
             "scripts.export_live_research_records.SourceRegistry"
         ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
             mock_instance.list_capabilities.return_value = _make_capability("crossref")
             MockRegistry.return_value = mock_instance
 
@@ -978,7 +1852,9 @@ query_groups:
         mock_evidence = _make_evidence(
             record_id="crossref:10.1234/low", confidence_score=0.5
         )
-        mock_result = ProviderResult(records=[mock_record], provenance=[mock_evidence])
+        mock_result = ProviderResult(
+            records=[mock_record], provenance=[mock_evidence], physical_request_count=1
+        )
 
         def mock_search(query, max_results, providers):
             return [mock_result]
@@ -987,7 +1863,9 @@ query_groups:
             "scripts.export_live_research_records.SourceRegistry"
         ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
             mock_instance.list_capabilities.return_value = _make_capability("crossref")
             MockRegistry.return_value = mock_instance
 
@@ -1054,11 +1932,9 @@ query_groups:
         )
         mock_evidence = _make_evidence()
         mock_result_cr = ProviderResult(
-            records=[crossref_rec], provenance=[mock_evidence]
+            records=[crossref_rec], provenance=[mock_evidence], physical_request_count=1
         )
-        mock_result_sc = ProviderResult(
-            records=[scopus_rec], provenance=[mock_evidence]
-        )
+        mock_result_sc = _scopus_page_result([scopus_rec], [mock_evidence])
 
         def mock_search(query, max_results, providers):
             return [mock_result_cr, mock_result_sc]
@@ -1067,8 +1943,12 @@ query_groups:
             "scripts.export_live_research_records.SourceRegistry"
         ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
-            mock_instance.list_capabilities.return_value = _make_capability("crossref")
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
+            mock_instance.list_capabilities.return_value = _make_capability(
+                "crossref", "scopus"
+            )
             MockRegistry.return_value = mock_instance
 
             monkeypatch.setattr(
@@ -1081,6 +1961,8 @@ query_groups:
                     str(output_dir),
                     "--offline",
                     "false",
+                    "--providers",
+                    "crossref,scopus",
                 ],
             )
 
@@ -1211,7 +2093,9 @@ query_groups:
         output_dir = tmp_path / "outputs"
 
         # Provider returns an empty ProviderResult (zero records, zero provenance)
-        empty_result = ProviderResult(records=[], provenance=[])
+        empty_result = ProviderResult(
+            records=[], provenance=[], physical_request_count=1
+        )
 
         def mock_search(query, max_results, providers):
             return [empty_result]
@@ -1220,7 +2104,9 @@ query_groups:
             "scripts.export_live_research_records.SourceRegistry"
         ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
             mock_instance.list_capabilities.return_value = _make_capability("crossref")
             MockRegistry.return_value = mock_instance
 
@@ -1253,6 +2139,64 @@ query_groups:
             assert rows[0]["record_count"] == "0"
             assert rows[0]["sector"] == "Test Sector"
 
+    def test_legacy_adapter_preserves_canonical_skipped_zero_request_count(
+        self, tmp_path, monkeypatch
+    ):
+        """A valid pre-network zero remains provider-owned through export."""
+        query_file = tmp_path / "queries.yml"
+        query_file.write_text("""
+query_groups:
+  test_sector:
+    label: "Test Sector"
+    queries:
+      - "blue economy"
+""")
+        output_dir = tmp_path / "outputs"
+        skipped_result = ProviderResult(
+            records=[],
+            provenance=[],
+            physical_request_count=0,
+            page_diagnostics=[{"pagination_status": "skipped"}],
+        )
+
+        def mock_search(query, max_results, providers):
+            return [skipped_result]
+
+        with patch(
+            "scripts.export_live_research_records.SourceRegistry"
+        ) as MockRegistry:
+            mock_instance = MagicMock()
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
+            mock_instance.list_capabilities.return_value = _make_capability("crossref")
+            MockRegistry.return_value = mock_instance
+
+            monkeypatch.setattr(
+                "sys.argv",
+                [
+                    "export_live_research_records.py",
+                    "--query-file",
+                    str(query_file),
+                    "--output-dir",
+                    str(output_dir),
+                    "--offline",
+                    "false",
+                    "--providers",
+                    "crossref",
+                ],
+            )
+
+            assert main() == 0
+
+        execution_rows = list(
+            csv.DictReader(
+                (output_dir / "query_execution_log.csv").read_text().splitlines()
+            )
+        )
+        assert skipped_result.physical_request_count == 0
+        assert execution_rows[0]["physical_request_count"] == "0"
+
     def test_reversed_cli_provider_order_uses_registry_order_in_coverage(
         self, tmp_path, monkeypatch
     ):
@@ -1277,8 +2221,10 @@ query_groups:
             doi="10.2222/scopus",
             source_id="scopus:10.2222/s",
         )
-        crossref_result = ProviderResult(records=[crossref_rec], provenance=[])
-        scopus_result = ProviderResult(records=[scopus_rec], provenance=[])
+        crossref_result = ProviderResult(
+            records=[crossref_rec], provenance=[], physical_request_count=1
+        )
+        scopus_result = _scopus_page_result([scopus_rec])
 
         def mock_search(query, max_results, providers):
             assert providers == ["scopus", "crossref"]
@@ -1288,7 +2234,9 @@ query_groups:
             "scripts.export_live_research_records.SourceRegistry"
         ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
             mock_instance.list_capabilities.return_value = _make_capability(
                 "crossref", "scopus"
             )
@@ -1338,15 +2286,19 @@ query_groups:
             doi="10.1000/scopus.1",
             source_id="scopus:10.1000/scopus.1",
         )
-        scopus_result = ProviderResult(records=[scopus_rec], provenance=[])
+        scopus_result = _scopus_page_result([scopus_rec])
 
         def mock_search(query, max_results, providers):
             assert providers == ["scopus"]
             return [scopus_result]
 
-        with patch("scripts.export_live_research_records.SourceRegistry") as MockRegistry:
+        with patch(
+            "scripts.export_live_research_records.SourceRegistry"
+        ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
             mock_instance.list_capabilities.return_value = _make_capability("scopus")
             MockRegistry.return_value = mock_instance
 
@@ -1395,7 +2347,9 @@ query_groups:
         assert row["unsupported_constraint_filters"] == ""
         assert "sort_strategy" in row["unapplied_constraint_filters"]
 
-        diagnostics = json.loads((output_dir / "scopus_query_diagnostics.json").read_text())
+        diagnostics = json.loads(
+            (output_dir / "scopus_query_diagnostics.json").read_text()
+        )
         assert len(diagnostics) == 1
         assert diagnostics[0]["provider_canonical"] == "scopus"
         assert diagnostics[0]["contributed_record_count"] == 1
@@ -1453,7 +2407,7 @@ query_groups:
 """)
 
         output_dir = tmp_path / "outputs"
-        mock_result = ProviderResult(records=[], provenance=[])
+        mock_result = ProviderResult(records=[], provenance=[], physical_request_count=1)
 
         def mock_search(query, max_results, providers):
             assert providers == ["crossref"]
@@ -1463,7 +2417,9 @@ query_groups:
             "scripts.export_live_research_records.SourceRegistry"
         ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
             mock_instance.list_capabilities.return_value = _make_capability("crossref")
             MockRegistry.return_value = mock_instance
 
@@ -1499,18 +2455,20 @@ query_groups:
 """)
 
         output_dir = tmp_path / "outputs"
-        mock_result = ProviderResult(records=[], provenance=[])
+        mock_result = ProviderResult(records=[], provenance=[], physical_request_count=1)
         seen_providers = []
 
         def mock_search(query, max_results, providers):
             seen_providers.append(providers)
-            return [mock_result, mock_result]
+            return [mock_result, _scopus_page_result([])]
 
         with patch(
             "scripts.export_live_research_records.SourceRegistry"
         ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
             mock_instance.list_capabilities.return_value = _make_capability(
                 "crossref", "scopus"
             )
@@ -1549,8 +2507,10 @@ query_groups:
 """)
 
         output_dir = tmp_path / "outputs"
-        mock_result_crossref = ProviderResult(records=[], provenance=[])
-        mock_result_scopus = ProviderResult(records=[], provenance=[])
+        mock_result_crossref = ProviderResult(
+            records=[], provenance=[], physical_request_count=1
+        )
+        mock_result_scopus = _scopus_page_result([])
 
         def mock_search(query, max_results, providers):
             assert providers == ["crossref", "scopus"]
@@ -1560,7 +2520,9 @@ query_groups:
             "scripts.export_live_research_records.SourceRegistry"
         ) as MockRegistry:
             mock_instance = MagicMock()
-            mock_instance.search = mock_search
+            mock_instance.search_paginated = _adapt_legacy_search_for_paginated_dispatch(
+                mock_search
+            )
             mock_instance.list_capabilities.return_value = _make_capability(
                 "crossref", "scopus"
             )
@@ -1772,3 +2734,199 @@ class TestStage1ComplianceFilter:
             "licence_note must be in STAGE1_CSV_FIELDS — it is required by "
             "docs/licensing_and_compliance.md Stage 1 export rules."
         )
+
+
+class TestProviderOwnedPhysicalRequestCount:
+    """The exporter accepts only the provider's exact attempt count."""
+
+    @pytest.mark.parametrize("invalid_count", [True, 1.0, -1, "1", None])
+    def test_rejects_noncanonical_count_values(self, invalid_count):
+        result = ProviderResult(physical_request_count=invalid_count)
+
+        with pytest.raises(PhysicalRequestCountContractError):
+            _validate_provider_physical_request_count(
+                result,
+                provider_name="crossref",
+                provider_configured=True,
+                page_diagnostics=[{"pagination_status": "applied"}],
+            )
+
+    def test_configured_provider_requires_count_above_zero_after_acquisition(self):
+        result = ProviderResult(physical_request_count=0)
+
+        with pytest.raises(PhysicalRequestCountContractError, match="configured provider"):
+            _validate_provider_physical_request_count(
+                result,
+                provider_name="crossref",
+                provider_configured=True,
+                page_diagnostics=[],
+            )
+
+    def test_zero_is_allowed_for_explicit_pre_network_skip(self):
+        result = ProviderResult(physical_request_count=0)
+
+        assert (
+            _validate_provider_physical_request_count(
+                result,
+                provider_name="scopus",
+                provider_configured=True,
+                page_diagnostics=[{"pagination_status": "skipped"}],
+            )
+            == 0
+        )
+
+    def test_unconfigured_provider_requires_exact_zero(self):
+        assert (
+            _validate_provider_physical_request_count(
+                ProviderResult(physical_request_count=0),
+                provider_name="openalex",
+                provider_configured=False,
+                page_diagnostics=[],
+            )
+            == 0
+        )
+        with pytest.raises(PhysicalRequestCountContractError, match="unconfigured provider"):
+            _validate_provider_physical_request_count(
+                ProviderResult(physical_request_count=1),
+                provider_name="openalex",
+                provider_configured=False,
+                page_diagnostics=[],
+            )
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("logical_page", 1.9),
+        ("physical_request_index", 2.5),
+        ("logical_page", -1),
+        ("requested_rows", -0.5),
+        ("returned_rows", 3.1),
+        ("normalized_rows", 4.2),
+    ],
+)
+def test_page_diagnostic_rejects_non_integer_numeric_counts(field, value):
+    diagnostic = {
+        "logical_page": 1,
+        "physical_request_index": 1,
+        "requested_rows": 10,
+        "returned_rows": 5,
+        "normalized_rows": 5,
+        "pagination_status": "completed",
+    }
+    diagnostic[field] = value
+    rows = _normalise_page_diagnostics(
+        [diagnostic],
+        provider_name="crossref",
+        query="blue economy",
+    )
+    assert rows[0]["pagination_status"] == "failed"
+    assert rows[0]["errors"] == "malformed_page_diagnostic_mapping"
+
+
+def test_page_diagnostic_preserves_non_negative_integer_counts():
+    diagnostic = {
+        "logical_page": 1,
+        "physical_request_index": 1,
+        "requested_rows": 10,
+        "returned_rows": 5,
+        "normalized_rows": 5,
+        "pagination_status": "completed",
+    }
+    rows = _normalise_page_diagnostics(
+        [diagnostic],
+        provider_name="crossref",
+        query="blue economy",
+    )
+    assert rows == [diagnostic]
+
+
+@pytest.mark.parametrize("fail_on,expected_pages", [(1, [1]), (2, [1, 1]), (3, [1, 1, 2])])
+def test_scopus_transport_failure_reaches_page_accounting(fail_on, expected_pages):
+    provider = ElsevierScopusProvider()
+    provider._api_key = "fixture"
+    entries = [{"dc:title": f"Port {i}", "prism:doi": f"10.1234/port{i}"} for i in range(25)]
+    replies = [{"search-results": {"entry": entries}}] * (fail_on - 1) + [TimeoutError()]
+    with patch.object(provider, "_request_json", side_effect=replies) as transport:
+        result = provider.search_paginated("ports", pages=2, rows_per_page=50)
+    rows = _normalise_page_diagnostics(result.page_diagnostics, provider_name="scopus", query="ports")
+    assert transport.call_count == result.physical_request_count == fail_on
+    assert [row["logical_page"] for row in rows] == expected_pages
+    assert [row["physical_request_index"] for row in rows] == list(range(1, fail_on + 1))
+    assert rows[-1]["pagination_status"] == "failed"
+    assert rows[-1]["cursor_or_offset"] == f"start:{25 * (fail_on - 1)}"
+    assert rows[-1]["requested_rows"] == 25
+    assert rows[-1]["returned_rows"] == rows[-1]["normalized_rows"] == 0
+    assert len(result.records) == len(entries) * (fail_on - 1)
+    count = _validate_provider_physical_request_count(
+        result, provider_name="scopus", provider_configured=True, page_diagnostics=rows
+    )
+    _, audit = _apply_query_constraint(
+        result.records, {"sampling_strategy": {"pages": 2, "rows_per_page": 50}},
+        "scopus", 100, page_diagnostics=rows, physical_request_count=count,
+        attempted_logical_pages=_attempted_logical_pages(rows),
+    )
+    assert audit["logical_pages_attempted"] == expected_pages[-1]
+    assert audit["logical_pages_completed"] == expected_pages[-1] - 1
+    legacy_page = provider._legacy_page_diagnostics(rows, 2, 50)[-1]
+    assert legacy_page["pagination_status"] == "failed"
+    assert legacy_page["physical_requests"] == expected_pages.count(expected_pages[-1])
+
+
+@pytest.mark.parametrize("indexes", [[], [(1, 1)], [(1, 1), (1, 3)], [(1, 1), (3, 2)]])
+def test_scopus_rejects_incomplete_page_evidence(indexes):
+    rows = [
+        {"logical_page": page, "physical_request_index": index, "pagination_status": "applied"}
+        for page, index in indexes
+    ]
+    with pytest.raises(PhysicalRequestCountContractError, match="Scopus"):
+        _validate_provider_physical_request_count(
+            ProviderResult(physical_request_count=2), provider_name="scopus",
+            provider_configured=True, page_diagnostics=rows,
+        )
+
+
+@pytest.mark.parametrize("status", ["skipped", "not_configured", "no_credentials", "provider_not_configured"])
+@pytest.mark.parametrize("field,value", [
+    ("physical_request_index", -1), ("requested_rows", 1.9), ("normalized_rows", False),
+    ("logical_page", None), ("returned_rows", "bad"), ("physical_request_index", 1),
+])
+def test_invalid_pre_network_row_cannot_establish_zero(status, field, value):
+    rows = _normalise_page_diagnostics(
+        [{"pagination_status": status, field: value}], provider_name="scopus", query="ports"
+    )
+    with pytest.raises(PhysicalRequestCountContractError, match="canonical skipped"):
+        _validate_provider_physical_request_count(
+            ProviderResult(physical_request_count=0), provider_name="scopus",
+            provider_configured=True, page_diagnostics=rows,
+        )
+
+
+def test_missing_pre_network_counts_receive_valid_defaults():
+    rows = _normalise_page_diagnostics(
+        [{"pagination_status": "skipped"}], provider_name="scopus", query="ports"
+    )
+    assert rows[0]["physical_request_index"] == 0
+    assert _validate_provider_physical_request_count(
+        ProviderResult(physical_request_count=0), provider_name="scopus",
+        provider_configured=True, page_diagnostics=rows,
+    ) == 0
+
+
+def test_export_writes_attempted_page_on_first_scopus_timeout(tmp_path, monkeypatch):
+    queries = tmp_path / "queries.yml"
+    queries.write_text("query_groups:\n  ports:\n    label: Ports\n    queries: [port skills]\n")
+    output = tmp_path / "results"
+    monkeypatch.setenv("SCOPUS_API_KEY", "fixture")
+    monkeypatch.setattr("sys.argv", [
+        "export_live_research_records.py", "--query-file", str(queries),
+        "--output-dir", str(output), "--offline", "false", "--providers", "scopus",
+    ])
+    with patch.object(ElsevierScopusProvider, "_request_json", side_effect=TimeoutError()) as request:
+        assert main() == 0
+    assert request.call_count == 1
+    with (output / "query_execution_log.csv").open(newline="") as stream:
+        row, = csv.DictReader(stream)
+    assert row["execution_status"] == "completed_with_errors"
+    assert row["logical_pages_attempted"] == row["physical_request_count"] == "1"
+    assert row["logical_pages_completed"] == "0"

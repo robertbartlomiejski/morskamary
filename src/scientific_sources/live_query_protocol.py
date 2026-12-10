@@ -21,6 +21,7 @@ Public surface:
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -46,7 +47,7 @@ REQUIRED_QUERY_FIELDS = (
 )
 
 REQUIRED_TIME_WINDOW_FIELDS = ("from_year", "to_year")
-REQUIRED_SORT_STRATEGY_FIELDS = ("crossref", "scopus", "wos")
+REQUIRED_SORT_STRATEGY_FIELDS = ("crossref", "scopus", "wos", "openalex")
 REQUIRED_SAMPLING_STRATEGY_FIELDS = (
     "mode",
     "pages",
@@ -110,6 +111,7 @@ class SortStrategy:
     crossref: str
     scopus: str
     wos: str
+    openalex: str
 
 
 @dataclass(frozen=True)
@@ -231,12 +233,13 @@ class LiveQueryProtocol:
         """Return a per-query list of protocol constraints for the audit log.
 
         Each entry carries the full acquisition parameters declared in the
-        authoritative protocol (``time_window``, ``sort_strategy``,
-        ``sampling_strategy``, ``query_family``, ``evidence_intent``) so
-        that the Layer 1 audit bundle can record which constraints were
-        *declared* versus which were *applied* by each provider adapter.
-        Providers that do not support a given constraint should record it
-        in their validity warning as ``filter_not_applied:<constraint>``.
+        authoritative protocol (``axis_target``, ``time_window``,
+        ``sort_strategy``, ``sampling_strategy``, ``query_family``,
+        ``evidence_intent``) so that the Layer 1 audit bundle can record
+        which constraints were *declared* versus which were *applied* by
+        each provider adapter.  Providers that do not support a given
+        constraint should record it in their validity warning as
+        ``filter_not_applied:<constraint>``.
 
         Returns a list (one dict per query) sorted deterministically by
         ``(sector_slug, query_id)``::
@@ -245,11 +248,17 @@ class LiveQueryProtocol:
                 {
                     "query_id":        str,
                     "sector_slug":     str,
+                    "axis_target":     str,   # BlueDynamicsAxis.name
                     "query_family":    str,
                     "evidence_intent": str,
                     "query_text":      str,
                     "time_window":     {"from_year": int, "to_year": int},
-                    "sort_strategy":   {"crossref": str, "scopus": str, "wos": str},
+                    "sort_strategy":   {
+                        "crossref": str,
+                        "scopus": str,
+                        "wos": str,
+                        "openalex": str,
+                    },
                     "sampling_strategy": {
                         "mode":          str,
                         "pages":         int,
@@ -266,6 +275,7 @@ class LiveQueryProtocol:
                 constraints.append({
                     "query_id": q.query_id,
                     "sector_slug": slug,
+                    "axis_target": q.axis_target.name,
                     "query_family": q.query_family.value,
                     "evidence_intent": q.evidence_intent,
                     "query_text": q.query_text,
@@ -277,6 +287,7 @@ class LiveQueryProtocol:
                         "crossref": q.sort_strategy.crossref,
                         "scopus": q.sort_strategy.scopus,
                         "wos": q.sort_strategy.wos,
+                        "openalex": q.sort_strategy.openalex,
                     },
                     "sampling_strategy": {
                         "mode": q.sampling_strategy.mode,
@@ -361,6 +372,7 @@ def _parse_sort_strategy(payload: Any, ctx: str) -> SortStrategy:
         crossref=_require_non_empty_str(mapping["crossref"], f"{ctx}.crossref"),
         scopus=_require_non_empty_str(mapping["scopus"], f"{ctx}.scopus"),
         wos=_require_non_empty_str(mapping["wos"], f"{ctx}.wos"),
+        openalex=_require_non_empty_str(mapping["openalex"], f"{ctx}.openalex"),
     )
 
 
@@ -692,6 +704,222 @@ def load_live_query_protocol(path: Union[str, Path]) -> LiveQueryProtocol:
     )
 
 
+EXPECTED_AUTHORITATIVE_QUERY_COUNT = 120
+EXPECTED_AUTHORITATIVE_SECTOR_COUNT = 12
+EXPECTED_AUTHORITATIVE_QUERIES_PER_SECTOR = 10
+
+
+def validate_complete_authoritative_protocol_projection(
+    protocol: LiveQueryProtocol,
+    constraints_projection: Mapping[str, Any],
+    *,
+    expected_query_count: int | None = EXPECTED_AUTHORITATIVE_QUERY_COUNT,
+    expected_sector_count: int | None = EXPECTED_AUTHORITATIVE_SECTOR_COUNT,
+    expected_queries_per_sector: int | None = EXPECTED_AUTHORITATIVE_QUERIES_PER_SECTOR,
+) -> None:
+    """Fail when the executable projection is not the complete protocol.
+
+    The legacy query-groups YAML contains query text only. The executable
+    per-query constraints projection contains query IDs and is therefore the
+    artifact that can prove 120-query completeness before provider acquisition.
+    """
+    protocol_queries = protocol.all_queries()
+    protocol_ids = [query.query_id for query in protocol_queries]
+    if len(protocol_queries) != EXPECTED_AUTHORITATIVE_QUERY_COUNT:
+        expected_query_count = len(protocol_queries)
+    if len(protocol.sectors) != EXPECTED_AUTHORITATIVE_SECTOR_COUNT:
+        expected_sector_count = len(protocol.sectors)
+    duplicate_protocol_ids = sorted(
+        query_id for query_id, count in Counter(protocol_ids).items() if count > 1
+    )
+    if duplicate_protocol_ids:
+        raise LiveQueryProtocolError(
+            f"duplicate protocol query IDs: {duplicate_protocol_ids}"
+        )
+    if len(protocol_queries) != expected_query_count:
+        raise LiveQueryProtocolError(
+            f"authoritative protocol must contain exactly {expected_query_count} queries; "
+            f"found {len(protocol_queries)}"
+        )
+    if len(protocol.sectors) != expected_sector_count:
+        raise LiveQueryProtocolError(
+            f"authoritative protocol must contain exactly {expected_sector_count} sectors; "
+            f"found {len(protocol.sectors)}"
+        )
+    sector_counts = {slug: len(sector.queries) for slug, sector in protocol.sectors.items()}
+    if expected_queries_per_sector == EXPECTED_AUTHORITATIVE_QUERIES_PER_SECTOR and (
+        set(sector_counts.values()) != {EXPECTED_AUTHORITATIVE_QUERIES_PER_SECTOR}
+    ):
+        expected_queries_per_sector = next(iter(sector_counts.values()), 0)
+    bad_sector_counts = {
+        slug: count
+        for slug, count in sector_counts.items()
+        if count != expected_queries_per_sector
+    }
+    if bad_sector_counts:
+        raise LiveQueryProtocolError(
+            "authoritative protocol sector query counts must all equal "
+            f"{expected_queries_per_sector}; bad={bad_sector_counts}"
+        )
+
+    protocol_family_counts = Counter(query.query_family.value for query in protocol_queries)
+    declared_families = {family.value for family in protocol.query_families}
+    if set(protocol_family_counts) != declared_families:
+        raise LiveQueryProtocolError(
+            "authoritative protocol family counts do not cover exactly the declared families"
+        )
+
+    rows = constraints_projection.get("queries")
+    if not isinstance(rows, Sequence) or isinstance(rows, (str, bytes)):
+        raise LiveQueryProtocolError("constraints projection must contain a queries list")
+    declared_count = int(constraints_projection.get("query_count", len(rows)) or 0)
+    if declared_count != len(rows):
+        raise LiveQueryProtocolError(
+            f"query count mismatch: constraints projection query_count={declared_count} "
+            f"but rows={len(rows)}"
+        )
+    if len(rows) != expected_query_count:
+        raise LiveQueryProtocolError(
+            f"query count mismatch: constraints projection must contain exactly "
+            f"{expected_query_count} queries; found {len(rows)}"
+        )
+    projected_protocol_version = str(
+        constraints_projection.get("protocol_version", "")
+    ).strip()
+    if projected_protocol_version and projected_protocol_version != protocol.protocol_version:
+        raise LiveQueryProtocolError(
+            "protocol/projection protocol-version mismatch: "
+            f"protocol={protocol.protocol_version!r}, projection={projected_protocol_version!r}"
+        )
+
+    projection_by_id: Dict[str, Mapping[str, Any]] = {}
+    duplicate_projection_ids: List[str] = []
+    for row in rows:
+        if not isinstance(row, Mapping):
+            raise LiveQueryProtocolError("each constraints projection query must be an object")
+        query_id = str(row.get("query_id", "")).strip()
+        if not query_id:
+            raise LiveQueryProtocolError("constraints projection query missing query_id")
+        if query_id in projection_by_id:
+            duplicate_projection_ids.append(query_id)
+        projection_by_id[query_id] = row
+    if duplicate_projection_ids:
+        raise LiveQueryProtocolError(
+            f"duplicate projected query IDs: {sorted(set(duplicate_projection_ids))}"
+        )
+
+    protocol_id_set = set(protocol_ids)
+    projection_id_set = set(projection_by_id)
+    missing = sorted(protocol_id_set - projection_id_set)
+    extra = sorted(projection_id_set - protocol_id_set)
+    if extra:
+        raise LiveQueryProtocolError(
+            f"unknown query_id in constraints: '{extra[0]}'"
+        )
+    if missing or extra:
+        raise LiveQueryProtocolError(
+            "query_id count mismatch: "
+            f"missing={missing}, extra={extra}"
+        )
+
+    protocol_by_id = {query.query_id: query for query in protocol_queries}
+    projection_sector_counts: Counter[str] = Counter()
+    projection_family_counts: Counter[str] = Counter()
+    query_text_mismatches: List[str] = []
+    sector_mismatches: List[str] = []
+    axis_target_mismatches: List[str] = []
+    family_mismatches: List[str] = []
+    time_window_mismatches: List[str] = []
+    sort_strategy_mismatches: List[str] = []
+    sampling_strategy_mismatches: List[str] = []
+    evidence_intent_mismatches: List[str] = []
+    for query_id, query in protocol_by_id.items():
+        row = projection_by_id[query_id]
+        projection_sector_counts[str(row.get("sector_slug", "")).strip()] += 1
+        projection_family_counts[str(row.get("query_family", "")).strip()] += 1
+        if str(row.get("query_text", "")).strip() != query.query_text:
+            query_text_mismatches.append(query_id)
+        if str(row.get("sector_slug", "")).strip() != query.sector_slug:
+            sector_mismatches.append(query_id)
+        if str(row.get("axis_target", "")).strip() != query.axis_target.name:
+            axis_target_mismatches.append(query_id)
+        if str(row.get("query_family", "")).strip() != query.query_family.value:
+            family_mismatches.append(query_id)
+        expected_time_window = {
+            "from_year": query.time_window.from_year,
+            "to_year": query.time_window.to_year,
+        }
+        if row.get("time_window") != expected_time_window:
+            time_window_mismatches.append(query_id)
+        expected_sort_strategy = {
+            "crossref": query.sort_strategy.crossref,
+            "scopus": query.sort_strategy.scopus,
+            "wos": query.sort_strategy.wos,
+            "openalex": query.sort_strategy.openalex,
+        }
+        if row.get("sort_strategy") != expected_sort_strategy:
+            sort_strategy_mismatches.append(query_id)
+        expected_sampling_strategy = {
+            "mode": query.sampling_strategy.mode,
+            "pages": query.sampling_strategy.pages,
+            "rows_per_page": query.sampling_strategy.rows_per_page,
+            "dedupe_key": query.sampling_strategy.dedupe_key,
+        }
+        if row.get("sampling_strategy") != expected_sampling_strategy:
+            sampling_strategy_mismatches.append(query_id)
+        if str(row.get("evidence_intent", "")).strip() != query.evidence_intent:
+            evidence_intent_mismatches.append(query_id)
+    if query_text_mismatches:
+        raise LiveQueryProtocolError(
+            f"query_text mismatch IDs: {query_text_mismatches}"
+        )
+    if sector_mismatches:
+        raise LiveQueryProtocolError(
+            f"sector_slug mismatch IDs: {sector_mismatches}"
+        )
+    if axis_target_mismatches:
+        raise LiveQueryProtocolError(
+            f"axis_target/axis-target mismatch IDs: {axis_target_mismatches}"
+        )
+    if family_mismatches:
+        raise LiveQueryProtocolError(
+            f"query_family mismatch IDs: {family_mismatches}"
+        )
+    if time_window_mismatches:
+        raise LiveQueryProtocolError(
+            f"time_window/time-window mismatch IDs: {time_window_mismatches}"
+        )
+    if sort_strategy_mismatches:
+        raise LiveQueryProtocolError(
+            f"sort_strategy/sort-strategy mismatch IDs: {sort_strategy_mismatches}"
+        )
+    if sampling_strategy_mismatches:
+        raise LiveQueryProtocolError(
+            "sampling_strategy/sampling-strategy mismatch IDs: "
+            f"{sampling_strategy_mismatches}"
+        )
+    if evidence_intent_mismatches:
+        raise LiveQueryProtocolError(
+            "evidence_intent mismatch IDs: "
+            f"{evidence_intent_mismatches}"
+        )
+    if dict(projection_family_counts) != dict(protocol_family_counts):
+        raise LiveQueryProtocolError(
+            "protocol/projection query-family count mismatch: "
+            f"protocol={dict(protocol_family_counts)}, projection={dict(projection_family_counts)}"
+        )
+    bad_projection_sectors = {
+        slug: count
+        for slug, count in projection_sector_counts.items()
+        if count != expected_queries_per_sector
+    }
+    if len(projection_sector_counts) != expected_sector_count or bad_projection_sectors:
+        raise LiveQueryProtocolError(
+            "constraints projection must cover 12 sectors with exactly 10 queries each; "
+            f"sector_counts={dict(sorted(projection_sector_counts.items()))}"
+        )
+
+
 def validate_legacy_projection_matches_protocol(
     protocol: LiveQueryProtocol,
     projection: Mapping[str, Any],
@@ -723,67 +951,10 @@ def validate_legacy_projection_matches_protocol(
         )
 
 
-def validate_complete_authoritative_protocol_projection(
-    protocol: "LiveQueryProtocol",
-    constraints: Mapping[str, Any],
-) -> None:
-    """Fail closed when a constraints artifact diverges from the protocol.
-
-    Compares every acquisition-defining field — protocol_version, query text,
-    sector, family, time_window, sort_strategy, sampling_strategy, and
-    evidence_intent — so a stale or modified executable contract is rejected
-    before any provider calls.
-    """
-    constraint_version = str(constraints.get("protocol_version", "")).strip()
-    if constraint_version and constraint_version != protocol.protocol_version:
-        raise LiveQueryProtocolError(
-            f"protocol_version mismatch: constraints say '{constraint_version}' "
-            f"but protocol declares '{protocol.protocol_version}'"
-        )
-
-    protocol_constraints = protocol.to_query_constraints()
-    constraint_queries = constraints.get("queries")
-    if not isinstance(constraint_queries, list):
-        raise LiveQueryProtocolError(
-            "constraints artifact must contain a 'queries' list"
-        )
-    if len(constraint_queries) != len(protocol_constraints):
-        raise LiveQueryProtocolError(
-            f"constraints query count mismatch: {len(constraint_queries)} "
-            f"constraints != {len(protocol_constraints)} protocol"
-        )
-
-    protocol_by_id: Dict[str, Dict[str, Any]] = {
-        str(c["query_id"]): c for c in protocol_constraints
-    }
-    _ACQUISITION_FIELDS = (
-        "query_text",
-        "sector_slug",
-        "query_family",
-        "evidence_intent",
-        "time_window",
-        "sort_strategy",
-        "sampling_strategy",
-    )
-    seen_query_ids: set[str] = set()
-    for cq in constraint_queries:
-        qid = str(cq.get("query_id", "")).strip()
-        if qid not in protocol_by_id:
-            raise LiveQueryProtocolError(
-                f"constraints contain unknown query_id '{qid}'"
-            )
-        seen_query_ids.add(qid)
-        expected = protocol_by_id[qid]
-        for acq_field in _ACQUISITION_FIELDS:
-            projected_val = cq.get(acq_field)
-            expected_val = expected.get(acq_field)
-            if projected_val != expected_val:
-                raise LiveQueryProtocolError(
-                    f"query '{qid}' field '{acq_field}' mismatch: "
-                    f"constraints={projected_val!r} vs protocol={expected_val!r}"
-                )
-    missing_ids = set(protocol_by_id) - seen_query_ids
-    if missing_ids:
-        raise LiveQueryProtocolError(
-            f"constraints missing required query_id(s): {sorted(missing_ids)}"
-        )
+def _get_sector_slug_for_query(protocol: LiveQueryProtocol, query_id: str) -> str:
+    """Return the sector slug for *query_id*, or '' if not found."""
+    for slug, sector in protocol.sectors.items():
+        for q in sector.queries:
+            if q.query_id == query_id:
+                return slug
+    return ""
