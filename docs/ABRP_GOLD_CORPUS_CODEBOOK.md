@@ -22,7 +22,7 @@ A title, topic, sector label, QMBD target or broad demand label may guide sampli
 
 Phase `A_BLIND` keeps sector, QMBD axis, axis fit and candidate-capability fields empty. It records `axis_hidden_phase_A=true` and `axis_revealed_phase_B=false`.
 
-Phase `B_REVEALED` may reveal sector and QMBD only after Phase A. It preserves `axis_hidden_phase_A=true` and sets `axis_revealed_phase_B=true`. The revealed axis may assess fit; it must never determine the action verb.
+Phase `B_REVEALED` reveals sector and QMBD only after Phase A. It preserves `axis_hidden_phase_A=true`, sets `axis_revealed_phase_B=true`, and records the axis pair and `axis_fit`. Adjudicated records retain these revealed fields. The revealed axis may assess fit; it must never determine the action verb.
 
 ## Controlled vocabularies
 

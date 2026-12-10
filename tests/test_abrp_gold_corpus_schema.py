@@ -49,6 +49,26 @@ def test_span_offsets_must_match_exact_evidence_span() -> None:
     )
 
 
+def test_integer_valued_float_offsets_are_checked(tmp_path: Path) -> None:
+    payload = json.loads(
+        (FIXTURES / "abrp_gold_corpus_valid_phase_a.json").read_text(encoding="utf-8")
+    )
+    row = payload["records"][0]
+    row["span_start"], row["span_end"] = 0.0, 92.0
+    path = tmp_path / "float-offsets.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert validate_file(path) == []
+    row["span_start"] = 1.0
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert validate_file(path) == [
+        "records[0]: exact_evidence_span does not match evidence_text offsets"
+    ]
+    row["span_start"], row["span_end"] = 92.0, 92.0
+    _assert_semantic_errors(payload, ["records[0]: invalid exact-span offsets"])
+    row["span_start"], row["span_end"] = 0.0, 93.0
+    _assert_semantic_errors(payload, ["records[0]: invalid exact-span offsets"])
+
+
 def test_annotation_ids_must_be_unique() -> None:
     payload = json.loads(
         (FIXTURES / "abrp_gold_corpus_valid_phase_a.json").read_text(encoding="utf-8")
@@ -67,6 +87,9 @@ def test_gold_requires_adjudicated_corpus_and_agreed_or_resolved_status() -> Non
     source["annotation_phase"] = "ADJUDICATED"
     source["records"][0]["sector"] = "maritime_transport"
     source["records"][0]["axis_revealed_phase_B"] = True
+    source["records"][0]["qmbd_axis_group"] = "MARITIME"
+    source["records"][0]["qmbd_axis_code"] = "T"
+    source["records"][0]["axis_fit"] = "fit"
     source["records"][0]["is_gold"] = True
     source["records"][0]["adjudication_status"] = "agreed"
     _assert_semantic_errors(
@@ -98,6 +121,9 @@ def test_gold_requires_adjudicated_phase(tmp_path: Path) -> None:
     payload["annotation_phase"] = "B_REVEALED"
     row["sector"] = "maritime_transport"
     row["axis_revealed_phase_B"] = True
+    row["qmbd_axis_group"] = "MARITIME"
+    row["qmbd_axis_code"] = "T"
+    row["axis_fit"] = "fit"
     _assert_semantic_errors(
         payload,
         ["records[0]: gold records require annotation_phase=ADJUDICATED"],
@@ -135,6 +161,31 @@ def test_phase_a_rejects_axis_or_candidate_leakage() -> None:
     row["qmbd_axis_code"] = "T"
     errors = validate_payload(payload, _schema())
     assert errors
+
+
+def test_revealed_phases_require_axis_and_fit() -> None:
+    payload = json.loads(
+        (FIXTURES / "abrp_gold_corpus_valid_phase_a.json").read_text(encoding="utf-8")
+    )
+    row = payload["records"][0]
+    row["sector"] = "maritime_transport"
+    row["axis_revealed_phase_B"] = True
+    for phase in ("B_REVEALED", "ADJUDICATED"):
+        payload["annotation_phase"] = phase
+        _assert_semantic_errors(
+            payload,
+            [
+                "records[0]: revealed phases require QMBD axis",
+                "records[0]: revealed phases require axis_fit",
+            ],
+        )
+        row["qmbd_axis_group"], row["qmbd_axis_code"] = "MARITIME", "T"
+        _assert_semantic_errors(
+            payload, ["records[0]: revealed phases require axis_fit"]
+        )
+        row["axis_fit"] = "fit"
+        _assert_semantic_errors(payload, [])
+        row["qmbd_axis_group"], row["qmbd_axis_code"], row["axis_fit"] = "", "", ""
 
 
 def test_qmbd_axis_name_code_pair_is_coupled() -> None:
@@ -250,6 +301,26 @@ def test_validated_capability_requires_all_minimum_abrp_components() -> None:
         payload = json.loads(json.dumps(source))
         payload["records"][0][field] = ""
         assert validate_payload(payload, _schema()), field
+
+
+def test_validated_capability_rejects_whitespace_only_components() -> None:
+    payload = json.loads(
+        (FIXTURES / "abrp_gold_corpus_valid_phase_a.json").read_text(encoding="utf-8")
+    )
+    schema = _schema()
+    assert validate_payload(payload, schema) == []
+    row = payload["records"][0]
+    for field in (
+        "actor_span", "actor", "primary_action", "action_object_span",
+        "action_object", "transformation_span", "transformation_driver",
+        "affected_relation",
+    ):
+        original = row[field]
+        for value in (" ", "\t\n"):
+            row[field] = value
+            errors = list(Draft202012Validator(schema).iter_errors(payload))
+            assert any(list(error.path)[-1] == field for error in errors), field
+        row[field] = original
 
 
 def test_legacy_qmbd_gold_schema_accepts_omitted_axis_pair() -> None:

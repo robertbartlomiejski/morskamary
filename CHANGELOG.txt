@@ -38,6 +38,7 @@ Reviewer if any
 
 Entries
 Unreleased
+- 2026-12-10 Reject whitespace-only validated ABRP components, check integer-valued float offsets, and require QMBD axis and fit in revealed phases.
 - 2026-12-10 Require the ADJUDICATED annotation phase for gold ABRP records, preventing blind or revealed coder surfaces from being promoted to gold.
 - 2026-12-10 Record the 24 recovered Pilot-v7 evidence IDs with the immutable PR #303 fixture locator and SHA-256 after exact comparison with attached WIP copies. Preserve retrospective, review-required, non-gold and analysis-ineligible status; mark aggregate counts as historical and Phase-A ratings as unavailable. Update codebook and provenance/schema-rejection guards without importing the retired fixture format or changing scientific outputs.
 - 2026-12-10 Merge current main into the existing MOR-15A branch; preserve both changelog histories and reconcile the generated source manifest without changing the ABRP schema, validation rules, non-gold seed metadata, retained scientific outputs or approval requirement.

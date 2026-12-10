@@ -34,15 +34,14 @@ def _semantic_errors(payload: dict[str, Any]) -> list[str]:
 
         text = str(record.get("evidence_text", ""))
         span = str(record.get("exact_evidence_span", ""))
-        start = record.get("span_start")
-        end = record.get("span_end")
-        if isinstance(start, int) and isinstance(end, int):
-            if end <= start or end > len(text):
-                errors.append(f"{prefix}: invalid exact-span offsets")
-            elif text[start:end] != span:
-                errors.append(
-                    f"{prefix}: exact_evidence_span does not match evidence_text offsets"
-                )
+        start = int(record["span_start"])
+        end = int(record["span_end"])
+        if end <= start or end > len(text):
+            errors.append(f"{prefix}: invalid exact-span offsets")
+        elif text[start:end] != span:
+            errors.append(
+                f"{prefix}: exact_evidence_span does not match evidence_text offsets"
+            )
 
         for field in (
             "actor_span",
@@ -97,6 +96,10 @@ def _semantic_errors(payload: dict[str, Any]) -> list[str]:
                 )
             if not str(record.get("sector", "")).strip():
                 errors.append(f"{prefix}: revealed phases require sector")
+            if not record.get("qmbd_axis_group") or not record.get("qmbd_axis_code"):
+                errors.append(f"{prefix}: revealed phases require QMBD axis")
+            if not record.get("axis_fit"):
+                errors.append(f"{prefix}: revealed phases require axis_fit")
 
         if record.get("is_gold") is True:
             if phase != "ADJUDICATED":
