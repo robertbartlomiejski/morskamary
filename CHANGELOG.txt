@@ -1,5 +1,16 @@
 2026-12-10
 Change type fix
+Scope Source-grounded exploratory competence coverage
+Files affected src/gap_model.py run_full_analysis.py tests/test_gap_model.py tests/test_source_grounded_gap_matching.py docs/STATISTICAL_REPORT_METHODOLOGY.md MANIFEST_SOURCES.csv
+Summary Match demand and supply using retained original source fields and checksums, with explicit record and curriculum-fragment locators; generated display labels and credentials cannot supply match evidence.
+Reason Five retained positive matches depended on a generated FAIR/open-science display prefix absent from the source titles and abstracts. Existing exact-ID matching also lacked source-content verification.
+Impact Original-source identity remains available for short names such as GIS, duplicate competence IDs retain evidence-specific outcomes, and source URLs no longer turn logical record numbers into false physical-line anchors. Reports label the result as lexical screening and withhold independently validated H2 supply claims.
+Provenance Retained repository source files only; original titles remain untruncated, curriculum fragments replay to their CSV record, column and fragment index. No provider acquisition, raw-source changes, hypothesis output changes, archive rewrites or human decisions.
+Quality checks Eight essential regressions fail on the original df12b76d implementation; 216 focused tests pass after independent review corrections. Complete branch checks are recorded in the accompanying review evidence.
+Reviewer Codex automated implementation and independent review; content validation and maintainer landing remain separate gates.
+
+2026-12-10
+Change type fix
 Scope Full Analysis successful-run diagnostic retention
 Files affected .github/workflows/full-analysis.yml tests/test_full_analysis_success_artifact.py MANIFEST_SOURCES.csv
 Summary Retain exactly 42 first-static-run generated outputs in successful main/dispatch artifacts for 30 days, after final validation, without copying retained inputs or historical archives.

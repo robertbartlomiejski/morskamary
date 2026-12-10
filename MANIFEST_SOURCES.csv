@@ -1385,6 +1385,7 @@ tests/test_scientific_bridge.py,script,,,,,,test_scientific_bridge,yes
 tests/test_scientific_sources.py,script,,,,,,test_scientific_sources,yes
 tests/test_script_cli.py,script,,,,,,test_script_cli,yes
 tests/test_smoke_scientific_bridge.py,script,,,,,,test_smoke_scientific_bridge,yes
+tests/test_source_grounded_gap_matching.py,script,,,,,,test_source_grounded_gap_matching,yes
 tests/test_stage2_schema.py,script,,,,,,test_stage2_schema,yes
 tests/test_sync_audit.py,script,,,,,,test_sync_audit,yes
 tests/test_validate_csv_bundle.py,script,,,,,,test_validate_csv_bundle,yes
