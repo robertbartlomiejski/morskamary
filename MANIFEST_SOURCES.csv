@@ -28,6 +28,9 @@ file_name,file_type,publisher_or_owner,year,version_or_identifier,licence_or_rig
 .github/workflows/full-analysis.yml,other,,,,,,full_analysis,no
 .github/workflows/full-live-analysis.yml,other,,,,,,full_live_analysis,no
 .github/workflows/mor25-ledger-diagnostic.yml,other,,,,,,mor25_ledger_diagnostic,no
+.github/workflows/mor25-pilot-rehearsal.yml,other,,,,,,mor25_pilot_rehearsal,no
+.github/workflows/mor26-route-audit.yml,other,,,,,,mor26_route_audit,no
+.github/workflows/mor26-runner-acceptance.yml,other,,,,,,mor26_runner_acceptance,no
 .github/workflows/research-api-smoke.yml,other,,,,,,research_api_smoke,no
 .github/workflows/research-pipeline.yml,other,,,,,,research_pipeline,no
 .gitignore,other,,,,,,gitignore,no
@@ -47,10 +50,12 @@ cloudbuild.yaml,other,,,,,,cloudbuild,no
 compose.debug.yaml,other,,,,,,compose_debug,no
 compose.yaml,other,,,,,,compose,no
 config/live_query_protocol.yml,other,,,,,,live_query_protocol,no
+config/mor26_route_dispositions.json,other,,,,,,mor26_route_dispositions,yes
 config/research_provider_policy.yml,other,,,,,,research_provider_policy,no
 config/research_queries.yml,other,,,,,,research_queries,no
 config/research_question_registry.yml,other,,,,,,research_question_registry,no
 config/research_sources.example.yml,other,,,,,,research_sources_example,no
+config/ssl/supabase-prod-ca-2021.crt,other,,,,,,supabase_prod_ca_2021,no
 CONTRIBUTING.md,text,,,,,,CONTRIBUTING,yes
 COPILOT_MCP_SETUP.md,text,,,,,,COPILOT_MCP_SETUP,yes
 data/derived/20250303_emodnethumanactivities_final_2025 — kopia.xlsx,dataset_derived,,,,,,20250303_emodnethumanactivities_final_20,yes
@@ -747,6 +752,8 @@ docs/literature/WG_applications_export_05-01-2026 (1).xlsx,literature,,,,,,WG_ap
 docs/literature/Wyrzucone przez morze_250521_002507.txt,literature,,,,,,Wyrzucone_przez_morze_250521_002507,yes
 docs/LIVE_CUMULATIVE_SCIENTIFIC_DATABASE.md,text,,,,,,LIVE_CUMULATIVE_SCIENTIFIC_DATABASE,yes
 docs/LIVE_REPLICATION_INFRASTRUCTURE.md,text,,,,,,LIVE_REPLICATION_INFRASTRUCTURE,yes
+docs/mor26_cross_runner_acceptance.md,text,,,,,,mor26_cross_runner_acceptance,yes
+docs/MOR26_REVIEW_2026-12-10.md,text,,,,,,MOR26_REVIEW_2026_12_10,yes
 docs/onboarding_new_provider.md,text,,,,,,onboarding_new_provider,yes
 docs/ONE_CLICK_RESEARCH_RUNBOOK.md,text,,,,,,ONE_CLICK_RESEARCH_RUNBOOK,yes
 docs/overview.md,text,,,,,,overview,yes
@@ -1256,8 +1263,11 @@ scripts/Hab - okazuje_241013_210006.txt,script,,,,,,Hab___okazuje_241013_210006,
 scripts/Hab Hein Culture port cities mindset_250108_081453.txt,script,,,,,,Hab_Hein_Culture_port_cities_mindset_250,yes
 scripts/ingest_manual_supporting_sources.py,script,,,,,,ingest_manual_supporting_sources,yes
 scripts/Iscot_240905_142040.txt,script,,,,,,Iscot_240905_142040,yes
+scripts/manage_physical_attempt_budget.py,script,,,,,,manage_physical_attempt_budget,yes
 scripts/Materialnosc w morzu_241217_113623.txt,script,,,,,,Materialnosc_w_morzu_241217_113623,yes
 scripts/mor25_ledger_diagnostic.py,script,,,,,,mor25_ledger_diagnostic,yes
+scripts/mor25_openalex_pilot.py,script,,,,,,mor25_openalex_pilot,yes
+scripts/mor26_runner_fixture.py,script,,,,,,mor26_runner_fixture,yes
 scripts/pip install pypdf.txt,script,,,,,,pip_install_pypdf,yes
 scripts/Port Animal-Human Relation_241026_074847.txt,script,,,,,,Port_Animal_Human_Relation_241026_074847,yes
 scripts/prepare_live_acquisition_plan.py,script,,,,,,prepare_live_acquisition_plan,yes
@@ -1267,6 +1277,7 @@ scripts/prompt ioanis 12_02 18_58 Gemini.txt,script,,,,,,prompt_ioanis_12_02_18_
 scripts/Prompt Ioanis and Cocco.txt,script,,,,,,Prompt_Ioanis_and_Cocco,yes
 scripts/README.txt,script,,,,,,README,yes
 scripts/README_WHATTODO IN LIZBONA 2026 NEW.txt,script,,,,,,README_WHATTODO_IN_LIZBONA_2026_NEW,yes
+scripts/retain_failed_acquisition.py,script,,,,,,retain_failed_acquisition,yes
 scripts/revalidate_historical_outputs.py,script,,,,,,revalidate_historical_outputs,yes
 scripts/run_cloudbuild_research_full.ps1,script,,,,,,run_cloudbuild_research_full,no
 scripts/run_cloudbuild_research_full.sh,script,,,,,,run_cloudbuild_research_full,no
@@ -1287,6 +1298,8 @@ SECURITY.md,text,,,,,,SECURITY,yes
 security/security-checklist.md,text,,,,,,security_checklist,yes
 SESSION_SUMMARY.md,text,,,,,,SESSION_SUMMARY,yes
 setup_one_click.ps1,other,,,,,,setup_one_click,no
+sql/mor26_private_attempt_ledger.sql,other,,,,,,mor26_private_attempt_ledger,no
+sql/mor26_private_attempt_roles.sql,other,,,,,,mor26_private_attempt_roles,no
 src/__init__.py,script,,,,,,init,yes
 src/axis_classifier.py,script,,,,,,axis_classifier,yes
 src/competence_mapper.py,script,,,,,,competence_mapper,yes
@@ -1303,6 +1316,10 @@ src/nlp_reliability/deduplication.py,script,,,,,,deduplication,yes
 src/nlp_reliability/source_coverage.py,script,,,,,,source_coverage,yes
 src/nlp_reliability/triangulation.py,script,,,,,,triangulation,yes
 src/scientific_sources/__init__.py,script,,,,,,init,yes
+src/scientific_sources/attempt_audit_validator.py,script,,,,,,attempt_audit_validator,yes
+src/scientific_sources/attempt_budget.py,script,,,,,,attempt_budget,yes
+src/scientific_sources/attempt_postgres_ledger.py,script,,,,,,attempt_postgres_ledger,yes
+src/scientific_sources/attempt_route_inventory.py,script,,,,,,attempt_route_inventory,yes
 src/scientific_sources/base.py,script,,,,,,base,yes
 src/scientific_sources/crossref.py,script,,,,,,crossref,yes
 src/scientific_sources/cumulative_scientific_database.py,script,,,,,,cumulative_scientific_database,yes
@@ -1318,6 +1335,7 @@ src/scientific_sources/performative_demand_analysis.py,script,,,,,,performative_
 src/scientific_sources/provenance.py,script,,,,,,provenance,yes
 src/scientific_sources/publication_readiness.py,script,,,,,,publication_readiness,yes
 src/scientific_sources/research_question_registry.py,script,,,,,,research_question_registry,yes
+src/scientific_sources/retrieval_trace.py,script,,,,,,retrieval_trace,yes
 src/scientific_sources/schema_v2_identity.py,script,,,,,,schema_v2_identity,yes
 src/scientific_sources/scival.py,script,,,,,,scival,yes
 src/scientific_sources/source_registry.py,script,,,,,,source_registry,yes
@@ -1327,6 +1345,7 @@ src/utils.py,script,,,,,,utils,yes
 TEST_COVERAGE_IMPROVEMENTS.md,text,,,,,,TEST_COVERAGE_IMPROVEMENTS,yes
 TEST_COVERAGE_REPORT.md,text,,,,,,TEST_COVERAGE_REPORT,yes
 tests/__init__.py,script,,,,,,init,yes
+tests/conftest.py,script,,,,,,conftest,yes
 tests/fixtures/abrp_gold_corpus_invalid_no_action.json,other,,,,,,abrp_gold_corpus_invalid_no_action_fixture,yes
 tests/fixtures/abrp_gold_corpus_valid_phase_a.json,other,,,,,,abrp_gold_corpus_valid_phase_a_fixture,yes
 tests/fixtures/blue_social_competences_sample.csv,dataset_derived,,,,,,blue_social_competences_sample,yes
@@ -1335,8 +1354,12 @@ tests/fixtures/empty_competences.csv,dataset_derived,,,,,,empty_competences,yes
 tests/fixtures/invalid_competences.csv,dataset_derived,,,,,,invalid_competences,yes
 tests/fixtures/sample_competences.csv,dataset_derived,,,,,,sample_competences,yes
 tests/fixtures/sample_competences.xlsx,dataset_raw,,,,,,sample_competences,yes
+tests/postgres_test_support.py,script,,,,,,postgres_test_support,yes
 tests/test_abrp_gold_corpus_schema.py,script,,,,,,test_abrp_gold_corpus_schema,yes
 tests/test_archive_run_outputs.py,script,,,,,,test_archive_run_outputs,yes
+tests/test_attempt_audit_review_regressions.py,script,,,,,,test_attempt_audit_review_regressions,yes
+tests/test_attempt_governor_bindings.py,script,,,,,,test_attempt_governor_bindings,yes
+tests/test_attempt_response_lifecycle.py,script,,,,,,test_attempt_response_lifecycle,yes
 tests/test_axis_classifier.py,script,,,,,,test_axis_classifier,yes
 tests/test_bootstrap_ps1_syntax.py,script,,,,,,test_bootstrap_ps1_syntax,yes
 tests/test_build_cross_run_evidence_index.py,script,,,,,,test_build_cross_run_evidence_index,yes
@@ -1382,11 +1405,22 @@ tests/test_live_query_protocol.py,script,,,,,,test_live_query_protocol,yes
 tests/test_live_run_audit.py,script,,,,,,test_live_run_audit,yes
 tests/test_load_real_competences.py,script,,,,,,test_load_real_competences,yes
 tests/test_main_entrypoints.py,script,,,,,,test_main_entrypoints,yes
+tests/test_mor25_cross_runner_acceptance.py,script,,,,,,test_mor25_cross_runner_acceptance,yes
 tests/test_mor25_ledger_diagnostic.py,script,,,,,,test_mor25_ledger_diagnostic,yes
+tests/test_mor26_audit_review_20261210.py,script,,,,,,test_mor26_audit_review_20261210,yes
+tests/test_mor26_failure_retention.py,script,,,,,,test_mor26_failure_retention,yes
+tests/test_mor26_ledger_review_20261210.py,script,,,,,,test_mor26_ledger_review_20261210,yes
+tests/test_mor26_partial_review_20261210.py,script,,,,,,test_mor26_partial_review_20261210,yes
+tests/test_mor26_postgres_provisioning.py,script,,,,,,test_mor26_postgres_provisioning,yes
+tests/test_mor26_review_contract.py,script,,,,,,test_mor26_review_contract,yes
+tests/test_mor26_runner_overlap.py,script,,,,,,test_mor26_runner_overlap,yes
+tests/test_mor26_security_contract.py,script,,,,,,test_mor26_security_contract,yes
+tests/test_mor26_tls_control.py,script,,,,,,test_mor26_tls_control,yes
 tests/test_nlp_reliability.py,script,,,,,,test_nlp_reliability,yes
 tests/test_openalex_provider.py,script,,,,,,test_openalex_provider,yes
 tests/test_pagination.py,script,,,,,,test_pagination,yes
 tests/test_performative_demand_analysis.py,script,,,,,,test_performative_demand_analysis,yes
+tests/test_physical_attempt_budget.py,script,,,,,,test_physical_attempt_budget,yes
 tests/test_pipeline_matrix.py,script,,,,,,test_pipeline_matrix,yes
 tests/test_pre_acquisition_assertion.py,script,,,,,,test_pre_acquisition_assertion,yes
 tests/test_prepare_live_acquisition_plan.py,script,,,,,,test_prepare_live_acquisition_plan,yes
@@ -1396,6 +1430,7 @@ tests/test_publication_cumulative_database.py,script,,,,,,test_publication_cumul
 tests/test_research_queries_config.py,script,,,,,,test_research_queries_config,yes
 tests/test_research_question_registry.py,script,,,,,,test_research_question_registry,yes
 tests/test_research_support_scripts.py,script,,,,,,test_research_support_scripts,yes
+tests/test_retrieval_trace.py,script,,,,,,test_retrieval_trace,yes
 tests/test_revalidate_historical_outputs.py,script,,,,,,test_revalidate_historical_outputs,yes
 tests/test_run_full_analysis.py,script,,,,,,test_run_full_analysis,yes
 tests/test_run_research_api_full_sh_mode.py,script,,,,,,test_run_research_api_full_sh_mode,yes
