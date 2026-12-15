@@ -6,6 +6,7 @@ file_name,file_type,publisher_or_owner,year,version_or_identifier,licence_or_rig
 .flake8,other,,,,,,flake8,no
 .gitattributes,other,,,,,,gitattributes,no
 .github/add-competence.prompt.md,text,,,,,,add_competence_prompt,yes
+.github/CODEOWNERS,other,,,,,,CODEOWNERS,no
 .github/competence-domain.instructions.md,text,,,,,,competence_domain_instructions,yes
 .github/copilot-instructions.md,text,,,,,,copilot_instructions,yes
 .github/dependabot.yml,other,,,,,,dependabot,no
@@ -29,6 +30,8 @@ file_name,file_type,publisher_or_owner,year,version_or_identifier,licence_or_rig
 .github/workflows/full-live-analysis.yml,other,,,,,,full_live_analysis,no
 .github/workflows/mor25-ledger-diagnostic.yml,other,,,,,,mor25_ledger_diagnostic,no
 .github/workflows/mor25-pilot-rehearsal.yml,other,,,,,,mor25_pilot_rehearsal,no
+.github/workflows/mor26-environment-audit.yml,other,,,,,,mor26_environment_audit,no
+.github/workflows/mor26-gate-canary.yml,other,,,,,,mor26_gate_canary,no
 .github/workflows/mor26-route-audit.yml,other,,,,,,mor26_route_audit,no
 .github/workflows/mor26-runner-acceptance.yml,other,,,,,,mor26_runner_acceptance,no
 .github/workflows/research-api-smoke.yml,other,,,,,,research_api_smoke,no
@@ -50,6 +53,7 @@ cloudbuild.yaml,other,,,,,,cloudbuild,no
 compose.debug.yaml,other,,,,,,compose_debug,no
 compose.yaml,other,,,,,,compose,no
 config/live_query_protocol.yml,other,,,,,,live_query_protocol,no
+config/mor26_environment_policy.json,other,,,,,,mor26_environment_policy,yes
 config/mor26_route_dispositions.json,other,,,,,,mor26_route_dispositions,yes
 config/research_provider_policy.yml,other,,,,,,research_provider_policy,no
 config/research_queries.yml,other,,,,,,research_queries,no
@@ -702,6 +706,7 @@ docs/COPILOT_CLOUD_AGENT_SETUP.md,text,,,,,,COPILOT_CLOUD_AGENT_SETUP,yes
 docs/CROSS_RUN_EVIDENCE_CODEBOOK.md,text,,,,,,CROSS_RUN_EVIDENCE_CODEBOOK,yes
 docs/CUMULATIVE_DATABASE_METHODOLOGY.md,text,,,,,,CUMULATIVE_DATABASE_METHODOLOGY,yes
 docs/DATA_RELEASE_POLICY.md,text,,,,,,DATA_RELEASE_POLICY,yes
+docs/evidence/mor26-environment-baseline-2026-12-15.json,other,,,,,,mor26_environment_baseline_2026_12_15,yes
 docs/GOOGLE_CLOUD_BUILD_OPTIONAL_SETUP.md,text,,,,,,GOOGLE_CLOUD_BUILD_OPTIONAL_SETUP,yes
 docs/licensing_and_compliance.md,text,,,,,,licensing_and_compliance,yes
 docs/literature/(Posthumanities) Timothy Morton - Hyperobjects_ Philosophy and Ecology after the End of the World-University of Minnesota Press (2013).txt,literature,,,,,,Posthumanities__Timothy_Morton___Hyperob,yes
@@ -753,6 +758,7 @@ docs/literature/Wyrzucone przez morze_250521_002507.txt,literature,,,,,,Wyrzucon
 docs/LIVE_CUMULATIVE_SCIENTIFIC_DATABASE.md,text,,,,,,LIVE_CUMULATIVE_SCIENTIFIC_DATABASE,yes
 docs/LIVE_REPLICATION_INFRASTRUCTURE.md,text,,,,,,LIVE_REPLICATION_INFRASTRUCTURE,yes
 docs/mor26_cross_runner_acceptance.md,text,,,,,,mor26_cross_runner_acceptance,yes
+docs/mor26_environment_protection.md,text,,,,,,mor26_environment_protection,yes
 docs/MOR26_REVIEW_2026-12-10.md,text,,,,,,MOR26_REVIEW_2026_12_10,yes
 docs/onboarding_new_provider.md,text,,,,,,onboarding_new_provider,yes
 docs/ONE_CLICK_RESEARCH_RUNBOOK.md,text,,,,,,ONE_CLICK_RESEARCH_RUNBOOK,yes
@@ -1267,6 +1273,7 @@ scripts/manage_physical_attempt_budget.py,script,,,,,,manage_physical_attempt_bu
 scripts/Materialnosc w morzu_241217_113623.txt,script,,,,,,Materialnosc_w_morzu_241217_113623,yes
 scripts/mor25_ledger_diagnostic.py,script,,,,,,mor25_ledger_diagnostic,yes
 scripts/mor25_openalex_pilot.py,script,,,,,,mor25_openalex_pilot,yes
+scripts/mor26_acceptance_guard.py,script,,,,,,mor26_acceptance_guard,yes
 scripts/mor26_runner_fixture.py,script,,,,,,mor26_runner_fixture,yes
 scripts/pip install pypdf.txt,script,,,,,,pip_install_pypdf,yes
 scripts/Port Animal-Human Relation_241026_074847.txt,script,,,,,,Port_Animal_Human_Relation_241026_074847,yes
@@ -1293,6 +1300,7 @@ scripts/validate_manual_sources_gatekeeper.py,script,,,,,,validate_manual_source
 scripts/validate_research_question_registry.py,script,,,,,,validate_research_question_registry,yes
 scripts/validate_research_source_outputs.py,script,,,,,,validate_research_source_outputs,yes
 scripts/validate_run_archive_integrity.py,script,,,,,,validate_run_archive_integrity,yes
+scripts/verify_mor26_environment_policy.py,script,,,,,,verify_mor26_environment_policy,yes
 scripts/Wyrzucone przez morze_250521_002507.txt,script,,,,,,Wyrzucone_przez_morze_250521_002507,yes
 SECURITY.md,text,,,,,,SECURITY,yes
 security/security-checklist.md,text,,,,,,security_checklist,yes
@@ -1407,7 +1415,9 @@ tests/test_load_real_competences.py,script,,,,,,test_load_real_competences,yes
 tests/test_main_entrypoints.py,script,,,,,,test_main_entrypoints,yes
 tests/test_mor25_cross_runner_acceptance.py,script,,,,,,test_mor25_cross_runner_acceptance,yes
 tests/test_mor25_ledger_diagnostic.py,script,,,,,,test_mor25_ledger_diagnostic,yes
+tests/test_mor26_acceptance_guard.py,script,,,,,,test_mor26_acceptance_guard,yes
 tests/test_mor26_audit_review_20261210.py,script,,,,,,test_mor26_audit_review_20261210,yes
+tests/test_mor26_environment_policy.py,script,,,,,,test_mor26_environment_policy,yes
 tests/test_mor26_failure_retention.py,script,,,,,,test_mor26_failure_retention,yes
 tests/test_mor26_ledger_review_20261210.py,script,,,,,,test_mor26_ledger_review_20261210,yes
 tests/test_mor26_partial_review_20261210.py,script,,,,,,test_mor26_partial_review_20261210,yes
@@ -1416,6 +1426,7 @@ tests/test_mor26_review_contract.py,script,,,,,,test_mor26_review_contract,yes
 tests/test_mor26_runner_overlap.py,script,,,,,,test_mor26_runner_overlap,yes
 tests/test_mor26_security_contract.py,script,,,,,,test_mor26_security_contract,yes
 tests/test_mor26_tls_control.py,script,,,,,,test_mor26_tls_control,yes
+tests/test_mor26_workflow_protection.py,script,,,,,,test_mor26_workflow_protection,yes
 tests/test_nlp_reliability.py,script,,,,,,test_nlp_reliability,yes
 tests/test_openalex_provider.py,script,,,,,,test_openalex_provider,yes
 tests/test_pagination.py,script,,,,,,test_pagination,yes

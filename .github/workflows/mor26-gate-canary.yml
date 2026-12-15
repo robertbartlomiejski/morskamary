@@ -1,0 +1,131 @@
+# Safe administrative probe: no candidate checkout, PostgreSQL DSN, or scientific-provider code.
+name: MOR-26 native gate canary (MARKER ONLY)
+run-name: MOR-26 native gate marker; controller ${{ github.workflow_sha }}
+on:
+  workflow_dispatch: null
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&
+      github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski'
+      && github.run_attempt == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          path: controller
+      - name: Read current policy and bind this fresh dispatch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |-
+          python3 controller/scripts/mor26_acceptance_guard.py --phase preflight --mode canary \
+            --policy controller/config/mor26_environment_policy.json \
+            --manifest "$RUNNER_TEMP/mor26-manifest.json" \
+            --output "$RUNNER_TEMP/mor26-preflight.json"
+      - name: Seal the immutable dispatch manifest
+        id: manifest
+        shell: python
+        run: |
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"]) / "mor26-manifest.json"
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"manifest_sha256={digest}\n")
+          manifest = json.loads(path.read_text(encoding="utf-8"))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("## MOR-26 approval boundary\n\n")
+              summary.write(f"Controller: `{os.environ['GITHUB_WORKFLOW_SHA']}`\n\n")
+              summary.write(f"Candidate: `{manifest.get('candidate_sha') or 'marker only'}`\n\n")
+              summary.write(f"Manifest SHA256: `{digest}`\n\n")
+              summary.write("Approval covers this run and immutable manifest. A new head requires a fresh dispatch.\n")
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ always() }}
+        with:
+          name: mor26-dispatch-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/mor26-manifest.json
+            ${{ runner.temp }}/mor26-preflight.json
+          if-no-files-found: error
+  native-gate:
+    needs:
+      - preflight
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&
+      github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski'
+      && github.run_attempt == '1' && needs.preflight.result == 'success' }}
+    environment: mor26-acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          path: controller
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: mor26-dispatch-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mor26-control
+      - name: Recheck current head, protection and native approval before candidate code
+        id: approval
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MANIFEST_SHA256: ${{ needs.preflight.outputs.manifest_sha256 }}
+        run: |-
+          python3 controller/scripts/mor26_acceptance_guard.py --phase approved --mode canary \
+            --policy controller/config/mor26_environment_policy.json \
+            --manifest "$RUNNER_TEMP/mor26-control/mor26-manifest.json" \
+            --manifest-sha256 "$MANIFEST_SHA256" \
+            --output "$RUNNER_TEMP/mor26-guard-native-canary.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ always() }}
+        id: approval-evidence
+        with:
+          name: mor26-native-approval-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mor26-guard-native-canary.json
+          if-no-files-found: error
+      - name: Write a nonsensitive marker after the native approval
+        shell: python
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          payload = {"schema": "mor26_gate_marker/1", "marker": "MOR26_NATIVE_GATE_OBSERVED",
+                     "run_id": os.environ["GITHUB_RUN_ID"], "run_attempt": 1,
+                     "controller_sha": os.environ["GITHUB_WORKFLOW_SHA"],
+                     "shared_postgres_acceptance": "NOT_EXECUTED"}
+          (Path(os.environ["RUNNER_TEMP"]) / "mor26-marker.json").write_text(
+              json.dumps(payload, sort_keys=True) + "\n", encoding="utf-8")
+          print("MOR26_NATIVE_GATE_OBSERVED; PostgreSQL acceptance was not executed")
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ always() }}
+        with:
+          name: mor26-native-gate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mor26-marker.json
+          if-no-files-found: error
+  canary-status:
+    if: ${{ always() }}
+    needs:
+      - preflight
+      - native-gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require a fresh, completed native-gate observation
+        env:
+          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
+          MARKER_RESULT: ${{ needs.native-gate.result }}
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != "1" || "$PREFLIGHT_RESULT" != "success" || "$MARKER_RESULT" != "success" ]]; then
+            echo "::error::Native gate observation is incomplete; a rerun or skipped job cannot pass."
+            exit 1
+          fi
+          echo "NATIVE_GATE_OBSERVED; inspect the separate automated policy result in the guard artifact."

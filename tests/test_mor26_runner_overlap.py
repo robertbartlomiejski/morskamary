@@ -181,7 +181,8 @@ def test_actual_workflow_verifier_requires_contention_beyond_correct_counts(tmp_
     workflow = yaml.safe_load((
         repo_root / ".github/workflows/mor26-runner-acceptance.yml"
     ).read_text(encoding="utf-8"))
-    verify = next(step["run"] for step in workflow["jobs"]["verify"]["steps"] if "run" in step)
+    verify = next(step["run"] for step in workflow["jobs"]["verify"]["steps"]
+                  if step.get("name") == "Validate evidence from the exact PR HEAD and run")
     head = _write_workflow_evidence(tmp_path, overlap=overlap, tls_control=tls_control)
     script = tmp_path / "runner-temp-script.py"
     script.write_text(verify, encoding="utf-8")

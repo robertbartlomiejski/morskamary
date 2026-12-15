@@ -56,27 +56,23 @@ quota. Production ledger reservations remain append-only.
 
 ### Review before environment secrets are released
 
-The four jobs using `mor26-acceptance` require a same-repository PR by the
-maintainer and check both `github.actor` and `github.triggering_actor` against
-the maintainer account. The credential-free route audit also runs separately
-for every Python source in the inventory's root, `src/` and `scripts/` scan
-scope, including a change to a previously dispositioned blob.
+Shared acceptance is dispatched from protected `main` for an explicitly
+reviewed full candidate SHA. Ordinary PR route/outage checks and disposable
+PostgreSQL rehearsal remain credential-free. The trusted controller pins its
+own checkout separately and verifies current policy, candidate identity and
+the native approval receipt before any protected job executes candidate code.
+Each protected job and the aggregate reject partial or complete reruns.
 
-The actor checks are additional restrictions; the repository administrator
-must configure required reviewers on the `mor26-acceptance` environment so a
-new head is reviewed before any job receives environment secrets. Review the
-exact workflow and source SHA. Environment protection is configured outside
-this repository: a PR can change its own workflow, so an in-file guard cannot
-establish that external protection. If administrator actions must follow the
-same approval requirement, disable administrator bypass as well. See
-[GitHub's environment configuration](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
-and [deployment review](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments).
+Follow [the environment protection procedure](mor26_environment_protection.md)
+for enrollment, native reviewer/bypass/ref settings, daily readout, canary and
+completion evidence. Actor guards, a policy file and passing fixture tests do
+not establish server protection. Missing critical API data yields `UNKNOWN`
+and blocks credentials. A marker-only gate proof, administrative protection
+and shared PostgreSQL acceptance are three separately reported results.
 
-The December 4 review confirmed the earlier actor-only gap in this workflow.
-It did **not** independently confirm the environment's current reviewer or
-bypass settings: the available managed GitHub connection does not expose
-environment administration. The corresponding review item remains open
-until an administrator verifies and, if necessary, applies these settings.
+The historical December 4 review did not independently verify the native
+settings. Its open administrative item requires actual dated readback and
+gate evidence; this procedural change alone does not close it.
 
 ## Runtime TLS in the hosted acceptance fixture
 

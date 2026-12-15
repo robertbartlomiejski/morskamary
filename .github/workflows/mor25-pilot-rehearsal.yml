@@ -15,6 +15,12 @@ on:
       - "tests/test_mor26_postgres_provisioning.py"
       - "tests/test_mor26_ledger_review_20261210.py"
       - "sql/mor26_private_attempt*.sql"
+      - "scripts/mor26_*.py"
+      - "scripts/verify_mor26_environment_policy.py"
+      - "config/mor26_environment_policy.json"
+      - "config/mor26_route_dispositions.json"
+      - "tests/test_mor26_*.py"
+      - ".github/workflows/mor26-*.yml"
 
 permissions:
   contents: read

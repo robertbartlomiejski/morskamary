@@ -497,12 +497,14 @@ def test_readonly_tls_metadata_accepts_separate_backend_hop_observation():
 
 def test_workflow_binds_all_runners_to_pinned_ca_and_preserves_import_path():
     workflow = yaml.safe_load((ROOT / ".github/workflows/mor26-runner-acceptance.yml").read_text())
-    paths = workflow.get("on", workflow.get(True))["pull_request"]["paths"]
+    assert set(workflow.get("on", workflow.get(True))) == {"workflow_dispatch"}
+    ordinary = yaml.safe_load((ROOT / ".github/workflows/mor26-route-audit.yml").read_text())
+    paths = ordinary.get("on", ordinary.get(True))["pull_request"]["paths"]
     assert "config/ssl/supabase-prod-ca-2021.crt" in paths
-    assert "tests/test_mor26_tls_control.py" in paths
+    assert "tests/test_mor26_*.py" in paths
     for job in ("runner-a", "runner-b", "race", "provider-ceiling"):
         assert workflow["jobs"][job]["env"]["MOR26_ACCEPTANCE_SSLROOTCERT"] == (
-            "${{ github.workspace }}/config/ssl/supabase-prod-ca-2021.crt"
+            "${{ github.workspace }}/controller/config/ssl/supabase-prod-ca-2021.crt"
         )
         assert workflow["jobs"][job]["timeout-minutes"] <= 5
     assert workflow["jobs"]["verify"]["env"]["PYTHONPATH"] == "${{ github.workspace }}"
