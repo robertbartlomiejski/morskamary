@@ -6,6 +6,7 @@ on:
 permissions:
   contents: read
   actions: read
+cache-mode: none
 jobs:
   preflight:
     if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&

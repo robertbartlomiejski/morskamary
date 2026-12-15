@@ -160,6 +160,15 @@ Each guard also requires current `main` to equal the dispatched controller SHA.
 Any later update of `main`, even an unrelated one, requires a fresh dispatch;
 this prevents continued use of a superseded controller or policy.
 
+The acceptance, canary and environment-audit workflows explicitly set
+`cache-mode: none`. GitHub enforces this on the issued cache token; neither
+cache restoration nor creation is permitted. Removing a cache action or
+restricting `GITHUB_TOKEN` alone would not remove the cache-write capability
+normally granted to a `workflow_dispatch` run. The workflow contract rejects
+missing restrictions and job-level overrides that widen cache access, including
+on newly added jobs. This also covers candidate route/outage checks that execute
+before native approval, without requiring credentials for ordinary PR checks.
+
 ## Daily read and marker-only gate proof
 
 `mor26-environment-audit.yml` provides daily scheduled and manual metadata
@@ -200,6 +209,15 @@ Continuous protection additionally requires this controller on protected
 review thread merely because code or fixture tests pass. PostgreSQL DSN repair
 and provenance-column migration have their own acceptance track.
 
+Tool compatibility must be reported separately. As checked on 15 December 2026,
+the latest actionlint release, v1.7.12, does not recognize the documented
+`cache-mode` key: it reports one unsupported-key finding in each of the three
+restricted workflows. The inspected CodeQL cache-poisoning model also derives
+cache-write access from the trigger without reading this key. Keep these
+diagnostics visible, verify the hosted result on the current PR head, and retain
+the native restriction; do not describe the local lint run as fully passing or
+silence the finding merely to produce a green badge.
+
 ## Primary references
 
 - [Environment configuration](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
@@ -208,3 +226,7 @@ and provenance-column migration have their own acceptance track.
 - [Deployment branch policy pagination](https://docs.github.com/en/rest/deployments/branch-policies#list-deployment-branch-policies)
 - [Workflow review history](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run)
 - [Secret metadata permissions](https://docs.github.com/en/rest/actions/secrets#list-environment-secrets)
+- [Cache token access modes](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#cache-mode)
+- [Cache scope and trigger defaults](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#controlling-cache-access-with-cache-mode)
+- [CodeQL cache-write trigger model inspected on 15 December 2026](https://github.com/github/codeql/blob/main/actions/ql/lib/codeql/actions/security/CachePoisoningQuery.qll)
+- [Actionlint v1.7.12 release](https://github.com/rhysd/actionlint/releases/tag/v1.7.12)

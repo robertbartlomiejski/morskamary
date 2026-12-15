@@ -1,6 +1,7 @@
 """Discover credential jobs and exercise the real workflow failure aggregators.
 
-This contract covers the named environment and known acceptance credential names.
+This contract covers administrative cache scope, the named environment and known
+acceptance credential names.
 It does not prove that no secret has been copied under an unknown alias.
 """
 import copy
@@ -65,6 +66,15 @@ def _clauses(expression):
 
 def protection_errors(workflows):
     errors = []
+    # Cache tokens have capabilities independent of GITHUB_TOKEN permissions.
+    # Apply this to all jobs, including those without an environment or DSN.
+    for path in (CONTROLLER, CANARY, AUDIT):
+        workflow = workflows.get(path, {})
+        if workflow.get("cache-mode") != "none":
+            errors.append(f"{path}: workflow cache access must be explicitly disabled")
+        for name, job in workflow.get("jobs", {}).items():
+            if job.get("cache-mode", "none") != "none":
+                errors.append(f"{path}:{name}: job cannot widen cache access")
     for path, name, job in protected_jobs(workflows):
         workflow = workflows[path]
         prefix = f"{path}:{name}"
@@ -188,6 +198,36 @@ def test_repository_discovers_and_protects_every_acceptance_job():
     workflows = load_workflows()
     assert list(protected_jobs(workflows)), "No protected jobs were discovered"
     assert protection_errors(workflows) == []
+
+
+@pytest.mark.parametrize("path", [CONTROLLER, CANARY, AUDIT])
+@pytest.mark.parametrize("mode", [None, "read", "write", "write-only"])
+def test_cache_contract_rejects_missing_or_widened_workflow_scope(path, mode):
+    workflows = copy.deepcopy(load_workflows())
+    if mode is None:
+        del workflows[path]["cache-mode"]
+    else:
+        workflows[path]["cache-mode"] = mode
+    assert f"{path}: workflow cache access must be explicitly disabled" in protection_errors(workflows)
+
+
+@pytest.mark.parametrize("path", [CONTROLLER, CANARY, AUDIT])
+@pytest.mark.parametrize("mode", [None, "read", "write", "write-only", "${{ inputs.cache_mode }}"])
+def test_cache_contract_discovers_new_credential_free_job_overrides(path, mode):
+    workflows = copy.deepcopy(load_workflows())
+    workflows[path]["jobs"]["new-credential-free-job"] = {
+        "runs-on": "ubuntu-latest", "cache-mode": mode, "steps": [{"run": "echo marker"}],
+    }
+    assert f"{path}:new-credential-free-job: job cannot widen cache access" in protection_errors(workflows)
+
+
+def test_cache_contract_checks_existing_preapproval_candidate_jobs():
+    for name in ("route-audit", "outage-fail-closed"):
+        workflows = copy.deepcopy(load_workflows())
+        job = workflows[CONTROLLER]["jobs"][name]
+        assert "environment" not in job and not _mentions_credentials(job)
+        job["cache-mode"] = "write"
+        assert f"{CONTROLLER}:{name}: job cannot widen cache access" in protection_errors(workflows)
 
 
 @pytest.mark.parametrize("mutation", [
