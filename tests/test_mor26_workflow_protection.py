@@ -10,6 +10,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import sys
 
 import pytest
 import yaml
@@ -228,6 +229,21 @@ def test_cache_contract_checks_existing_preapproval_candidate_jobs():
         assert "environment" not in job and not _mentions_credentials(job)
         job["cache-mode"] = "write"
         assert f"{CONTROLLER}:{name}: job cannot widen cache access" in protection_errors(workflows)
+
+
+def test_outage_fixture_imports_candidate_on_fresh_runner(tmp_path):
+    job = load_workflows()[CONTROLLER]["jobs"]["outage-fail-closed"]
+    assert job["env"]["PYTHONPATH"] == "${{ github.workspace }}/candidate"
+    env = {**os.environ, "PYTHONPATH": str(ROOT)}
+    command = [
+        sys.executable, "-S", "scripts/mor26_runner_fixture.py", "--phase", "outage",
+        "--acquisition-id", "mor26-test", "--head", "0" * 40, "--output", str(tmp_path / "outage.json"),
+    ]
+    result = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    evidence = json.loads((tmp_path / "outage.json").read_text(encoding="utf-8"))
+    assert evidence["unavailable_store_denied"] is True
+    assert evidence["fake_dispatches"] == 0
 
 
 @pytest.mark.parametrize("mutation", [

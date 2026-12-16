@@ -212,8 +212,9 @@ def verify_prerequisites(
 ) -> list[dict[str, Any]]:
     """Use the newest matching run, including failed/pending replacements.
 
-    A successful workflow conclusion alone is insufficient: each job in its
-    latest attempt must have executed successfully, with complete pagination.
+    A successful workflow conclusion alone is insufficient: every job in the
+    first attempt must have executed successfully, with complete pagination.
+    Reruns are rejected because their job inventory may be incomplete.
     """
     prefix = f"/repos/{identity['repository']}/actions"
     receipts = []
@@ -252,6 +253,7 @@ def verify_prerequisites(
         _require(_text(current, "status", "prerequisite_run") == "completed"
                  and _text(current, "conclusion", "prerequisite_run") == "success", "prerequisite_not_success")
         attempt = _integer(current, "run_attempt", "prerequisite_run")
+        _require(attempt == 1, "prerequisite_rerun_forbidden")
         jobs = client.paginate(f"{prefix}/runs/{current['id']}/attempts/{attempt}/jobs?per_page=100", "jobs")
         _require(bool(jobs), "prerequisite_jobs_missing", "UNKNOWN")
         for value in jobs:

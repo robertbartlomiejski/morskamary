@@ -131,7 +131,8 @@ package supports the owner's broader confirmation.
    and its full 40-character candidate SHA. The run title and preflight evidence
    identify both. The preflight checks the live PR head, owner, repository,
    actor, triggering actor, dispatch identity and successful prerequisite
-   workflows. It rejects missing/skipped/failed prerequisites.
+   workflows. It rejects missing/skipped/failed prerequisites and any
+   prerequisite run with a rerun attempt; start a fresh PR workflow run instead.
 3. Check out the trusted controller at `github.workflow_sha`. Its policy and
    guard remain separate from the candidate directory. The preflight manifest
    binds the controller SHA, candidate SHA, PR, run ID/attempt, environment ID,

@@ -212,6 +212,23 @@ def test_successful_workflow_cannot_hide_a_non_successful_required_job(conclusio
     assert manifest is None
 
 
+@pytest.mark.parametrize("phase", ["preflight", "approved"])
+def test_partial_prerequisite_rerun_cannot_hide_a_skipped_job(phase):
+    policy, client, context = scenario()
+    _, manifest = run_guard(policy, client, context)
+    original_jobs = client.lists[PREFIX + "/actions/runs/1020/attempts/1/jobs?per_page=100", "jobs"]
+    original_jobs.append({**copy.deepcopy(original_jobs[0]), "id": 3000, "conclusion": "skipped"})
+    client.responses[PREFIX + "/actions/runs/1020"]["run_attempt"] = 2
+    client.lists[PREFIX + "/actions/runs/1020/attempts/2/jobs?per_page=100", "jobs"] = [
+        {**copy.deepcopy(original_jobs[0]), "run_attempt": 2},
+    ]
+    report, new_manifest = run_guard(policy, client, context, phase=phase, manifest=manifest)
+    assert report["status"] == "FAIL"
+    assert report["reason"] == "prerequisite_rerun_forbidden"
+    assert new_manifest is None
+    assert PREFIX + "/actions/runs/1020/attempts/2/jobs?per_page=100" not in client.calls
+
+
 def test_latest_pending_prerequisite_does_not_fall_back_to_older_green_run():
     policy, client, context = scenario()
     runs = client.lists[f"{PREFIX}/actions/workflows/20/runs?event=pull_request&head_sha={CANDIDATE_SHA}&per_page=100",
