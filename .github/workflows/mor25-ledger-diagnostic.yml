@@ -1,5 +1,27 @@
 name: MOR-25 protected ledger read
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      budget_path:
+        description: Repository-relative path to the reviewed budget JSON on this SHA
+        required: true
+        type: string
+      budget_file_sha256:
+        description: SHA-256 of the exact reviewed budget file bytes
+        required: true
+        type: string
+      expected_budget_sha256:
+        description: Approved stable budget SHA-256
+        required: true
+        type: string
+      expected_plan_sha256:
+        description: Approved acquisition plan SHA-256
+        required: true
+        type: string
+      expected_session_role:
+        description: Expected PostgreSQL session role name, not a credential
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
@@ -22,4 +44,9 @@ jobs:
       - name: Read approved authorization
         env:
           ATTEMPT_LEDGER_DSN: ${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}
+          MOR25_BUDGET_PATH: ${{ inputs.budget_path }}
+          MOR25_BUDGET_FILE_SHA256: ${{ inputs.budget_file_sha256 }}
+          MOR25_EXPECTED_BUDGET_SHA256: ${{ inputs.expected_budget_sha256 }}
+          MOR25_EXPECTED_PLAN_SHA256: ${{ inputs.expected_plan_sha256 }}
+          MOR25_EXPECTED_SESSION_ROLE: ${{ inputs.expected_session_role }}
         run: python -m scripts.mor25_ledger_diagnostic

@@ -120,6 +120,30 @@ def _effective_write_permissions(
     return dict(wf_perms)
 
 
+def test_ledger_diagnostic_requires_reviewed_budget_inputs_and_environment() -> None:
+    workflow = _load_workflows()["mor25-ledger-diagnostic"]
+    inputs = workflow[True]["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {
+        "budget_path", "budget_file_sha256", "expected_budget_sha256",
+        "expected_plan_sha256", "expected_session_role",
+    }
+    assert all(value["required"] is True for value in inputs.values())
+    job = workflow["jobs"]["diagnose"]
+    assert job["environment"] == "live-research"
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    step = next(step for step in job["steps"] if step.get("name") == "Read approved authorization")
+    assert step["run"] == "python -m scripts.mor25_ledger_diagnostic"
+    assert step["env"]["ATTEMPT_LEDGER_DSN"] == "${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}"
+    for key, name in (
+        ("MOR25_BUDGET_PATH", "budget_path"),
+        ("MOR25_BUDGET_FILE_SHA256", "budget_file_sha256"),
+        ("MOR25_EXPECTED_BUDGET_SHA256", "expected_budget_sha256"),
+        ("MOR25_EXPECTED_PLAN_SHA256", "expected_plan_sha256"),
+        ("MOR25_EXPECTED_SESSION_ROLE", "expected_session_role"),
+    ):
+        assert step["env"][key] == f"${{{{ inputs.{name} }}}}"
+
+
 # ---------------------------------------------------------------------------
 # Test 1 — every checkout disables persisted credentials
 # ---------------------------------------------------------------------------

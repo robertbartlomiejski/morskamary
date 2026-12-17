@@ -3,6 +3,10 @@
 - Remove five R&I/OCEANIC coverage matches based on generated labels rather than retained source text; coverage remains exploratory lexical screening, not validated educational supply.
 - Preserve retained inputs, hypothesis artifacts, archives and the four QMBD axes; no provider acquisition.
 
+2026-12-10 — add protected read-only plan ledger diagnostics
+- Verify a hash-pinned approved budget, production connection timeouts, session role validity, authorization and zero counters in one read-only snapshot.
+- Keep provider acquisition and ledger writes outside the diagnostic; the snapshot does not replace concurrent acceptance or lift the G2 freeze.
+
 2026-12-10
 Change type fix
 Scope Source-grounded exploratory competence coverage
