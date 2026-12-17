@@ -93,12 +93,13 @@ def test_observer_returns_only_a_session_blocked_by_the_holder(monkeypatch):
     assert ledger._wait_for_session(cursor, "fixture-waiter", blocked=True) == row
 
 
-def _write_workflow_evidence(tmp_path, *, overlap, tls_control=True):
+def _write_workflow_evidence(tmp_path, *, overlap, tls_control=True, controller=None):
     evidence = tmp_path / "mor26-evidence"
     route = tmp_path / "mor26-route"
     evidence.mkdir()
     route.mkdir()
     head = "a" * 40
+    controller = controller or head
     common = {
         "schema": "mor26_two_runner_acceptance/2", "commit_sha": head,
         "github_run_id": "123", "budget_sha256": "b" * 64,
@@ -135,6 +136,7 @@ def _write_workflow_evidence(tmp_path, *, overlap, tls_control=True):
         },
         "outage.json": {
             "phase": "outage", "github_job": "outage-fail-closed",
+            "commit_sha": controller,
             "reserved_total": 0, "fake_dispatches": 0, "unavailable_store_denied": True,
             "production_request_path": "governed_urlopen", "transport_control_dispatches": 1,
             "transport_control_completions": 1,
@@ -170,7 +172,7 @@ def _write_workflow_evidence(tmp_path, *, overlap, tls_control=True):
             }
         (evidence / name).write_text(json.dumps(payload), encoding="utf-8")
     (route / "mor26-route-audit.json").write_text(json.dumps({
-        "schema": "mor26_route_audit/2", "commit_sha": head, "github_run_id": "123", "errors": [],
+        "schema": "mor26_route_audit/2", "commit_sha": controller, "github_run_id": "123", "errors": [],
     }), encoding="utf-8")
     return head
 
@@ -192,6 +194,7 @@ def test_actual_workflow_verifier_requires_contention_beyond_correct_counts(tmp_
     result = subprocess.run(
         [sys.executable, "-S", str(script)], cwd=tmp_path, capture_output=True, text=True,
         env={**os.environ, "MOR26_HEAD": head, "GITHUB_RUN_ID": "123",
+             "MOR26_CONTROLLER_SHA": head,
              "PYTHONPATH": pythonpath.replace("${{ github.workspace }}", str(repo_root))},
     )
     if overlap and tls_control:
@@ -205,3 +208,24 @@ def test_actual_workflow_verifier_requires_contention_beyond_correct_counts(tmp_
         # must nevertheless fail the actual workflow's acceptance gate.
         assert result.returncode != 0
         assert "overlap evidence is missing" in result.stderr
+
+
+@pytest.mark.parametrize("outage_sha", ["b" * 40, "a" * 40])
+def test_actual_workflow_verifier_binds_controller_evidence_to_controller_sha(tmp_path, outage_sha):
+    repo_root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load((repo_root / ".github/workflows/mor26-runner-acceptance.yml").read_text())
+    verify = next(step["run"] for step in workflow["jobs"]["verify"]["steps"]
+                  if step.get("name") == "Validate evidence from the exact PR HEAD and run")
+    head = _write_workflow_evidence(tmp_path, overlap=True, controller="b" * 40)
+    outage = tmp_path / "mor26-evidence" / "outage.json"
+    payload = json.loads(outage.read_text(encoding="utf-8"))
+    payload["commit_sha"] = outage_sha
+    outage.write_text(json.dumps(payload), encoding="utf-8")
+    script = tmp_path / "verifier.py"
+    script.write_text(verify, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, "-S", str(script)], cwd=tmp_path, capture_output=True, text=True,
+        env={**os.environ, "MOR26_HEAD": head, "MOR26_CONTROLLER_SHA": "b" * 40,
+             "GITHUB_RUN_ID": "123", "PYTHONPATH": str(repo_root)},
+    )
+    assert (result.returncode == 0) is (outage_sha == "b" * 40)

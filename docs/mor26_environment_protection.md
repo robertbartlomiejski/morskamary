@@ -133,6 +133,9 @@ package supports the owner's broader confirmation.
    actor, triggering actor, dispatch identity and successful prerequisite
    workflows. It rejects missing/skipped/failed prerequisites and any
    prerequisite run with a rerun attempt; start a fresh PR workflow run instead.
+   The route-audit workflow must contain both named route and outage jobs on
+   the exact candidate SHA. The dispatch also repeats those checks from the
+   trusted controller SHA; its artifacts explicitly identify that controller.
 3. Check out the trusted controller at `github.workflow_sha`. Its policy and
    guard remain separate from the candidate directory. The preflight manifest
    binds the controller SHA, candidate SHA, PR, run ID/attempt, environment ID,
@@ -167,8 +170,9 @@ cache restoration nor creation is permitted. Removing a cache action or
 restricting `GITHUB_TOKEN` alone would not remove the cache-write capability
 normally granted to a `workflow_dispatch` run. The workflow contract rejects
 missing restrictions and job-level overrides that widen cache access, including
-on newly added jobs. This also covers candidate route/outage checks that execute
-before native approval, without requiring credentials for ordinary PR checks.
+on newly added jobs. Dispatch-side route/outage checks execute only trusted
+controller code; candidate route/outage checks run in the PR workflow and do
+not require shared acceptance credentials.
 
 ## Daily read and marker-only gate proof
 

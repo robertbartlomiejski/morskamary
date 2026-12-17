@@ -256,13 +256,20 @@ def verify_prerequisites(
         _require(attempt == 1, "prerequisite_rerun_forbidden")
         jobs = client.paginate(f"{prefix}/runs/{current['id']}/attempts/{attempt}/jobs?per_page=100", "jobs")
         _require(bool(jobs), "prerequisite_jobs_missing", "UNKNOWN")
+        job_names = []
         for value in jobs:
             job = _object(value)
+            job_names.append(_text(job, "name", "prerequisite_job"))
             _require(_integer(job, "run_id", "prerequisite_job") == current["id"], "prerequisite_job_run_mismatch")
             _require(_integer(job, "run_attempt", "prerequisite_job") == attempt, "prerequisite_job_attempt_mismatch")
             _require(_sha(job, "head_sha", "prerequisite_job") == identity["candidate_sha"], "prerequisite_job_sha_mismatch")
             _require(_text(job, "status", "prerequisite_job") == "completed"
                      and _text(job, "conclusion", "prerequisite_job") == "success", "prerequisite_job_not_success")
+        if path == ".github/workflows/mor26-route-audit.yml":
+            _require(
+                job_names.count("route-audit") == 1 and job_names.count("outage-fail-closed") == 1,
+                "candidate_route_or_outage_job_missing",
+            )
         receipts.append({
             "workflow_path": path,
             "workflow_id": workflow_id,

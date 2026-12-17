@@ -74,14 +74,14 @@ jobs:
   route-audit:
     runs-on: ubuntu-latest
     env:
-      PYTHONPATH: ${{ github.workspace }}/candidate
-      MOR26_HEAD: ${{ inputs.candidate_sha }}
+      PYTHONPATH: ${{ github.workspace }}/controller
+      MOR26_HEAD: ${{ github.workflow_sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ inputs.candidate_sha }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
-          path: candidate
+          path: controller
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.11'
@@ -115,7 +115,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mor26-route-audit-${{ github.run_attempt }}
-          path: candidate/mor26-route-audit.json
+          path: controller/mor26-route-audit.json
         if: ${{ always() }}
     needs:
       - preflight
@@ -125,18 +125,18 @@ jobs:
     timeout-minutes: 5
     defaults:
       run:
-        working-directory: candidate
+        working-directory: controller
   outage-fail-closed:
     runs-on: ubuntu-latest
     env:
-      PYTHONPATH: ${{ github.workspace }}/candidate
-      MOR26_HEAD: ${{ inputs.candidate_sha }}
+      PYTHONPATH: ${{ github.workspace }}/controller
+      MOR26_HEAD: ${{ github.workflow_sha }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ inputs.candidate_sha }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
-          path: candidate
+          path: controller
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.11'
@@ -159,7 +159,7 @@ jobs:
     timeout-minutes: 5
     defaults:
       run:
-        working-directory: candidate
+        working-directory: controller
   runner-a:
     if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&
       github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski'
@@ -517,6 +517,7 @@ jobs:
       - name: Validate evidence from the exact PR HEAD and run
         env:
           MOR26_HEAD: ${{ inputs.candidate_sha }}
+          MOR26_CONTROLLER_SHA: ${{ github.workflow_sha }}
         shell: python
         run: |
           import json
@@ -526,6 +527,7 @@ jobs:
           from scripts.mor26_runner_fixture import validate_race_overlap, validate_runtime_tls
 
           head = os.environ["MOR26_HEAD"]
+          controller = os.environ["MOR26_CONTROLLER_SHA"]
           run_id = os.environ["GITHUB_RUN_ID"]
           acquisition = f"mor26-{run_id}"
           expected = {
@@ -542,7 +544,8 @@ jobs:
           for name, (phase, job, acq) in expected.items():
               doc = json.loads(paths[name].read_text(encoding="utf-8"))
               assert doc["schema"] == "mor26_two_runner_acceptance/2", name
-              assert doc["commit_sha"] == head and doc["github_run_id"] == run_id, name
+              expected_sha = controller if phase == "outage" else head
+              assert doc["commit_sha"] == expected_sha and doc["github_run_id"] == run_id, name
               assert (doc["phase"], doc["github_job"], doc["acquisition_id"]) == (
                   phase, job, acq
               ), name
@@ -554,7 +557,7 @@ jobs:
           route_path = Path("mor26-route/mor26-route-audit.json")
           route = json.loads(route_path.read_text(encoding="utf-8"))
           assert route["schema"] == "mor26_route_audit/2"
-          assert route["commit_sha"] == head and route["github_run_id"] == run_id
+          assert route["commit_sha"] == controller and route["github_run_id"] == run_id
           assert route["errors"] == []
 
           a = docs["runner-a.json"]

@@ -97,10 +97,14 @@ def scenario(mode="acceptance"):
         client.responses[f"{PREFIX}/actions/runs/{run['id']}"] = run
         client.lists[f"{PREFIX}/actions/workflows/{index}/runs?event=pull_request&head_sha={CANDIDATE_SHA}&per_page=100",
                      "workflow_runs"] = [run]
-        client.lists[f"{PREFIX}/actions/runs/{run['id']}/attempts/1/jobs?per_page=100", "jobs"] = [{
+        job = {
             "id": 2000 + index, "run_id": run["id"], "run_attempt": 1, "head_sha": CANDIDATE_SHA,
-            "status": "completed", "conclusion": "success",
-        }]
+            "status": "completed", "conclusion": "success", "name": "checks",
+        }
+        names = ["route-audit", "outage-fail-closed"] if path.endswith("mor26-route-audit.yml") else ["checks"]
+        client.lists[f"{PREFIX}/actions/runs/{run['id']}/attempts/1/jobs?per_page=100", "jobs"] = [
+            {**job, "id": job["id"] + i, "name": name} for i, name in enumerate(names)
+        ]
     return policy, client, context
 
 
@@ -209,6 +213,19 @@ def test_successful_workflow_cannot_hide_a_non_successful_required_job(conclusio
     report, manifest = run_guard(policy, client, context)
     assert report["status"] == "FAIL"
     assert report["reason"] == "prerequisite_job_not_success"
+    assert manifest is None
+
+
+@pytest.mark.parametrize("removed", ["route-audit", "outage-fail-closed"])
+def test_candidate_prerequisite_requires_both_named_jobs(removed):
+    policy, client, context = scenario()
+    route_index = next(i for i, path in enumerate(policy["controller"]["required_workflows"], 20)
+                       if path.endswith("mor26-route-audit.yml"))
+    key = (f"{PREFIX}/actions/runs/{1000 + route_index}/attempts/1/jobs?per_page=100", "jobs")
+    client.lists[key] = [job for job in client.lists[key] if job["name"] != removed]
+    report, manifest = run_guard(policy, client, context)
+    assert report["status"] == "FAIL"
+    assert report["reason"] == "candidate_route_or_outage_job_missing"
     assert manifest is None
 
 

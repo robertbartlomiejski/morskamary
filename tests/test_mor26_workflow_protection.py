@@ -222,7 +222,7 @@ def test_cache_contract_discovers_new_credential_free_job_overrides(path, mode):
     assert f"{path}:new-credential-free-job: job cannot widen cache access" in protection_errors(workflows)
 
 
-def test_cache_contract_checks_existing_preapproval_candidate_jobs():
+def test_cache_contract_checks_existing_preapproval_controller_jobs():
     for name in ("route-audit", "outage-fail-closed"):
         workflows = copy.deepcopy(load_workflows())
         job = workflows[CONTROLLER]["jobs"][name]
@@ -231,9 +231,9 @@ def test_cache_contract_checks_existing_preapproval_candidate_jobs():
         assert f"{CONTROLLER}:{name}: job cannot widen cache access" in protection_errors(workflows)
 
 
-def test_outage_fixture_imports_candidate_on_fresh_runner(tmp_path):
+def test_outage_fixture_imports_controller_on_fresh_runner(tmp_path):
     job = load_workflows()[CONTROLLER]["jobs"]["outage-fail-closed"]
-    assert job["env"]["PYTHONPATH"] == "${{ github.workspace }}/candidate"
+    assert job["env"]["PYTHONPATH"] == "${{ github.workspace }}/controller"
     env = {**os.environ, "PYTHONPATH": str(ROOT)}
     command = [
         sys.executable, "-S", "scripts/mor26_runner_fixture.py", "--phase", "outage",
@@ -244,6 +244,24 @@ def test_outage_fixture_imports_candidate_on_fresh_runner(tmp_path):
     evidence = json.loads((tmp_path / "outage.json").read_text(encoding="utf-8"))
     assert evidence["unavailable_store_denied"] is True
     assert evidence["fake_dispatches"] == 0
+
+
+def test_preapproval_dispatch_checks_execute_only_trusted_controller():
+    workflows = load_workflows()
+    for name in ("route-audit", "outage-fail-closed"):
+        job = workflows[CONTROLLER]["jobs"][name]
+        assert job["env"]["MOR26_HEAD"] == "${{ github.workflow_sha }}"
+        assert job["defaults"]["run"]["working-directory"] == "controller"
+        checkout = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout@"))
+        assert checkout["with"] == {
+            "ref": "${{ github.workflow_sha }}",
+            "persist-credentials": False,
+            "path": "controller",
+        }
+    candidate = workflows[".github/workflows/mor26-route-audit.yml"]
+    for name in ("route-audit", "outage-fail-closed"):
+        job = candidate["jobs"][name]
+        assert job["env"]["MOR26_HEAD"] == "${{ github.event.pull_request.head.sha }}"
 
 
 @pytest.mark.parametrize("mutation", [

@@ -1,3 +1,14 @@
+2026-12-17
+Change type security
+Scope MOR-26 preapproval controller isolation
+Files affected .github/workflows/mor26-runner-acceptance.yml scripts/mor26_acceptance_guard.py tests/test_mor26_acceptance_guard.py tests/test_mor26_workflow_protection.py tests/test_mor26_runner_overlap.py docs/mor26_environment_protection.md
+Summary Execute dispatch-side route and outage checks from the trusted controller, and require both named candidate checks from the exact PR SHA before protected acceptance.
+Reason Candidate-controlled code must not execute in credential-free default-branch dispatch jobs before the native approval.
+Impact Controller evidence identifies its own SHA; candidate evidence remains a separate required pull-request workflow. Native approval, cache restrictions and G2 freeze remain unchanged.
+Provenance CodeQL actions/cache-poisoning/poisonable-step findings for PR 324; no provider acquisition or administrative changes.
+Quality checks Targeted offline regressions and full repository validation are reported separately.
+Reviewer Maintainer review and hosted checks remain required.
+
 2026-12-15
 Change type security
 Scope MOR-26 native environment protection and trusted acceptance procedure
