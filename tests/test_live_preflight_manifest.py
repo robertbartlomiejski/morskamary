@@ -1,0 +1,175 @@
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.live_preflight_manifest import create_manifest, verify_manifest
+
+
+class LivePreflightManifestTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.plan = Path("plan.json")
+        self.manifest = Path("manifest.json")
+        (self.root / self.plan).write_text(json.dumps({"providers": ["openalex"], "pages": 3}))
+        self.args = argparse.Namespace(
+            commit_sha="a" * 40,
+            run_id="12345",
+            run_attempt="1",
+            execution_mode="controlled_replication",
+            acquisition_id="approved-acquisition",
+            budget_id="approved-budget",
+            providers="openalex",
+            logical_pages="3",
+            rows_per_page="50",
+            require_valid_credentials="true",
+        )
+        self.digest = create_manifest(self.plan, self.manifest, self.args, self.root)
+
+    def tearDown(self) -> None:
+        self.temporary.cleanup()
+
+    def verify(self, **changes: str) -> None:
+        values = vars(self.args).copy()
+        values.update(changes)
+        verify_manifest(
+            self.plan, self.manifest, argparse.Namespace(**values), self.digest, self.root
+        )
+
+    def test_manifest_binds_run_request_and_plan(self) -> None:
+        self.verify()
+        manifest = json.loads((self.root / self.manifest).read_text())
+        self.assertEqual(manifest["commit_sha"], self.args.commit_sha)
+        self.assertEqual(manifest["workflow_run_id"], self.args.run_id)
+        self.assertEqual(manifest["workflow_run_attempt"], self.args.run_attempt)
+
+    def test_rejects_other_sha_run_or_request(self) -> None:
+        for change in (
+            {"commit_sha": "b" * 40},
+            {"run_id": "54321"},
+            {"run_attempt": "2"},
+            {"execution_mode": "exploratory_live"},
+            {"acquisition_id": "another-acquisition"},
+            {"budget_id": "another-budget"},
+            {"providers": "scopus"},
+            {"logical_pages": "2"},
+            {"rows_per_page": "20"},
+            {"require_valid_credentials": "false"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.verify(**change)
+
+    def test_rejects_modified_plan_manifest_and_digest(self) -> None:
+        (self.root / self.plan).write_text(json.dumps({"providers": ["scopus"], "pages": 3}))
+        with self.assertRaises(ValueError):
+            self.verify()
+        (self.root / self.plan).write_text(json.dumps({"providers": ["openalex"], "pages": 3}))
+        (self.root / self.manifest).write_text('{"schema_version":"wrong"}')
+        with self.assertRaises(ValueError):
+            self.verify()
+        invalid = {
+            "schema_version": "wrong",
+            "commit_sha": self.args.commit_sha,
+            "workflow_run_id": self.args.run_id,
+            "workflow_run_attempt": self.args.run_attempt,
+            "execution_mode": self.args.execution_mode,
+            "plan_sha256": "0" * 64,
+            "request_sha256": "0" * 64,
+        }
+        encoded = json.dumps(invalid, sort_keys=True, separators=(",", ":")) + "\n"
+        (self.root / self.manifest).write_text(encoded)
+        with self.assertRaises(ValueError):
+            verify_manifest(
+                self.plan,
+                self.manifest,
+                self.args,
+                hashlib.sha256(encoded.encode()).hexdigest(),
+                self.root,
+            )
+
+    def test_rejects_unsafe_acquisition_and_budget_ids(self) -> None:
+        for field in ("acquisition_id", "budget_id"):
+            values = vars(self.args).copy()
+            values[field] = "../untrusted"
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                create_manifest(
+                    self.plan, Path("invalid.json"), argparse.Namespace(**values), self.root
+                )
+
+    def test_rejects_bundle_path_traversal_absolute_paths_and_symlinks(self) -> None:
+        for bad in (
+            Path("../outside.json"),
+            Path("subdir/../../outside.json"),
+            Path("/tmp/outside.json"),
+            Path(r"..\outside.json"),
+        ):
+            with self.subTest(path=bad), self.assertRaises(ValueError):
+                verify_manifest(self.plan, bad, self.args, self.digest, self.root)
+
+        target = self.root / "real-manifest.json"
+        target.write_bytes((self.root / self.manifest).read_bytes())
+        (self.root / "linked-manifest.json").symlink_to(target)
+        with self.assertRaises(ValueError):
+            verify_manifest(
+                self.plan, Path("linked-manifest.json"), self.args, self.digest, self.root
+            )
+
+        outside = self.root.parent / "outside-plan.json"
+        outside.write_text(json.dumps({"providers": ["openalex"], "pages": 3}))
+        (self.root / "linked-plan.json").symlink_to(outside)
+        with self.assertRaises(ValueError):
+            verify_manifest(
+                Path("linked-plan.json"),
+                self.manifest,
+                self.args,
+                self.digest,
+                self.root,
+            )
+
+        (self.root / "linked-directory").symlink_to(self.root, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            verify_manifest(
+                self.plan,
+                Path("linked-directory/manifest.json"),
+                self.args,
+                self.digest,
+                self.root,
+            )
+
+    def test_requires_exact_schema_version_even_with_matching_file_digest(self) -> None:
+        invalid = json.loads((self.root / self.manifest).read_text())
+        invalid["schema_version"] = "live_preflight_manifest/2"
+        encoded = json.dumps(invalid, sort_keys=True, separators=(",", ":")) + "\n"
+        (self.root / self.manifest).write_text(encoded)
+        with self.assertRaisesRegex(ValueError, "schema version"):
+            verify_manifest(
+                self.plan,
+                self.manifest,
+                self.args,
+                hashlib.sha256(encoded.encode()).hexdigest(),
+                self.root,
+            )
+
+    def test_rejects_non_string_schema_and_digest_fields(self) -> None:
+        for field, value in (("schema_version", True), ("plan_sha256", 1)):
+            invalid = json.loads((self.root / self.manifest).read_text())
+            invalid[field] = value
+            encoded = json.dumps(invalid, sort_keys=True, separators=(",", ":")) + "\n"
+            (self.root / self.manifest).write_text(encoded)
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                verify_manifest(
+                    self.plan,
+                    self.manifest,
+                    self.args,
+                    hashlib.sha256(encoded.encode()).hexdigest(),
+                    self.root,
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

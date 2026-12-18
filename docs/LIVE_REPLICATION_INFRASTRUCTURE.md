@@ -172,3 +172,14 @@ The protected live-research environment should run the full-depth profile with:
 - strict provenance;
 - immutable archive;
 - no automatic direct push of scientific outputs to main.
+
+For the full live modes, `.github/workflows/full-live-analysis.yml` now has two
+separate `live-research` jobs: `live-preflight` validates the request and
+protocol-derived plan before publishing a one-day, run-specific artifact;
+`live-analysis` requires that job and a second native environment approval.
+The second job regenerates the plan at the same commit, verifies the artifact
+digest and run/request binding, then reaches the existing unconditional G2
+freeze. The preflight job has no provider or ledger credentials and performs no
+provider calls. The G2 freeze remains a hard stop; these gates do not authorize
+dispatch. A future unfreeze requires a separate reviewed change and fresh
+acceptance evidence for its exact commit.
