@@ -144,6 +144,23 @@ sensitivity artifacts that existed at finalization.
 
 ## Controlled post-merge run
 
+The separate `MOR-25 protected ledger read` workflow is a read-only diagnostic,
+not authorization to run a provider. On the reviewed target SHA, provide the
+repository-relative path of a reviewed physical-attempt budget JSON manifest,
+the SHA-256 of its exact bytes, its canonical budget SHA-256, its approved plan
+SHA-256, and the expected PostgreSQL session role name. Do not put credentials
+in these inputs or the manifest. The workflow requires native `live-research`
+approval and uses the existing runtime DSN secret. The manifest must follow
+`physical_attempt_budget/2` and include the approved acquisition and budget IDs.
+An absent file, invalid hash, role mismatch, expired/non-login role, mismatched
+authorization, or nonzero attempt/refusal count fails closed.
+
+The zero counts are a repeatable-read snapshot, not a reservation or guarantee
+against concurrent starts, and assume the runtime role's provisioned read
+policies expose all matching rows. Verify role grants and policies separately.
+This diagnostic neither contacts providers nor changes the ledger, and its
+success does not lift the G2 freeze or substitute for shared-ledger acceptance.
+
 The protected live-research environment should run the full-depth profile with:
 
 - all 120 queries;
@@ -155,3 +172,14 @@ The protected live-research environment should run the full-depth profile with:
 - strict provenance;
 - immutable archive;
 - no automatic direct push of scientific outputs to main.
+
+For the full live modes, `.github/workflows/full-live-analysis.yml` now has two
+separate `live-research` jobs: `live-preflight` validates the request and
+protocol-derived plan before publishing a one-day, run-specific artifact;
+`live-analysis` requires that job and a second native environment approval.
+The second job regenerates the plan at the same commit, verifies the artifact
+digest and run/request binding, then reaches the existing unconditional G2
+freeze. The preflight job has no provider or ledger credentials and performs no
+provider calls. The G2 freeze remains a hard stop; these gates do not authorize
+dispatch. A future unfreeze requires a separate reviewed change and fresh
+acceptance evidence for its exact commit.

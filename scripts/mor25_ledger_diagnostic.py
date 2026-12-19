@@ -1,7 +1,18 @@
 """Read the existing G2 authorization using the pilot's runtime credentials."""
 
+import hashlib
+import json
 import os
+import re
 import sys
+from pathlib import Path
+
+from src.scientific_sources.attempt_budget import (
+    LEDGER_SCHEMA_VERSION,
+    AttemptBudgetError,
+    parse_budget,
+)
+from src.scientific_sources.attempt_postgres_ledger import PostgresAttemptLedger
 
 ACQUISITION = "mor25-openalex-port-pilot-v1"
 BUDGET = "mor25-openalex-port-budget-v1"
@@ -108,7 +119,112 @@ def diagnose(driver, dsn):
     return int(control)
 
 
-if __name__ == "__main__":
-    import psycopg  # type: ignore[import-not-found]  # Installed by the protected workflow.
+def diagnose_budget(dsn, budget_json, budget_sha256, plan_sha256, expected_role):
+    """Observe a specified authorization in one read-only database snapshot."""
+    if not dsn or not dsn.strip():
+        print("[ERROR] stage=credentials status=absent")
+        return 1
+    try:
+        if not all(
+            isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
+            for value in (budget_sha256, plan_sha256)
+        ):
+            raise ValueError()
+        if not isinstance(expected_role, str) or not expected_role.strip():
+            raise ValueError()
+        budget = parse_budget(json.loads(budget_json))
+        if budget.sha256() != budget_sha256 or budget.plan_sha256 != plan_sha256:
+            raise ValueError()
+    except (AttemptBudgetError, ValueError, TypeError):
+        print("[ERROR] stage=budget status=invalid")
+        return 1
 
-    sys.exit(diagnose(psycopg, os.environ.get("ATTEMPT_LEDGER_DSN")))
+    stage = "connection"
+    try:
+        with PostgresAttemptLedger(dsn, budget)._open() as conn:
+            stage = "transaction"
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            stage = "session"
+            session = conn.execute(
+                "SELECT session_user = %s, rolcanlogin,"
+                " (rolvaliduntil IS NULL OR rolvaliduntil > now()),"
+                " current_setting('transaction_read_only') = 'on',"
+                " current_setting('statement_timeout')::interval = interval '10 seconds',"
+                " current_setting('lock_timeout')::interval = interval '5 seconds'"
+                " FROM pg_catalog.pg_roles WHERE rolname = session_user",
+                (expected_role,),
+            ).fetchone()
+            if (
+                not isinstance(session, tuple)
+                or session != (True, True, True, True, True, True)
+                or any(type(value) is not bool for value in session)
+            ):
+                raise ValueError()
+            stage = "authorization"
+            key = (budget.acquisition_id, budget.budget_id)
+            row = conn.execute(
+                "SELECT schema_version, budget_sha256, maximum_total_physical_attempts,"
+                " provider_ceilings_json FROM mor26_private.authorizations"
+                " WHERE acquisition_id=%s AND budget_id=%s",
+                key,
+            ).fetchone()
+            if (
+                not isinstance(row, tuple)
+                or len(row) != 4
+                or row[0] != LEDGER_SCHEMA_VERSION
+                or row[1] != budget_sha256
+                or type(row[2]) is not int
+                or row[2] != budget.maximum_total_physical_attempts
+                or not isinstance(row[3], dict)
+                or row[3] != dict(budget.provider_ceilings)
+                or any(type(value) is not int for value in row[3].values())
+            ):
+                raise ValueError()
+            stage = "counters"
+            counts = conn.execute(
+                "SELECT"
+                " (SELECT count(*) FROM mor26_private.attempts WHERE acquisition_id=%s AND budget_id=%s),"
+                " (SELECT count(*) FROM mor26_private.refusals WHERE acquisition_id=%s AND budget_id=%s)",
+                (*key, *key),
+            ).fetchone()
+            if (
+                not isinstance(counts, tuple)
+                or counts != (0, 0)
+                or any(type(value) is not int for value in counts)
+            ):
+                raise ValueError()
+    except (AttemptBudgetError, Exception):
+        print(f"[ERROR] stage={stage} status=invalid")
+        return 1
+    print("[OK] read-only ledger snapshot: role, authorization and zero counters verified")
+    return 0
+
+
+def diagnose_manifest_from_env():
+    """Load a pinned, repository-relative budget manifest without logging it."""
+    try:
+        root = Path.cwd().resolve()
+        relative = Path(os.environ["MOR25_BUDGET_PATH"])
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError()
+        path = root / relative
+        if any(part.is_symlink() for part in (path, *path.parents) if part != root):
+            raise ValueError()
+        raw = path.read_bytes()
+        expected = os.environ["MOR25_BUDGET_FILE_SHA256"]
+        if not re.fullmatch(r"[0-9a-f]{64}", expected) or hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError()
+        return diagnose_budget(
+            os.environ.get("ATTEMPT_LEDGER_DSN", ""),
+            raw.decode("utf-8"),
+            os.environ["MOR25_EXPECTED_BUDGET_SHA256"],
+            os.environ["MOR25_EXPECTED_PLAN_SHA256"],
+            os.environ["MOR25_EXPECTED_SESSION_ROLE"],
+        )
+    except (OSError, UnicodeError, KeyError, ValueError):
+        print("[ERROR] stage=budget_file status=invalid")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(diagnose_manifest_from_env())

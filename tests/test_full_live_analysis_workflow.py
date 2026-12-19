@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import yaml
+
 WORKFLOW = Path(".github/workflows/full-live-analysis.yml")
 
 
@@ -38,11 +40,14 @@ def test_curated_release_upload_includes_publication_readiness() -> None:
 
 def test_full_live_is_manual_and_defaults_to_no_provider_calls() -> None:
     text = _text()
-    assert "workflow_dispatch:" in text
+    workflow = yaml.safe_load(text)
+    assert "workflow_dispatch" in workflow[True]
     assert "schedule:" not in text
     assert "default: hardening_dry_run" in text
     assert "if: inputs.execution_mode == 'hardening_dry_run'" in text
-    assert "if: inputs.execution_mode != 'hardening_dry_run'" in text
+    assert "github.ref == 'refs/heads/main'" in workflow["jobs"]["live-preflight"]["if"]
+    assert "github.ref == 'refs/heads/main'" in workflow["jobs"]["live-analysis"]["if"]
+    assert workflow["jobs"]["live-analysis"]["needs"] == "live-preflight"
 
 
 def test_live_calls_require_exact_authorization_and_protected_environment() -> None:
