@@ -36,14 +36,19 @@ def test_route_audit_triggers_for_the_complete_inventory_scope():
     assert job["env"]["MOR26_HEAD"] == "${{ github.event.pull_request.head.sha }}"
 
 
-@pytest.mark.parametrize("job", ["runner-a", "runner-b", "race", "provider-ceiling"])
-def test_every_secret_job_checks_push_actor_and_rerun_actor(job):
-    workflow = yaml.safe_load((ROOT / ".github/workflows/mor26-runner-acceptance.yml").read_text())
-    guard = workflow["jobs"][job].get("if", "")
-    assert "github.actor == 'robertbartlomiejski'" in guard
-    assert "github.triggering_actor == 'robertbartlomiejski'" in guard
-    assert "github.event.pull_request.user.login == 'robertbartlomiejski'" in guard
-    assert "github.event.pull_request.head.repo.full_name == github.repository" in guard
+def test_every_secret_job_checks_dispatch_actor_and_rerun_actor():
+    from tests.test_mor26_workflow_protection import load_workflows, protected_jobs
+
+    # Discover every workflow/job, including future names and mapped environments.
+    found = list(protected_jobs(load_workflows()))
+    assert found
+    for path, name, job in found:
+        guard = " ".join(job.get("if", "").split())
+        assert "github.actor == 'robertbartlomiejski'" in guard, (path, name)
+        assert "github.triggering_actor == 'robertbartlomiejski'" in guard, (path, name)
+        assert "github.ref == 'refs/heads/main'" in guard, (path, name)
+        assert "github.event_name == 'workflow_dispatch'" in guard, (path, name)
+        assert "github.run_attempt == '1'" in guard, (path, name)
 
 
 @pytest.mark.parametrize("mutation", ["swapped", "missing", "bool"])

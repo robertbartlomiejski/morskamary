@@ -238,7 +238,7 @@ def test_mor26_workflow_cannot_be_green_when_shared_acceptance_is_skipped():
 def test_mor26_route_audit_checks_exact_pull_request_head() -> None:
     text = (
         Path(__file__).resolve().parents[1]
-        / ".github" / "workflows" / "mor26-runner-acceptance.yml"
+        / ".github" / "workflows" / "mor26-route-audit.yml"
     ).read_text(encoding="utf-8")
     route = text.split("  route-audit:", 1)[1].split("  outage-fail-closed:", 1)[0]
     assert "MOR26_HEAD: ${{ github.event.pull_request.head.sha }}" in route

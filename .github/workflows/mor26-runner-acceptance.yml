@@ -1,38 +1,90 @@
-name: MOR-26 independent hosted-runner acceptance (NO PROVIDER HTTP)
-
+# Privileged jobs execute only from reviewed main. PR workflows never request this environment.
+name: MOR-26 trusted hosted-runner acceptance (NO PROVIDER HTTP)
+run-name: 'MOR-26 PR #${{ inputs.pr_number }} @ ${{ inputs.candidate_sha }}'
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "src/scientific_sources/attempt_*"
-      - "scripts/mor26_runner_fixture.py"
-      - "sql/mor26_private_attempt_ledger.sql"
-      - "sql/mor26_private_attempt_roles.sql"
-      - "config/mor26_route_dispositions.json"
-      - "config/ssl/supabase-prod-ca-2021.crt"
-      - "tests/test_mor26_security_contract.py"
-      - "tests/test_mor26_runner_overlap.py"
-      - "tests/test_mor26_tls_control.py"
-      - "tests/test_mor26_review_contract.py"
-      - ".github/workflows/mor26-runner-acceptance.yml"
-
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Open same-repository PR number
+        required: true
+        type: string
+      candidate_sha:
+        description: Full 40-character current PR head SHA to review
+        required: true
+        type: string
 permissions:
   contents: read
-
+  actions: read
+  pull-requests: read
+# Deny cache-token reads and writes, including credential-free candidate jobs on main.
+cache-mode: none
 jobs:
+  preflight:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&
+      github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski'
+      && github.run_attempt == '1' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      manifest_sha256: ${{ steps.manifest.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+          path: controller
+      - name: Read current policy and bind this fresh dispatch
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |-
+          python3 controller/scripts/mor26_acceptance_guard.py --phase preflight --mode acceptance \
+            --policy controller/config/mor26_environment_policy.json \
+            --manifest "$RUNNER_TEMP/mor26-manifest.json" \
+            --output "$RUNNER_TEMP/mor26-preflight.json" \
+            --pr "$PR_NUMBER" --candidate-sha "$CANDIDATE_SHA"
+      - name: Seal the immutable dispatch manifest
+        id: manifest
+        shell: python
+        run: |
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"]) / "mor26-manifest.json"
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"manifest_sha256={digest}\n")
+          manifest = json.loads(path.read_text(encoding="utf-8"))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("## MOR-26 approval boundary\n\n")
+              summary.write(f"Controller: `{os.environ['GITHUB_WORKFLOW_SHA']}`\n\n")
+              summary.write(f"Candidate: `{manifest.get('candidate_sha') or 'marker only'}`\n\n")
+              summary.write(f"Manifest SHA256: `{digest}`\n\n")
+              summary.write("Approval covers this run and immutable manifest. A new head requires a fresh dispatch.\n")
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ always() }}
+        with:
+          name: mor26-dispatch-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/mor26-manifest.json
+            ${{ runner.temp }}/mor26-preflight.json
+          if-no-files-found: error
   route-audit:
     runs-on: ubuntu-latest
     env:
-      PYTHONPATH: ${{ github.workspace }}
-      MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
+      PYTHONPATH: ${{ github.workspace }}/controller
+      MOR26_HEAD: ${{ github.workflow_sha }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ env.MOR26_HEAD }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v6
+          path: controller
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.11"
+          python-version: '3.11'
       - name: Prove every conservative dynamic-route finding is dispositioned
         shell: python
         run: |
@@ -60,55 +112,105 @@ jobs:
           if errors:
               raise SystemExit("\n".join(errors))
           print(f"MOR-26 route audit: PASS ({len(findings)} reviewed findings)")
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mor26-route-audit-${{ github.run_attempt }}
-          path: mor26-route-audit.json
-
+          path: controller/mor26-route-audit.json
+        if: ${{ always() }}
+    needs:
+      - preflight
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&
+      github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski'
+      && github.run_attempt == '1' && needs.preflight.result == 'success' }}
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: controller
   outage-fail-closed:
     runs-on: ubuntu-latest
     env:
-      MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
+      PYTHONPATH: ${{ github.workspace }}/controller
+      MOR26_HEAD: ${{ github.workflow_sha }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ env.MOR26_HEAD }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v6
+          path: controller
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.11"
-      - run: python -m pip install -e . "psycopg[binary]==3.3.9"
+          python-version: '3.11'
+      - run: python -m pip install "psycopg[binary]==3.3.9"
       - name: Prove unavailable PostgreSQL fails closed before fake transport
         run: |
           python scripts/mor26_runner_fixture.py --phase outage \
             --acquisition-id "mor26-${{ github.run_id }}" \
             --head "$MOR26_HEAD" --output "$RUNNER_TEMP/outage.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mor26-evidence-outage-${{ github.run_attempt }}
           path: ${{ runner.temp }}/outage.json
-
+        if: ${{ always() }}
+    needs:
+      - preflight
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&
+      github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski'
+      && github.run_attempt == '1' && needs.preflight.result == 'success' }}
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: controller
   runner-a:
-    if: >-
-      ${{ vars.MOR26_ACCEPTANCE_ENABLED == 'true' &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          github.event.pull_request.user.login == 'robertbartlomiejski' &&
-          github.actor == 'robertbartlomiejski' &&
-          github.triggering_actor == 'robertbartlomiejski' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&
+      github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski'
+      && github.run_attempt == '1' && vars.MOR26_ACCEPTANCE_ENABLED == 'true' && needs.preflight.result == 'success'
+      && needs.route-audit.result == 'success' && needs.outage-fail-closed.result == 'success' }}
     environment: mor26-acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
-      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/config/ssl/supabase-prod-ca-2021.crt
+      MOR26_HEAD: ${{ inputs.candidate_sha }}
+      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/controller/config/ssl/supabase-prod-ca-2021.crt
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ env.MOR26_HEAD }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v6
+          path: controller
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          python-version: "3.11"
+          name: mor26-dispatch-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mor26-control
+      - name: Recheck current head, protection and native approval before candidate code
+        id: approval
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MANIFEST_SHA256: ${{ needs.preflight.outputs.manifest_sha256 }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |-
+          python3 controller/scripts/mor26_acceptance_guard.py --phase approved --mode acceptance \
+            --policy controller/config/mor26_environment_policy.json \
+            --manifest "$RUNNER_TEMP/mor26-control/mor26-manifest.json" \
+            --manifest-sha256 "$MANIFEST_SHA256" \
+            --output "$RUNNER_TEMP/mor26-guard-runner-a.json" \
+            --pr "$PR_NUMBER" --candidate-sha "$CANDIDATE_SHA"
+        working-directory: ${{ github.workspace }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ always() }}
+        with:
+          name: mor26-gate-runner-a-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mor26-guard-runner-a.json
+          if-no-files-found: error
+        id: approval-evidence
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          persist-credentials: false
+          path: candidate
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
       - run: python -m pip install -e . "psycopg[binary]==3.3.9"
       - name: Reserve K=3 on runner A; seed N=1 race and provider-ceiling authorization
         env:
@@ -122,33 +224,72 @@ jobs:
           python scripts/mor26_runner_fixture.py --phase seed-a \
             --acquisition-id "mor26-${{ github.run_id }}" \
             --head "$MOR26_HEAD" --output "$RUNNER_TEMP/runner-a.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mor26-evidence-a-${{ github.run_attempt }}
           path: ${{ runner.temp }}/runner-a.json
-
+        if: ${{ always() }}
+    needs:
+      - preflight
+      - route-audit
+      - outage-fail-closed
+    defaults:
+      run:
+        working-directory: candidate
   runner-b:
-    needs: [runner-a]
-    if: >-
-      ${{ vars.MOR26_ACCEPTANCE_ENABLED == 'true' &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          github.event.pull_request.user.login == 'robertbartlomiejski' &&
-          github.actor == 'robertbartlomiejski' &&
-          github.triggering_actor == 'robertbartlomiejski' }}
+    needs:
+      - preflight
+      - runner-a
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&
+      github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski'
+      && github.run_attempt == '1' && vars.MOR26_ACCEPTANCE_ENABLED == 'true' && needs.preflight.result == 'success'
+      && needs.runner-a.result == 'success' }}
     environment: mor26-acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
-      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/config/ssl/supabase-prod-ca-2021.crt
+      MOR26_HEAD: ${{ inputs.candidate_sha }}
+      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/controller/config/ssl/supabase-prod-ca-2021.crt
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ env.MOR26_HEAD }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v6
+          path: controller
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          python-version: "3.11"
+          name: mor26-dispatch-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mor26-control
+      - name: Recheck current head, protection and native approval before candidate code
+        id: approval
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MANIFEST_SHA256: ${{ needs.preflight.outputs.manifest_sha256 }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |-
+          python3 controller/scripts/mor26_acceptance_guard.py --phase approved --mode acceptance \
+            --policy controller/config/mor26_environment_policy.json \
+            --manifest "$RUNNER_TEMP/mor26-control/mor26-manifest.json" \
+            --manifest-sha256 "$MANIFEST_SHA256" \
+            --output "$RUNNER_TEMP/mor26-guard-runner-b.json" \
+            --pr "$PR_NUMBER" --candidate-sha "$CANDIDATE_SHA"
+        working-directory: ${{ github.workspace }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ always() }}
+        with:
+          name: mor26-gate-runner-b-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mor26-guard-runner-b.json
+          if-no-files-found: error
+        id: approval-evidence
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          persist-credentials: false
+          path: candidate
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
       - run: python -m pip install -e . "psycopg[binary]==3.3.9"
       - name: Check remaining N-K=4 and refuse attempt 8
         env:
@@ -161,37 +302,74 @@ jobs:
           python scripts/mor26_runner_fixture.py --phase b \
             --acquisition-id "mor26-${{ github.run_id }}" \
             --head "$MOR26_HEAD" --output "$RUNNER_TEMP/runner-b.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mor26-evidence-b-${{ github.run_attempt }}
           path: ${{ runner.temp }}/runner-b.json
-
+        if: ${{ always() }}
+    defaults:
+      run:
+        working-directory: candidate
   race:
-    needs: [runner-a]
-    if: >-
-      ${{ vars.MOR26_ACCEPTANCE_ENABLED == 'true' &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          github.event.pull_request.user.login == 'robertbartlomiejski' &&
-          github.actor == 'robertbartlomiejski' &&
-          github.triggering_actor == 'robertbartlomiejski' }}
+    needs:
+      - preflight
+      - runner-a
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&
+      github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski'
+      && github.run_attempt == '1' && vars.MOR26_ACCEPTANCE_ENABLED == 'true' && needs.preflight.result == 'success'
+      && needs.runner-a.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
-        rival: [one, two]
+        rival:
+          - one
+          - two
     environment: mor26-acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
-      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/config/ssl/supabase-prod-ca-2021.crt
+      MOR26_HEAD: ${{ inputs.candidate_sha }}
+      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/controller/config/ssl/supabase-prod-ca-2021.crt
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ env.MOR26_HEAD }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v6
+          path: controller
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          python-version: "3.11"
+          name: mor26-dispatch-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mor26-control
+      - name: Recheck current head, protection and native approval before candidate code
+        id: approval
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MANIFEST_SHA256: ${{ needs.preflight.outputs.manifest_sha256 }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |-
+          python3 controller/scripts/mor26_acceptance_guard.py --phase approved --mode acceptance \
+            --policy controller/config/mor26_environment_policy.json \
+            --manifest "$RUNNER_TEMP/mor26-control/mor26-manifest.json" \
+            --manifest-sha256 "$MANIFEST_SHA256" \
+            --output "$RUNNER_TEMP/mor26-guard-race-${{ matrix.rival }}.json" \
+            --pr "$PR_NUMBER" --candidate-sha "$CANDIDATE_SHA"
+        working-directory: ${{ github.workspace }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ always() }}
+        with:
+          name: mor26-gate-race-${{ matrix.rival }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mor26-guard-race-${{ matrix.rival }}.json
+          if-no-files-found: error
+        id: approval-evidence
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          persist-credentials: false
+          path: candidate
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
       - run: python -m pip install -e . "psycopg[binary]==3.3.9"
       - name: Race for a single remaining physical attempt
         env:
@@ -206,33 +384,68 @@ jobs:
             --acquisition-id "mor26-${{ github.run_id }}" \
             --head "$MOR26_HEAD" \
             --output "$RUNNER_TEMP/race-${{ matrix.rival }}.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mor26-evidence-race-${{ matrix.rival }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/race-${{ matrix.rival }}.json
-
+        if: ${{ always() }}
+    defaults:
+      run:
+        working-directory: candidate
   provider-ceiling:
-    needs: [runner-a]
-    if: >-
-      ${{ vars.MOR26_ACCEPTANCE_ENABLED == 'true' &&
-          github.event.pull_request.head.repo.full_name == github.repository &&
-          github.event.pull_request.user.login == 'robertbartlomiejski' &&
-          github.actor == 'robertbartlomiejski' &&
-          github.triggering_actor == 'robertbartlomiejski' }}
+    needs:
+      - preflight
+      - runner-a
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&
+      github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski'
+      && github.run_attempt == '1' && vars.MOR26_ACCEPTANCE_ENABLED == 'true' && needs.preflight.result == 'success'
+      && needs.runner-a.result == 'success' }}
     environment: mor26-acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
-      MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
-      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/config/ssl/supabase-prod-ca-2021.crt
+      MOR26_HEAD: ${{ inputs.candidate_sha }}
+      MOR26_ACCEPTANCE_SSLROOTCERT: ${{ github.workspace }}/controller/config/ssl/supabase-prod-ca-2021.crt
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ env.MOR26_HEAD }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v6
+          path: controller
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          python-version: "3.11"
+          name: mor26-dispatch-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mor26-control
+      - name: Recheck current head, protection and native approval before candidate code
+        id: approval
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MANIFEST_SHA256: ${{ needs.preflight.outputs.manifest_sha256 }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |-
+          python3 controller/scripts/mor26_acceptance_guard.py --phase approved --mode acceptance \
+            --policy controller/config/mor26_environment_policy.json \
+            --manifest "$RUNNER_TEMP/mor26-control/mor26-manifest.json" \
+            --manifest-sha256 "$MANIFEST_SHA256" \
+            --output "$RUNNER_TEMP/mor26-guard-provider-ceiling.json" \
+            --pr "$PR_NUMBER" --candidate-sha "$CANDIDATE_SHA"
+        working-directory: ${{ github.workspace }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ always() }}
+        with:
+          name: mor26-gate-provider-ceiling-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/mor26-guard-provider-ceiling.json
+          if-no-files-found: error
+        id: approval-evidence
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.candidate_sha }}
+          persist-credentials: false
+          path: candidate
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
       - run: python -m pip install -e . "psycopg[binary]==3.3.9"
       - name: Enforce provider ceiling before fake transport
         env:
@@ -245,37 +458,66 @@ jobs:
           python scripts/mor26_runner_fixture.py --phase provider \
             --acquisition-id "mor26-${{ github.run_id }}" \
             --head "$MOR26_HEAD" --output "$RUNNER_TEMP/provider.json"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mor26-evidence-provider-${{ github.run_attempt }}
           path: ${{ runner.temp }}/provider.json
-
+        if: ${{ always() }}
+    defaults:
+      run:
+        working-directory: candidate
   verify:
-    needs: [runner-b, race, provider-ceiling, outage-fail-closed, route-audit]
+    needs:
+      - preflight
+      - runner-a
+      - runner-b
+      - race
+      - provider-ceiling
+      - outage-fail-closed
+      - route-audit
     runs-on: ubuntu-latest
     env:
-      MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
+      MOR26_HEAD: ${{ inputs.candidate_sha }}
       PYTHONPATH: ${{ github.workspace }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ env.MOR26_HEAD }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          python-version: "3.11"
-      - uses: actions/download-artifact@v4
+          name: mor26-dispatch-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: mor26-control
+      - name: Recheck current head, protection and native approval before candidate code
+        id: approval
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MANIFEST_SHA256: ${{ needs.preflight.outputs.manifest_sha256 }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |-
+          python3 scripts/mor26_acceptance_guard.py --phase approved --mode acceptance \
+            --policy config/mor26_environment_policy.json \
+            --manifest "mor26-control/mor26-manifest.json" \
+            --manifest-sha256 "$MANIFEST_SHA256" \
+            --output "mor26-trusted/verify.json" \
+            --pr "$PR_NUMBER" --candidate-sha "$CANDIDATE_SHA"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: mor26-evidence-*-${{ github.run_attempt }}
           path: mor26-evidence
           merge-multiple: true
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: mor26-route-audit-${{ github.run_attempt }}
           path: mor26-route
       - name: Validate evidence from the exact PR HEAD and run
         env:
-          MOR26_HEAD: ${{ github.event.pull_request.head.sha }}
+          MOR26_HEAD: ${{ inputs.candidate_sha }}
+          MOR26_CONTROLLER_SHA: ${{ github.workflow_sha }}
         shell: python
         run: |
           import json
@@ -285,6 +527,7 @@ jobs:
           from scripts.mor26_runner_fixture import validate_race_overlap, validate_runtime_tls
 
           head = os.environ["MOR26_HEAD"]
+          controller = os.environ["MOR26_CONTROLLER_SHA"]
           run_id = os.environ["GITHUB_RUN_ID"]
           acquisition = f"mor26-{run_id}"
           expected = {
@@ -301,7 +544,8 @@ jobs:
           for name, (phase, job, acq) in expected.items():
               doc = json.loads(paths[name].read_text(encoding="utf-8"))
               assert doc["schema"] == "mor26_two_runner_acceptance/2", name
-              assert doc["commit_sha"] == head and doc["github_run_id"] == run_id, name
+              expected_sha = controller if phase == "outage" else head
+              assert doc["commit_sha"] == expected_sha and doc["github_run_id"] == run_id, name
               assert (doc["phase"], doc["github_job"], doc["acquisition_id"]) == (
                   phase, job, acq
               ), name
@@ -313,7 +557,7 @@ jobs:
           route_path = Path("mor26-route/mor26-route-audit.json")
           route = json.loads(route_path.read_text(encoding="utf-8"))
           assert route["schema"] == "mor26_route_audit/2"
-          assert route["commit_sha"] == head and route["github_run_id"] == run_id
+          assert route["commit_sha"] == controller and route["github_run_id"] == run_id
           assert route["errors"] == []
 
           a = docs["runner-a.json"]
@@ -361,17 +605,29 @@ jobs:
           assert outage["production_request_path"] == "governed_urlopen"
           assert outage["transport_control_dispatches"] == outage["transport_control_completions"] == 1
           print("MOR-26 ACCEPTANCE: PASS (no scientific-provider HTTP)")
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: mor26-gate-*-${{ github.run_attempt }}
+          path: mor26-gates
+          merge-multiple: true
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mor26-independent-runner-sanitized-evidence-${{ github.run_attempt }}
           path: |
             mor26-evidence/
             mor26-route/
+            mor26-gates/
+            mor26-control/
+            mor26-trusted/
           if-no-files-found: error
-
+        if: ${{ always() }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary' &&
+      github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski'
+      && github.run_attempt == '1' && needs.preflight.result == 'success' }}
   acceptance-status:
     if: ${{ always() }}
     needs:
+      - preflight
       - route-audit
       - outage-fail-closed
       - runner-a
@@ -384,7 +640,6 @@ jobs:
       - name: Fail closed unless the complete shared-PostgreSQL acceptance executed
         env:
           ACCEPTANCE_ENABLED: ${{ vars.MOR26_ACCEPTANCE_ENABLED == 'true' }}
-          TRUSTED_PR: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == 'robertbartlomiejski' && github.actor == 'robertbartlomiejski' && github.triggering_actor == 'robertbartlomiejski' }}
           ROUTE_RESULT: ${{ needs.route-audit.result }}
           OUTAGE_RESULT: ${{ needs.outage-fail-closed.result }}
           RUNNER_A_RESULT: ${{ needs.runner-a.result }}
@@ -392,8 +647,21 @@ jobs:
           RACE_RESULT: ${{ needs.race.result }}
           PROVIDER_RESULT: ${{ needs.provider-ceiling.result }}
           VERIFY_RESULT: ${{ needs.verify.result }}
+          TRUSTED_DISPATCH: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'robertbartlomiejski/morskamary'
+            && github.ref == 'refs/heads/main' && github.actor == 'robertbartlomiejski' && github.triggering_actor
+            == 'robertbartlomiejski' && github.run_attempt == '1' }}
+          PREFLIGHT_RESULT: ${{ needs.preflight.result }}
         run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != "1" || "$TRUSTED_DISPATCH" != "true" ]]; then
+            echo "::error::A privileged acceptance requires a fresh dispatch from main. Reruns are not accepted."
+            exit 1
+          fi
+          if [[ "$PREFLIGHT_RESULT" != "success" ]]; then
+            echo "::error::Administrative policy preflight is FAIL or UNKNOWN; shared acceptance is blocked."
+            exit 1
+          fi
           printf '%s\n' \
+            "preflight=$PREFLIGHT_RESULT" \
             "route=$ROUTE_RESULT" \
             "outage=$OUTAGE_RESULT" \
             "runner_a=$RUNNER_A_RESULT" \
@@ -408,8 +676,8 @@ jobs:
           if [[ "$RUNNER_A_RESULT" == "skipped" ]]; then
             if [[ "$ACCEPTANCE_ENABLED" != "true" ]]; then
               echo "::error title=G2_NOT_APPROVED_EXTERNAL_BLOCK::Repository variable MOR26_ACCEPTANCE_ENABLED must be true."
-            elif [[ "$TRUSTED_PR" != "true" ]]; then
-              echo "::error title=G2_NOT_APPROVED_EXTERNAL_BLOCK::Runner A requires a trusted same-repository pull request."
+            elif [[ "$TRUSTED_DISPATCH" != "true" ]]; then
+              echo "::error title=G2_NOT_APPROVED_EXTERNAL_BLOCK::Runner A requires a trusted main dispatch and an unchanged reviewed PR head."
             else
               echo "::error title=G2_NOT_APPROVED_EXTERNAL_BLOCK::Runner A was skipped. Inspect its job condition and environment status."
             fi
