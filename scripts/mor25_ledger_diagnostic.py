@@ -193,8 +193,22 @@ def diagnose_budget(dsn, budget_json, budget_sha256, plan_sha256, expected_role)
                 or any(type(value) is not int for value in counts)
             ):
                 raise ValueError()
-    except (AttemptBudgetError, Exception):
-        print(f"[ERROR] stage={stage} status=invalid")
+    except Exception as error:
+        state = getattr(error, "sqlstate", None)
+        state = state if isinstance(state, str) and re.fullmatch(r"[0-9A-Z]{5}", state) else "unknown"
+        reason = "unknown"
+        if stage == "connection":
+            match = re.search(r"\breason=([a-z_]+)\b", str(error))
+            allowed_reasons = set(CONNECTION_ERROR_MARKERS) | {
+                "unknown", "statement_timeout_setup", "lock_timeout_setup",
+                "timeout_setup_rollback", "timeout_setup_close",
+            }
+            if match and match.group(1) in allowed_reasons:
+                reason = match.group(1)
+        print(
+            f"[ERROR] stage={stage} status=invalid error={type(error).__name__}"
+            f" sqlstate={state} reason={reason}"
+        )
         return 1
     print("[OK] read-only ledger snapshot: role, authorization and zero counters verified")
     return 0
