@@ -145,6 +145,12 @@ class LivePreflightManifestTest(unittest.TestCase):
                 self.root,
             )
 
+    def test_rejects_changed_manifest_bytes_with_valid_contents(self) -> None:
+        manifest = self.root / self.manifest
+        manifest.write_bytes(manifest.read_bytes() + b" ")
+        with self.assertRaisesRegex(ValueError, "manifest digest mismatch"):
+            self.verify()
+
     def test_rejects_unsafe_acquisition_and_budget_ids(self) -> None:
         for field in ("acquisition_id", "budget_id"):
             values = vars(self.args).copy()
@@ -210,13 +216,14 @@ class LivePreflightManifestTest(unittest.TestCase):
                 self.root,
             )
 
-    def test_rejects_non_string_schema_and_digest_fields(self) -> None:
-        for field, value in (("schema_version", True), ("plan_sha256", 1)):
-            invalid = json.loads((self.root / self.manifest).read_text())
-            invalid[field] = value
+    def test_rejects_non_string_manifest_fields(self) -> None:
+        valid = json.loads((self.root / self.manifest).read_text())
+        for field in valid:
+            invalid = dict(valid)
+            invalid[field] = 1
             encoded = json.dumps(invalid, sort_keys=True, separators=(",", ":")) + "\n"
             (self.root / self.manifest).write_text(encoded)
-            with self.subTest(field=field), self.assertRaises(ValueError):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid manifest field types"):
                 verify_manifest(
                     self.plan,
                     self.manifest,

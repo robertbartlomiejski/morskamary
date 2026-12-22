@@ -94,13 +94,21 @@ def test_workflow_uses_explicit_page_contract_and_budget() -> None:
 
 
 def test_acquisition_plan_is_validated_before_provider_calls() -> None:
-    text = _text()
-    projection = text.index("Project and validate authoritative live query protocol")
-    plan = text.index("Validate and materialize acquisition plan")
-    health = text.index("Provider health preflight")
-    acquisition = text.index("Export live research records")
-    assert projection < plan < health < acquisition
-    assert "scripts/prepare_live_acquisition_plan.py" in text
+    steps = yaml.safe_load(_text())["jobs"]["live-analysis"]["steps"]
+    names = [step.get("name") for step in steps]
+    ordered = (
+        "Enforce MOR-25 G2 shared-ledger freeze",
+        "Project and validate authoritative live query protocol",
+        "Validate and materialize acquisition plan",
+        "Verify the plan against the first protected approval",
+        "Initialize physical HTTP-attempt budget and ledger",
+        "Provider health preflight",
+        "Export live research records",
+    )
+    assert all(names.count(name) == 1 for name in ordered)
+    positions = [names.index(name) for name in ordered]
+    assert positions == sorted(positions)
+    assert "scripts/prepare_live_acquisition_plan.py" in steps[positions[2]]["run"]
 
 
 def test_staged_preflight_verifies_downloaded_and_regenerated_plan_bytes(tmp_path: Path) -> None:
