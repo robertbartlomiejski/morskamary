@@ -193,7 +193,7 @@ def diagnose_budget(dsn, budget_json, budget_sha256, plan_sha256, expected_role)
                 or any(type(value) is not int for value in counts)
             ):
                 raise ValueError()
-    except Exception as error:
+    except (AttemptBudgetError, Exception) as error:
         state = getattr(error, "sqlstate", None)
         state = state if isinstance(state, str) and re.fullmatch(r"[0-9A-Z]{5}", state) else "unknown"
         reason = "unknown"

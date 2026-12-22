@@ -124,18 +124,31 @@ def test_ledger_diagnostic_requires_reviewed_budget_inputs_and_environment() -> 
     workflow = _load_workflows()["mor25-ledger-diagnostic"]
     inputs = workflow[True]["workflow_dispatch"]["inputs"]
     assert set(inputs) == {
-        "budget_path", "budget_file_sha256", "expected_budget_sha256",
+        "budget_path", "budget_artifact_run_id", "budget_artifact_name",
+        "budget_file_sha256", "expected_budget_sha256",
         "expected_plan_sha256", "expected_session_role",
     }
     assert all(value["required"] is True for value in inputs.values())
+    assert workflow["permissions"] == {"contents": "read", "actions": "read"}
     job = workflow["jobs"]["diagnose"]
     assert job["environment"] == "live-research"
     assert job["if"] == "github.ref == 'refs/heads/main'"
     step = next(step for step in job["steps"] if step.get("name") == "Read approved authorization")
     assert step["run"] == "python -m scripts.mor25_ledger_diagnostic"
     assert step["env"]["ATTEMPT_LEDGER_DSN"] == "${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}"
+    download = next(step for step in job["steps"] if step.get("name") == "Download reviewed budget artifact")
+    empty = next(step for step in job["steps"] if step.get("name") == "Require an empty budget destination")
+    assert job["steps"].index(empty) < job["steps"].index(download) < job["steps"].index(step)
+    assert download["uses"] == "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+    assert download["with"] == {
+        "name": "${{ inputs.budget_artifact_name }}",
+        "run-id": "${{ inputs.budget_artifact_run_id }}",
+        "github-token": "${{ github.token }}",
+        "path": ".mor25-reviewed-budget",
+    }
+    assert "secrets." not in yaml.safe_dump(download)
+    assert step["env"]["MOR25_BUDGET_PATH"] == ".mor25-reviewed-budget/${{ inputs.budget_path }}"
     for key, name in (
-        ("MOR25_BUDGET_PATH", "budget_path"),
         ("MOR25_BUDGET_FILE_SHA256", "budget_file_sha256"),
         ("MOR25_EXPECTED_BUDGET_SHA256", "expected_budget_sha256"),
         ("MOR25_EXPECTED_PLAN_SHA256", "expected_plan_sha256"),

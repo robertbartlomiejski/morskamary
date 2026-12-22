@@ -218,6 +218,37 @@ class ApprovedBudgetDiagnosticTest(unittest.TestCase):
         self.assertIn("stage=connection", output)
         self.driver.connect.assert_called_once()
 
+    def test_downloaded_budget_is_checked_before_ledger_connection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            artifact = root / ".mor25-reviewed-budget"
+            artifact.mkdir()
+            raw = json.dumps(self.payload).encode()
+            budget_file = artifact / "budget.json"
+            budget_file.write_bytes(raw)
+            env = {
+                "MOR25_BUDGET_PATH": ".mor25-reviewed-budget/budget.json",
+                "MOR25_BUDGET_FILE_SHA256": hashlib.sha256(raw).hexdigest(),
+                "MOR25_EXPECTED_BUDGET_SHA256": self.budget.sha256(),
+                "MOR25_EXPECTED_PLAN_SHA256": self.payload["plan_sha256"],
+                "MOR25_EXPECTED_SESSION_ROLE": "expected-role",
+                "ATTEMPT_LEDGER_DSN": "private-test-value",
+            }
+            self.conn.execute.return_value.fetchone.side_effect = [
+                self.session, self.authorization, self.counts
+            ]
+            with patch("scripts.mor25_ledger_diagnostic.Path.cwd", return_value=root), \
+                 patch.dict(os.environ, env, clear=True), \
+                 patch("src.scientific_sources.attempt_postgres_ledger.importlib.import_module",
+                       return_value=self.driver), redirect_stdout(io.StringIO()):
+                self.assertEqual(diagnose_manifest_from_env(), 0)
+                self.assertEqual(self.driver.connect.call_count, 1)
+                budget_file.write_bytes(raw + b" ")
+                self.assertEqual(diagnose_manifest_from_env(), 1)
+                budget_file.unlink()
+                self.assertEqual(diagnose_manifest_from_env(), 1)
+                self.assertEqual(self.driver.connect.call_count, 1)
+
     def test_manifest_is_hash_pinned_and_rejects_traversal_and_symlinks(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
