@@ -189,7 +189,7 @@ def test_full_live_preflight_and_dispatch_use_separate_protected_jobs() -> None:
         "actions/upload-artifact@v4"
     )
     assert dispatch_steps["Download this run's approved preflight plan"]["uses"] == (
-        "actions/download-artifact@v4"
+        "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
     )
     assert preflight_steps["Upload the plan for this workflow run only"]["with"]["name"] == (
         "full-live-preflight-${{ github.run_id }}-${{ github.run_attempt }}"
