@@ -11,7 +11,7 @@ import sys
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Dict, Sequence
 
-SCHEMA_VERSION = "live_preflight_manifest/1"
+SCHEMA_VERSION = "live_preflight_manifest/2"
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 _COMMIT_SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 _SAFE_ID = re.compile(r"[A-Za-z0-9._-]{1,128}\Z")
@@ -103,7 +103,8 @@ def create_manifest(
     _validate_identity(args)
     plan_file = _relative_bundle_path(bundle_root, plan_path)
     manifest_file = _relative_bundle_path(bundle_root, manifest_path, for_output=True)
-    plan = json.loads(plan_file.read_text(encoding="utf-8"))
+    plan_bytes = plan_file.read_bytes()
+    plan = json.loads(plan_bytes.decode("utf-8"))
     if not isinstance(plan, dict):
         raise ValueError("plan must be an object")
     manifest: Dict[str, str] = {
@@ -112,7 +113,7 @@ def create_manifest(
         "workflow_run_id": args.run_id,
         "workflow_run_attempt": args.run_attempt,
         "execution_mode": args.execution_mode,
-        "plan_sha256": hashlib.sha256(_canonical_json(plan)).hexdigest(),
+        "plan_sha256": hashlib.sha256(plan_bytes).hexdigest(),
         "request_sha256": _request_sha256(args),
     }
     encoded = _canonical_json(manifest) + b"\n"
@@ -156,7 +157,8 @@ def verify_manifest(
         or not _SHA256.fullmatch(manifest.get("request_sha256", ""))
     ):
         raise ValueError("invalid manifest field types or schema version")
-    plan = json.loads(plan_file.read_text(encoding="utf-8"))
+    plan_bytes = plan_file.read_bytes()
+    plan = json.loads(plan_bytes.decode("utf-8"))
     if not isinstance(plan, dict):
         raise ValueError("plan must be an object")
     expected = {
@@ -165,7 +167,7 @@ def verify_manifest(
         "workflow_run_id": args.run_id,
         "workflow_run_attempt": args.run_attempt,
         "execution_mode": args.execution_mode,
-        "plan_sha256": hashlib.sha256(_canonical_json(plan)).hexdigest(),
+        "plan_sha256": hashlib.sha256(plan_bytes).hexdigest(),
         "request_sha256": _request_sha256(args),
     }
     if any(not isinstance(value, str) for value in manifest.values()) or manifest != expected:
@@ -177,6 +179,7 @@ def _arguments() -> argparse.ArgumentParser:
     parser.add_argument("operation", choices=("create", "verify"))
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--plan", type=Path, required=True)
+    parser.add_argument("--execution-plan", type=Path)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--commit-sha", required=True)
     parser.add_argument("--run-id", required=True)
@@ -208,6 +211,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.expected_manifest_sha256,
                 args.root,
             )
+            if args.execution_plan is not None:
+                verify_manifest(
+                    args.execution_plan,
+                    args.manifest,
+                    args,
+                    args.expected_manifest_sha256,
+                    args.root,
+                )
             print("[OK] preflight artifact is bound to this run, request, and plan")
     except (OSError, UnicodeError, ValueError, TypeError):
         print("[ERROR] preflight manifest invalid")

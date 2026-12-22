@@ -154,7 +154,7 @@ does not itself establish approval. The artifact must still be retained and
 accessible. Do not put credentials in these inputs or the manifest. The workflow
 requires native `live-research` approval and uses the existing runtime DSN secret. The manifest must follow
 `physical_attempt_budget/2` and include the approved acquisition and budget IDs.
-An absent file, invalid hash, role mismatch, expired/non-login role, mismatched
+An absent file, invalid hash, session/effective role mismatch, expired/non-login role, mismatched
 authorization, or nonzero attempt/refusal count fails closed.
 
 The zero counts are a repeatable-read snapshot, not a reservation or guarantee
@@ -181,7 +181,10 @@ protocol-derived plan before publishing a one-day, run-specific artifact;
 `live-analysis` requires that job and a second native environment approval.
 The second job downloads the artifact, then stops at the existing unconditional G2
 freeze before plan regeneration or manifest verification; those checks remain staged
-behind the freeze. The preflight job has no provider or ledger credentials and performs no
+behind the freeze. The staged verification requires identical downloaded and
+regenerated plan bytes and binds their raw SHA-256 to the approved
+`live_preflight_manifest/2` manifest and
+physical-attempt budget. The preflight job has no provider or ledger credentials and performs no
 provider calls. The G2 freeze remains a hard stop; these gates do not authorize
 dispatch. A future unfreeze requires a separate reviewed change and fresh
 acceptance evidence for its exact commit.

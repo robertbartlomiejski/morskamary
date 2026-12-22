@@ -201,6 +201,9 @@ def test_full_live_preflight_and_dispatch_use_separate_protected_jobs() -> None:
     verify = list(dispatch["steps"]).index(
         dispatch_steps["Verify the plan against the first protected approval"]
     )
+    verification = dispatch["steps"][verify]["run"]
+    assert "--plan preflight-bundle/api_budget_plan.json" in verification
+    assert "--execution-plan outputs/governance/api_budget_plan.json" in verification
     initialize = list(dispatch["steps"]).index(
         dispatch_steps["Initialize physical HTTP-attempt budget and ledger"]
     )

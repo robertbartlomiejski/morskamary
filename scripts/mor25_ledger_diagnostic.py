@@ -146,7 +146,7 @@ def diagnose_budget(dsn, budget_json, budget_sha256, plan_sha256, expected_role)
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             stage = "session"
             session = conn.execute(
-                "SELECT session_user = %s, rolcanlogin,"
+                "SELECT session_user = %s AND current_user = session_user, rolcanlogin,"
                 " (rolvaliduntil IS NULL OR rolvaliduntil > now()),"
                 " current_setting('transaction_read_only') = 'on',"
                 " current_setting('statement_timeout')::interval = interval '10 seconds',"

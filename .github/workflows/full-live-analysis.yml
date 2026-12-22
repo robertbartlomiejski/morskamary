@@ -425,7 +425,8 @@ jobs:
           set -euo pipefail
           python -m scripts.live_preflight_manifest verify \
             --root . \
-            --plan outputs/governance/api_budget_plan.json \
+            --plan preflight-bundle/api_budget_plan.json \
+            --execution-plan outputs/governance/api_budget_plan.json \
             --manifest preflight-bundle/live_preflight_manifest.json \
             --expected-manifest-sha256 "$PREFLIGHT_MANIFEST_SHA256" \
             --commit-sha "$PREFLIGHT_COMMIT_SHA" \

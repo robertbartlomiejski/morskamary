@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import argparse
+import os
 import re
+import subprocess
 from pathlib import Path
 
 import yaml
+
+from scripts.live_preflight_manifest import create_manifest
 
 WORKFLOW = Path(".github/workflows/full-live-analysis.yml")
 
@@ -96,6 +101,65 @@ def test_acquisition_plan_is_validated_before_provider_calls() -> None:
     acquisition = text.index("Export live research records")
     assert projection < plan < health < acquisition
     assert "scripts/prepare_live_acquisition_plan.py" in text
+
+
+def test_staged_preflight_verifies_downloaded_and_regenerated_plan_bytes(tmp_path: Path) -> None:
+    bundle = tmp_path / "preflight-bundle"
+    output = tmp_path / "outputs/governance"
+    bundle.mkdir()
+    output.mkdir(parents=True)
+    reviewed = bundle / "api_budget_plan.json"
+    generated = output / "api_budget_plan.json"
+    original = b'{"providers": ["openalex"], "queries": 1}\n'
+    reviewed.write_bytes(original)
+    generated.write_bytes(original)
+    args = argparse.Namespace(
+        commit_sha="a" * 40, run_id="123", run_attempt="1",
+        execution_mode="controlled_replication", acquisition_id="acquisition",
+        budget_id="budget", providers="openalex", logical_pages="1",
+        rows_per_page="5", require_valid_credentials="true",
+    )
+    digest = create_manifest(
+        Path("preflight-bundle/api_budget_plan.json"),
+        Path("preflight-bundle/live_preflight_manifest.json"), args, tmp_path,
+    )
+    workflow = yaml.safe_load(_text())
+    step = next(
+        step for step in workflow["jobs"]["live-analysis"]["steps"]
+        if step.get("name") == "Verify the plan against the first protected approval"
+    )
+    env = {
+        **os.environ, "PYTHONPATH": str(Path.cwd()),
+        "PREFLIGHT_COMMIT_SHA": args.commit_sha, "PREFLIGHT_RUN_ID": args.run_id,
+        "PREFLIGHT_RUN_ATTEMPT": args.run_attempt, "PREFLIGHT_MANIFEST_SHA256": digest,
+        "EXECUTION_MODE": args.execution_mode, "MOR25_ACQUISITION_ID": args.acquisition_id,
+        "MOR25_BUDGET_ID": args.budget_id, "REQUESTED_PROVIDERS": args.providers,
+        "LOGICAL_PAGES": args.logical_pages, "ROWS_PER_PAGE": args.rows_per_page,
+        "REQUIRE_VALID_CREDENTIALS": args.require_valid_credentials,
+    }
+
+    def run_step() -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", "-c", step["run"]], cwd=tmp_path, env=env,
+            text=True, capture_output=True, check=False,
+        )
+
+    assert run_step().returncode == 0
+    reviewed.write_bytes(original + b" ")
+    assert run_step().returncode != 0
+    generated.write_bytes(original + b" ")
+    assert run_step().returncode != 0
+    reviewed.write_bytes(original)
+    assert run_step().returncode != 0
+    generated.write_bytes(original)
+    reviewed.unlink()
+    reviewed.symlink_to(generated)
+    assert run_step().returncode != 0
+    reviewed.unlink()
+    reviewed.write_bytes(original)
+    generated.unlink()
+    generated.symlink_to(reviewed)
+    assert run_step().returncode != 0
 
 
 def test_failed_pre_acquisition_run_cannot_upload_stale_evidence() -> None:

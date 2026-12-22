@@ -1,5 +1,6 @@
 """Real PostgreSQL role/RLS checks on a new loopback-only disposable database."""
 from contextlib import contextmanager
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
@@ -7,6 +8,7 @@ from uuid import uuid4
 import pytest
 
 from scripts import mor26_runner_fixture as fixture
+from scripts.mor25_ledger_diagnostic import diagnose_budget
 from src.scientific_sources import attempt_budget as physical
 from src.scientific_sources import attempt_postgres_ledger as postgres
 from tests.postgres_test_support import isolated_postgres_dsn as _isolated_postgres_dsn  # noqa: F401
@@ -183,3 +185,101 @@ def test_provisioned_roles_consume_but_cannot_mint_authorizations(isolated_postg
             _assert_denied(runtime_connect, dsn, attempt_insert, (*key, status, outcome, http_status, completed_at))
         _assert_denied(authorizer_connect, dsn, attempt_insert, (*key, "reserved", None, None, None))
         assert ledger.snapshot() == snapshot
+
+
+@pytest.mark.parametrize("nonzero_table", ["attempts", "refusals"])
+def test_diagnose_budget_with_postgres_runtime_login(isolated_postgres_dsn, nonzero_table, capsys, monkeypatch):
+    import psycopg
+    from psycopg import sql
+    from psycopg.conninfo import make_conninfo
+
+    dsn = isolated_postgres_dsn
+    role = "mor25_test_" + uuid4().hex
+    payload = {
+        "schema_version": "physical_attempt_budget/2",
+        "acquisition_id": "diagnostic-fixture",
+        "budget_id": "diagnostic-budget",
+        "plan_sha256": "a" * 64,
+        "maximum_total_physical_attempts": 7,
+        "provider_ceilings": {"openalex": 7},
+    }
+    budget = physical.parse_budget(payload)
+    key = (budget.acquisition_id, budget.budget_id)
+    with psycopg.connect(dsn) as admin:
+        admin.execute((ROOT / "sql/mor26_private_attempt_ledger.sql").read_text())
+        admin.execute((ROOT / "sql/mor26_private_attempt_roles.sql").read_text())
+        admin.execute(sql.SQL(
+            "CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        ).format(sql.Identifier(role)))
+        admin.execute(sql.SQL("GRANT mor26_acceptance_runtime TO {}").format(sql.Identifier(role)))
+    try:
+        fixture.seed(budget, dsn)
+        runtime_dsn = make_conninfo(dsn, user=role)
+        with psycopg.connect(runtime_dsn) as runtime:
+            assert runtime.execute(
+                "SELECT session_user = %s, current_user = session_user, rolcanlogin,"
+                " NOT rolsuper, NOT rolbypassrls"
+                " FROM pg_catalog.pg_roles WHERE rolname = session_user", (role,),
+            ).fetchone() == (True, True, True, True, True)
+            for table in ("authorizations", "attempts", "refusals"):
+                assert runtime.execute(
+                    "SELECT row_security_active(%s::regclass)", ("mor26_private." + table,)
+                ).fetchone() == (True,)
+
+        def check(expected_role):
+            status = diagnose_budget(
+                runtime_dsn, json.dumps(payload), budget.sha256(), payload["plan_sha256"], expected_role
+            )
+            output = capsys.readouterr().out
+            assert runtime_dsn not in output
+            assert role not in output
+            return status, output
+
+        assert check(role) == (
+            0, "[OK] read-only ledger snapshot: role, authorization and zero counters verified\n"
+        )
+        status, output = check("wrong-fixture-role")
+        assert status == 1
+        assert "stage=session" in output
+
+        def switched_connect(dsn, **kwargs):
+            kwargs["options"] += " -c role=mor26_acceptance_runtime"
+            return psycopg.connect(dsn, **kwargs)
+
+        with monkeypatch.context() as scoped:
+            scoped.setattr(postgres, "importlib", SimpleNamespace(
+                import_module=lambda name: SimpleNamespace(connect=switched_connect)
+            ))
+            status, output = check(role)
+        assert status == 1
+        assert "stage=session" in output
+
+        with psycopg.connect(dsn) as admin:
+            if nonzero_table == "attempts":
+                admin.execute(
+                    "INSERT INTO mor26_private.attempts"
+                    " (acquisition_id,budget_id,seq,attempt_id,provider,purpose,status,"
+                    " reserved_at,global_count_after,provider_count_after)"
+                    " VALUES (%s,%s,1,'fixture-attempt','openalex','acquisition','reserved',"
+                    " '2026-01-01T00:00:00Z',1,1)", key
+                )
+            else:
+                admin.execute(
+                    "INSERT INTO mor26_private.refusals"
+                    " (acquisition_id,budget_id,provider,purpose,reason,refused_at,global_count,provider_count)"
+                    " VALUES (%s,%s,'openalex','acquisition','fixture',"
+                    " '2026-01-01T00:00:00Z',0,0)", key
+                )
+        status, output = check(role)
+        assert status == 1
+        assert "stage=counters" in output
+        with psycopg.connect(dsn) as admin:
+            assert admin.execute(
+                "SELECT (SELECT count(*) FROM mor26_private.attempts WHERE acquisition_id=%s AND budget_id=%s),"
+                " (SELECT count(*) FROM mor26_private.refusals WHERE acquisition_id=%s AND budget_id=%s)",
+                key * 2,
+            ).fetchone() == ((1, 0) if nonzero_table == "attempts" else (0, 1))
+    finally:
+        with psycopg.connect(dsn) as admin:
+            admin.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
+            admin.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))

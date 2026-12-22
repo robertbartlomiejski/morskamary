@@ -6,8 +6,11 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.live_preflight_manifest import create_manifest, verify_manifest
+from scripts.manage_physical_attempt_budget import _cmd_init
+from src.scientific_sources.attempt_budget import load_budget
 
 
 class LivePreflightManifestTest(unittest.TestCase):
@@ -47,6 +50,30 @@ class LivePreflightManifestTest(unittest.TestCase):
         self.assertEqual(manifest["commit_sha"], self.args.commit_sha)
         self.assertEqual(manifest["workflow_run_id"], self.args.run_id)
         self.assertEqual(manifest["workflow_run_attempt"], self.args.run_attempt)
+        self.assertEqual(manifest["plan_sha256"], hashlib.sha256((self.root / self.plan).read_bytes()).hexdigest())
+
+    def test_rejects_reformatted_plan_with_same_json(self) -> None:
+        original = (self.root / self.plan).read_bytes()
+        (self.root / self.plan).write_bytes(original + b"\n")
+        with self.assertRaisesRegex(ValueError, "manifest does not match"):
+            self.verify()
+
+    def test_manifest_plan_digest_matches_initialized_budget(self) -> None:
+        (self.root / self.plan).write_text(json.dumps({
+            "providers": ["openalex"], "queries": 1,
+            "logical_pages": 1, "rows_per_page": 5,
+        }, indent=2) + "\n")
+        create_manifest(self.plan, self.manifest, self.args, self.root)
+        args = argparse.Namespace(
+            plan=str(self.root / self.plan), acquisition_id="acquisition", budget_id="budget",
+            workflow_run_id="123", run_attempt=1, budget_output=str(self.root / "budget.json"),
+            ledger=str(self.root / "ledger.sqlite"), github_env=None,
+        )
+        with patch("scripts.manage_physical_attempt_budget.find_ungoverned_network_routes", return_value=[]), \
+             patch.dict("os.environ", {"ATTEMPT_LEDGER_BACKEND": "sqlite"}):
+            self.assertEqual(_cmd_init(args), 0)
+        manifest = json.loads((self.root / self.manifest).read_text())
+        self.assertEqual(manifest["plan_sha256"], load_budget(self.root / "budget.json").plan_sha256)
 
     def test_rejects_other_sha_run_or_request(self) -> None:
         for change in (
@@ -145,7 +172,7 @@ class LivePreflightManifestTest(unittest.TestCase):
 
     def test_requires_exact_schema_version_even_with_matching_file_digest(self) -> None:
         invalid = json.loads((self.root / self.manifest).read_text())
-        invalid["schema_version"] = "live_preflight_manifest/2"
+        invalid["schema_version"] = "live_preflight_manifest/1"
         encoded = json.dumps(invalid, sort_keys=True, separators=(",", ":")) + "\n"
         (self.root / self.manifest).write_text(encoded)
         with self.assertRaisesRegex(ValueError, "schema version"):
