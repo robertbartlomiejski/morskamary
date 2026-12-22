@@ -103,6 +103,8 @@ def create_manifest(
     _validate_identity(args)
     plan_file = _relative_bundle_path(bundle_root, plan_path)
     manifest_file = _relative_bundle_path(bundle_root, manifest_path, for_output=True)
+    if manifest_file.exists() and manifest_file.samefile(plan_file):
+        raise ValueError("manifest must not overwrite plan")
     plan_bytes = plan_file.read_bytes()
     plan = json.loads(plan_bytes.decode("utf-8"))
     if not isinstance(plan, dict):

@@ -3,12 +3,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.live_preflight_manifest import create_manifest, verify_manifest
+from scripts.live_preflight_manifest import create_manifest, main, verify_manifest
 from scripts.manage_physical_attempt_budget import _cmd_init
 from src.scientific_sources.attempt_budget import load_budget
 
@@ -57,6 +58,31 @@ class LivePreflightManifestTest(unittest.TestCase):
         (self.root / self.plan).write_bytes(original + b"\n")
         with self.assertRaisesRegex(ValueError, "manifest does not match"):
             self.verify()
+
+    def test_create_rejects_manifest_aliases_without_changing_plan(self) -> None:
+        original = (self.root / self.plan).read_bytes()
+        alias = Path("plan-hardlink.json")
+        os.link(self.root / self.plan, self.root / alias)
+        for manifest in (self.plan, alias):
+            with self.subTest(manifest=manifest):
+                with self.assertRaises(ValueError):
+                    create_manifest(self.plan, manifest, self.args, self.root)
+                self.assertEqual((self.root / self.plan).read_bytes(), original)
+        self.verify()
+
+    def test_cli_rejects_same_input_and_output_without_changing_plan(self) -> None:
+        original = (self.root / self.plan).read_bytes()
+        result = main([
+            "create", "--root", str(self.root), "--plan", str(self.plan),
+            "--manifest", str(self.plan), "--commit-sha", self.args.commit_sha,
+            "--run-id", self.args.run_id, "--run-attempt", self.args.run_attempt,
+            "--execution-mode", self.args.execution_mode, "--acquisition-id", self.args.acquisition_id,
+            "--budget-id", self.args.budget_id, "--providers", self.args.providers,
+            "--logical-pages", self.args.logical_pages, "--rows-per-page", self.args.rows_per_page,
+            "--require-valid-credentials", self.args.require_valid_credentials,
+        ])
+        self.assertEqual(result, 1)
+        self.assertEqual((self.root / self.plan).read_bytes(), original)
 
     def test_manifest_plan_digest_matches_initialized_budget(self) -> None:
         (self.root / self.plan).write_text(json.dumps({
