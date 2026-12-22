@@ -158,8 +158,14 @@ An absent file, invalid hash, session/effective role mismatch, expired/non-login
 authorization, or nonzero attempt/refusal count fails closed.
 
 The zero counts are a repeatable-read snapshot, not a reservation or guarantee
-against concurrent starts, and assume the runtime role's provisioned read
-policies expose all matching rows. Verify role grants and policies separately.
+against concurrent starts. Before counting, the diagnostic locks the two tables
+against policy changes and requires ordinary non-inherited RLS tables with
+SELECT permission, an unconditional permissive read policy addressed directly
+to the session login or PUBLIC, and no restrictive read policies. Group-only
+policies fail closed because role membership can change while counting; this
+includes the default MOR-26 fixture policy until an administrator provisions
+a suitable reviewed policy. Other arrangements can also fail closed even if
+they expose every row. Verify other role grants and policies separately.
 This diagnostic neither contacts providers nor changes the ledger, and its
 success does not lift the G2 freeze or substitute for shared-ledger acceptance.
 

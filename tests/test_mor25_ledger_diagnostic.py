@@ -138,11 +138,12 @@ class ApprovedBudgetDiagnosticTest(unittest.TestCase):
         self.authorization = (
             "physical_attempt_ledger/2", self.budget.sha256(), 7, {"openalex": 7}
         )
+        self.visibility = (True,)
         self.counts = (0, 0)
 
     def run_check(self, *, payload=None, budget_sha=None, plan_sha=None, role="expected-role"):
         self.conn.execute.return_value.fetchone.side_effect = [
-            self.session, self.authorization, self.counts
+            self.session, self.authorization, self.visibility, self.counts
         ]
         output = io.StringIO()
         with patch(
@@ -168,8 +169,9 @@ class ApprovedBudgetDiagnosticTest(unittest.TestCase):
         statements = self.conn.execute.call_args_list
         self.assertEqual(statements[0], call("SET LOCAL statement_timeout = '10s'"))
         self.assertEqual(statements[1], call("SET LOCAL lock_timeout = '5s'"))
+        self.assertIn("LOCK TABLE", statements[2].args[0])
         self.assertEqual(
-            statements[2], call("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            statements[3], call("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         )
         self.assertEqual(statements[-1].args[1], ("new-acquisition", "new-budget") * 2)
 
@@ -211,6 +213,12 @@ class ApprovedBudgetDiagnosticTest(unittest.TestCase):
                 self.counts = counts
                 self.assertIn("stage=counters", self.run_check()[1])
 
+    def test_unverified_visibility_is_rejected(self):
+        for visibility in ((False,), (1,), None):
+            with self.subTest(visibility=visibility):
+                self.visibility = visibility
+                self.assertIn("stage=visibility", self.run_check()[1])
+
     def test_driver_error_is_redacted_and_no_fallback_is_attempted(self):
         self.driver.connect.side_effect = ValueError("private-test-value")
         status, output = self.run_check()
@@ -235,7 +243,7 @@ class ApprovedBudgetDiagnosticTest(unittest.TestCase):
                 "ATTEMPT_LEDGER_DSN": "private-test-value",
             }
             self.conn.execute.return_value.fetchone.side_effect = [
-                self.session, self.authorization, self.counts
+                self.session, self.authorization, self.visibility, self.counts
             ]
             with patch("scripts.mor25_ledger_diagnostic.Path.cwd", return_value=root), \
                  patch.dict(os.environ, env, clear=True), \

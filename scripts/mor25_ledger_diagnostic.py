@@ -142,6 +142,10 @@ def diagnose_budget(dsn, budget_json, budget_sha256, plan_sha256, expected_role)
     stage = "connection"
     try:
         with PostgresAttemptLedger(dsn, budget)._open() as conn:
+            stage = "visibility"
+            conn.execute(
+                "LOCK TABLE mor26_private.attempts, mor26_private.refusals IN ACCESS SHARE MODE"
+            )
             stage = "transaction"
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             stage = "session"
@@ -179,6 +183,26 @@ def diagnose_budget(dsn, budget_json, budget_sha256, plan_sha256, expected_role)
                 or row[3] != dict(budget.provider_ceilings)
                 or any(type(value) is not int for value in row[3].values())
             ):
+                raise ValueError()
+            stage = "visibility"
+            visibility = conn.execute(
+                "SELECT count(*) = 2 AND COALESCE(bool_and("
+                " c.relkind = 'r' AND NOT c.relispartition AND NOT c.relhassubclass"
+                " AND c.relrowsecurity AND has_table_privilege(c.oid, 'SELECT')"
+                " AND EXISTS (SELECT 1 FROM pg_catalog.pg_policy p"
+                " WHERE p.polrelid = c.oid AND p.polpermissive"
+                " AND p.polcmd IN ('r', '*')"
+                " AND pg_catalog.pg_get_expr(p.polqual, p.polrelid) = 'true'"
+                " AND (0::oid = ANY(p.polroles)"
+                " OR current_user::regrole::oid = ANY(p.polroles)))"
+                " AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy p"
+                " WHERE p.polrelid = c.oid AND NOT p.polpermissive"
+                " AND p.polcmd IN ('r', '*'))"
+                " ), false)"
+                " FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace"
+                " WHERE n.nspname = 'mor26_private' AND c.relname IN ('attempts', 'refusals')"
+            ).fetchone()
+            if visibility != (True,) or type(visibility[0]) is not bool:
                 raise ValueError()
             stage = "counters"
             counts = conn.execute(
