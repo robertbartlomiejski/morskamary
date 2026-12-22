@@ -119,7 +119,9 @@ class LivePreflightManifestTest(unittest.TestCase):
                 self.plan, Path("linked-manifest.json"), self.args, self.digest, self.root
             )
 
-        outside = self.root.parent / "outside-plan.json"
+        outside_temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(outside_temporary.cleanup)
+        outside = Path(outside_temporary.name) / "outside-plan.json"
         outside.write_text(json.dumps({"providers": ["openalex"], "pages": 3}))
         (self.root / "linked-plan.json").symlink_to(outside)
         with self.assertRaises(ValueError):
