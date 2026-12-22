@@ -62,6 +62,64 @@ def _assert_denied(connect, dsn, statement, params=()):
     assert denied.value.sqlstate == "42501"
 
 
+@contextmanager
+def _mixed_case_login_roles(dsn, *, include_namesake):
+    """Create a UUID-scoped mixed-case login and, optionally, its lowercase namesake."""
+    import psycopg
+    from psycopg import sql
+
+    login = "Mor26Test_" + uuid4().hex
+    namesake = login.lower()
+    suffix = uuid4().hex
+    roles = [login, namesake] if include_namesake else [login]
+    with psycopg.connect(dsn) as admin:
+        admin.execute(sql.SQL(
+            "CREATE ROLE {} LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+        ).format(sql.Identifier(login)))
+        if include_namesake:
+            admin.execute(sql.SQL(
+                "CREATE ROLE {} NOLOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS"
+            ).format(sql.Identifier(namesake)))
+    try:
+        yield login, namesake, suffix
+    finally:
+        with psycopg.connect(dsn) as admin:
+            for table in ("authorizations", "attempts", "refusals"):
+                admin.execute(sql.SQL("DROP POLICY IF EXISTS {} ON mor26_private.{}").format(
+                    sql.Identifier(f"case_{table}_{suffix}"), sql.Identifier(table)
+                ))
+            for role in roles:
+                admin.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
+                admin.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
+
+
+def _diagnostic_case_setup(dsn, login):
+    import psycopg
+    from psycopg import sql
+
+    payload = {
+        "schema_version": "physical_attempt_budget/2",
+        "acquisition_id": "diagnostic-fixture",
+        "budget_id": "diagnostic-budget",
+        "plan_sha256": "a" * 64,
+        "maximum_total_physical_attempts": 7,
+        "provider_ceilings": {"openalex": 7},
+    }
+    budget = physical.parse_budget(payload)
+    with psycopg.connect(dsn) as admin:
+        admin.execute((ROOT / "sql/mor26_private_attempt_ledger.sql").read_text())
+        admin.execute((ROOT / "sql/mor26_private_attempt_roles.sql").read_text())
+        admin.execute(sql.SQL("GRANT USAGE ON SCHEMA mor26_private TO {}").format(
+            sql.Identifier(login)
+        ))
+        admin.execute(sql.SQL(
+            "GRANT SELECT ON mor26_private.authorizations, mor26_private.attempts,"
+            " mor26_private.refusals TO {}"
+        ).format(sql.Identifier(login)))
+    fixture.seed(budget, dsn)
+    return payload, budget
+
+
 def test_private_schema_is_closed_before_role_provisioning(isolated_postgres_dsn):
     import psycopg
     from psycopg import sql
@@ -291,6 +349,142 @@ def test_diagnose_budget_with_postgres_runtime_login(isolated_postgres_dsn, nonz
         with psycopg.connect(dsn) as admin:
             admin.execute(sql.SQL("DROP OWNED BY {}").format(sql.Identifier(role)))
             admin.execute(sql.SQL("DROP ROLE {}").format(sql.Identifier(role)))
+
+
+def test_diagnose_budget_accepts_mixed_case_policy_without_lowercase_namesake(isolated_postgres_dsn):
+    import psycopg
+    from psycopg import sql
+    from psycopg.conninfo import make_conninfo
+
+    dsn = isolated_postgres_dsn
+    with _mixed_case_login_roles(dsn, include_namesake=False) as (login, namesake, suffix):
+        payload, budget = _diagnostic_case_setup(dsn, login)
+        with psycopg.connect(dsn) as admin:
+            assert admin.execute(
+                "SELECT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname=%s)",
+                (namesake,),
+            ).fetchone() == (False,)
+            for table in ("authorizations", "attempts", "refusals"):
+                admin.execute(sql.SQL(
+                    "CREATE POLICY {} ON mor26_private.{} FOR SELECT TO {} USING (true)"
+                ).format(
+                    sql.Identifier(f"case_{table}_{suffix}"),
+                    sql.Identifier(table),
+                    sql.Identifier(login),
+                ))
+
+        runtime_dsn = make_conninfo(dsn, user=login)
+        assert diagnose_budget(
+            runtime_dsn, json.dumps(payload), budget.sha256(), payload["plan_sha256"], login
+        ) == 0
+
+
+def test_diagnose_budget_rejects_namesake_only_policies_at_visibility(isolated_postgres_dsn, capsys):
+    import psycopg
+    from psycopg import sql
+    from psycopg.conninfo import make_conninfo
+
+    dsn = isolated_postgres_dsn
+    with _mixed_case_login_roles(dsn, include_namesake=True) as (login, namesake, suffix):
+        payload, budget = _diagnostic_case_setup(dsn, login)
+        key = (budget.acquisition_id, budget.budget_id)
+        with psycopg.connect(dsn) as admin:
+            # The authorization must be visible to reach the attempts/refusals
+            # visibility gate; the login gets no direct policy for those tables.
+            admin.execute(sql.SQL(
+                "CREATE POLICY {} ON mor26_private.authorizations"
+                " FOR SELECT TO {} USING (true)"
+            ).format(sql.Identifier(f"case_authorizations_{suffix}"), sql.Identifier(login)))
+            for table in ("attempts", "refusals"):
+                admin.execute(sql.SQL(
+                    "CREATE POLICY {} ON mor26_private.{} FOR SELECT TO {} USING (true)"
+                ).format(
+                    sql.Identifier(f"case_{table}_{suffix}"),
+                    sql.Identifier(table),
+                    sql.Identifier(namesake),
+                ))
+            admin.execute(
+                "INSERT INTO mor26_private.attempts"
+                " (acquisition_id,budget_id,seq,attempt_id,provider,purpose,status,"
+                " reserved_at,global_count_after,provider_count_after)"
+                " VALUES (%s,%s,1,'fixture-attempt','openalex','acquisition','reserved',"
+                " '2026-01-01T00:00:00Z',1,1)", key
+            )
+            admin.execute(
+                "INSERT INTO mor26_private.refusals"
+                " (acquisition_id,budget_id,provider,purpose,reason,refused_at,global_count,provider_count)"
+                " VALUES (%s,%s,'openalex','acquisition','fixture',"
+                " '2026-01-01T00:00:00Z',0,0)", key
+            )
+
+        with psycopg.connect(dsn) as admin:
+            for table, role, expected in (
+                ("attempts", login, 0),
+                ("refusals", login, 0),
+                ("attempts", namesake, 1),
+                ("refusals", namesake, 1),
+            ):
+                assert admin.execute(
+                    "SELECT count(*) FROM pg_catalog.pg_policy p"
+                    " JOIN pg_catalog.pg_class c ON c.oid=p.polrelid"
+                    " JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace"
+                    " WHERE n.nspname='mor26_private' AND c.relname=%s"
+                    " AND (SELECT oid FROM pg_catalog.pg_roles WHERE rolname=%s) = ANY(p.polroles)",
+                    (table, role),
+                ).fetchone() == (expected,)
+        runtime_dsn = make_conninfo(dsn, user=login)
+        with psycopg.connect(runtime_dsn) as runtime:
+            for table in ("attempts", "refusals"):
+                assert runtime.execute(
+                    f"SELECT count(*) FROM mor26_private.{table}"
+                    " WHERE acquisition_id=%s AND budget_id=%s", key
+                ).fetchone() == (0,)
+
+        assert diagnose_budget(
+            runtime_dsn, json.dumps(payload), budget.sha256(), payload["plan_sha256"], login
+        ) == 1
+        output = capsys.readouterr().out
+        assert "stage=visibility" in output
+        assert runtime_dsn not in output
+        assert login not in output
+
+
+def test_diagnose_budget_accepts_direct_policy_with_lowercase_namesake(isolated_postgres_dsn):
+    import psycopg
+    from psycopg import sql
+    from psycopg.conninfo import make_conninfo
+
+    dsn = isolated_postgres_dsn
+    with _mixed_case_login_roles(dsn, include_namesake=True) as (login, namesake, suffix):
+        payload, budget = _diagnostic_case_setup(dsn, login)
+        with psycopg.connect(dsn) as admin:
+            assert admin.execute(
+                "SELECT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname=%s)",
+                (namesake,),
+            ).fetchone() == (True,)
+            for table in ("authorizations", "attempts", "refusals"):
+                admin.execute(sql.SQL(
+                    "CREATE POLICY {} ON mor26_private.{} FOR SELECT TO {} USING (true)"
+                ).format(
+                    sql.Identifier(f"case_{table}_{suffix}"),
+                    sql.Identifier(table),
+                    sql.Identifier(login),
+                ))
+
+        with psycopg.connect(dsn) as admin:
+            for table in ("attempts", "refusals"):
+                assert admin.execute(
+                    "SELECT count(*) FROM pg_catalog.pg_policy p"
+                    " JOIN pg_catalog.pg_class c ON c.oid=p.polrelid"
+                    " JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace"
+                    " WHERE n.nspname='mor26_private' AND c.relname=%s"
+                    " AND (SELECT oid FROM pg_catalog.pg_roles WHERE rolname=%s) = ANY(p.polroles)",
+                    (table, login),
+                ).fetchone() == (1,)
+        runtime_dsn = make_conninfo(dsn, user=login)
+        assert diagnose_budget(
+            runtime_dsn, json.dumps(payload), budget.sha256(), payload["plan_sha256"], login
+        ) == 0
 
 
 @pytest.mark.parametrize("hidden_table", ["attempts", "refusals"])
