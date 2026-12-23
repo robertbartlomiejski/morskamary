@@ -402,6 +402,33 @@ def test_research_api_smoke_freeze_only_blocks_live_mode() -> None:
     assert freeze.get("if") == "github.event.inputs.live_api_tests == 'true'"
 
 
+def test_live_readiness_runbook_preserves_current_full_live_freeze() -> None:
+    workflow = (WORKFLOWS_DIR / "full-live-analysis.yml").read_text(encoding="utf-8")
+    job = workflow.split("  live-analysis:", 1)[1]
+    freeze = job.index("- name: Enforce MOR-25 G2 shared-ledger freeze")
+    health = job.index("- name: Provider health preflight")
+    assert "workflow_dispatch:" in workflow
+    assert "schedule:" not in workflow
+    assert "commit_outputs:" not in workflow
+    assert freeze < health
+    assert "exit 1" in job[freeze:health]
+
+    doc_path = WORKFLOWS_DIR.parents[1] / "docs" / "COPILOT_CLOUD_AGENT_SETUP.md"
+    doc = doc_path.read_text(encoding="utf-8")
+    gate = doc.split("### 7. Controlled live validation gate", 1)[1].split(
+        "### 8. Publication-path gate", 1
+    )[0]
+    assert "Do not dispatch a general live run" in gate
+    assert "unconditionally before" in gate
+    assert "administrator" in gate
+    assert "Dispatch Run 1" not in gate
+    publication = doc.split("### 8. Publication-path gate", 1)[1].split(
+        "### 9.", 1
+    )[0]
+    assert "not scheduled" in publication
+    assert "does not provide the old" in publication
+
+
 def test_loopback_redirect_cannot_escape_test_network_guard() -> None:
     class RedirectHandler(BaseHTTPRequestHandler):
         def do_GET(self):
