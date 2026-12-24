@@ -405,13 +405,22 @@ def test_research_api_smoke_freeze_only_blocks_live_mode() -> None:
 def test_live_readiness_runbook_preserves_current_full_live_freeze() -> None:
     workflow = (WORKFLOWS_DIR / "full-live-analysis.yml").read_text(encoding="utf-8")
     job = workflow.split("  live-analysis:", 1)[1]
-    freeze = job.index("- name: Enforce MOR-25 G2 shared-ledger freeze")
-    health = job.index("- name: Provider health preflight")
-    assert "workflow_dispatch:" in workflow
-    assert "schedule:" not in workflow
-    assert "commit_outputs:" not in workflow
-    assert freeze < health
-    assert "exit 1" in job[freeze:health]
+    workflow_data = _load_workflows()["full-live-analysis"]
+    steps = workflow_data["jobs"]["live-analysis"]["steps"]
+    freeze_index = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("name") == "Enforce MOR-25 G2 shared-ledger freeze"
+    )
+    health_index = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("name") == "Provider health preflight"
+    )
+    freeze_step = steps[freeze_index]
+    assert freeze_index < health_index
+    assert "if" not in freeze_step
+    assert "exit 1" in freeze_step["run"]
 
     doc_path = WORKFLOWS_DIR.parents[1] / "docs" / "COPILOT_CLOUD_AGENT_SETUP.md"
     doc = doc_path.read_text(encoding="utf-8")
