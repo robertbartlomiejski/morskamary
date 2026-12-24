@@ -403,8 +403,6 @@ def test_research_api_smoke_freeze_only_blocks_live_mode() -> None:
 
 
 def test_live_readiness_runbook_preserves_current_full_live_freeze() -> None:
-    workflow = (WORKFLOWS_DIR / "full-live-analysis.yml").read_text(encoding="utf-8")
-    job = workflow.split("  live-analysis:", 1)[1]
     workflow_data = _load_workflows()["full-live-analysis"]
     steps = workflow_data["jobs"]["live-analysis"]["steps"]
     freeze_index = next(
