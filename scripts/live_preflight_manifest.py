@@ -199,6 +199,7 @@ def _arguments() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _arguments().parse_args(argv)
+    stage = "create" if args.operation == "create" else "bundle"
     try:
         if args.operation == "create":
             digest = create_manifest(args.plan, args.manifest, args, args.root)
@@ -214,6 +215,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 args.root,
             )
             if args.execution_plan is not None:
+                stage = "execution_plan"
                 verify_manifest(
                     args.execution_plan,
                     args.manifest,
@@ -222,8 +224,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     args.root,
                 )
             print("[OK] preflight artifact is bound to this run, request, and plan")
-    except (OSError, UnicodeError, ValueError, TypeError):
-        print("[ERROR] preflight manifest invalid")
+    except (OSError, UnicodeError, ValueError, TypeError, RecursionError):
+        print(f"[ERROR] preflight manifest invalid stage={stage}")
         return 1
     return 0
 

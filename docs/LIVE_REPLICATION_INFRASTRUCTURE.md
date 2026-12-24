@@ -184,13 +184,23 @@ The protected live-research environment should run the full-depth profile with:
 For the full live modes, `.github/workflows/full-live-analysis.yml` now has two
 separate `live-research` jobs: `live-preflight` validates the request and
 protocol-derived plan before publishing a one-day, run-specific artifact;
-`live-analysis` requires that job and a second native environment approval.
+`live-analysis` depends on that job and also references the environment.
+Environment protection settings must be verified independently: declaring an
+environment does not prove that reviewer approval is configured. Preflight
+approval, when required, precedes creation of the artifact and cannot establish
+review of its contents. Before approving the dependent job, an authorized
+reviewer must independently review the run-specific artifact and its request;
+the workflow does not attest that this review occurred.
 The second job downloads the artifact, then stops at the existing unconditional G2
 freeze before plan regeneration or manifest verification; those checks remain staged
 behind the freeze. The staged verification requires identical downloaded and
-regenerated plan bytes and binds their raw SHA-256 to the approved
-`live_preflight_manifest/2` manifest and
-physical-attempt budget. The preflight job has no provider or ledger credentials and performs no
+regenerated plan bytes and binds their raw SHA-256 to the run-specific
+`live_preflight_manifest/2` manifest and physical-attempt budget. This binding
+is not itself human approval. Handled manifest CLI validation and I/O errors
+identify creation, bundle verification or execution-plan verification without
+exposing the underlying exception; they do not distinguish individual causes
+within a stage.
+The preflight job has no provider or ledger credentials and performs no
 provider calls. The G2 freeze remains a hard stop; these gates do not authorize
 dispatch. A future unfreeze requires a separate reviewed change and fresh
 acceptance evidence for its exact commit.

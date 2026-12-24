@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -72,17 +74,58 @@ class LivePreflightManifestTest(unittest.TestCase):
 
     def test_cli_rejects_same_input_and_output_without_changing_plan(self) -> None:
         original = (self.root / self.plan).read_bytes()
-        result = main([
-            "create", "--root", str(self.root), "--plan", str(self.plan),
-            "--manifest", str(self.plan), "--commit-sha", self.args.commit_sha,
+        output = io.StringIO()
+        with redirect_stdout(output):
+            result = main([
+                "create", "--root", str(self.root), "--plan", str(self.plan),
+                "--manifest", str(self.plan), "--commit-sha", self.args.commit_sha,
+                "--run-id", self.args.run_id, "--run-attempt", self.args.run_attempt,
+                "--execution-mode", self.args.execution_mode, "--acquisition-id", self.args.acquisition_id,
+                "--budget-id", self.args.budget_id, "--providers", self.args.providers,
+                "--logical-pages", self.args.logical_pages, "--rows-per-page", self.args.rows_per_page,
+                "--require-valid-credentials", self.args.require_valid_credentials,
+            ])
+        self.assertEqual(result, 1)
+        self.assertEqual(output.getvalue(), "[ERROR] preflight manifest invalid stage=create\n")
+        self.assertEqual((self.root / self.plan).read_bytes(), original)
+
+    def test_cli_redacts_errors_at_each_stage(self) -> None:
+        argv = [
+            "verify", "--root", str(self.root), "--plan", str(self.plan),
+            "--execution-plan", "execution.json", "--manifest", str(self.manifest),
+            "--expected-manifest-sha256", self.digest, "--commit-sha", self.args.commit_sha,
             "--run-id", self.args.run_id, "--run-attempt", self.args.run_attempt,
             "--execution-mode", self.args.execution_mode, "--acquisition-id", self.args.acquisition_id,
             "--budget-id", self.args.budget_id, "--providers", self.args.providers,
             "--logical-pages", self.args.logical_pages, "--rows-per-page", self.args.rows_per_page,
             "--require-valid-credentials", self.args.require_valid_credentials,
-        ])
+        ]
+        for stage, failures in (
+            ("bundle", [ValueError("private-test-value")]),
+            ("execution_plan", [None, ValueError("private-test-value")]),
+        ):
+            output = io.StringIO()
+            with self.subTest(stage=stage), patch(
+                "scripts.live_preflight_manifest.verify_manifest", side_effect=failures
+            ), redirect_stdout(output):
+                self.assertEqual(main(argv), 1)
+                self.assertEqual(output.getvalue(), f"[ERROR] preflight manifest invalid stage={stage}\n")
+
+    def test_cli_rejects_excessive_json_nesting_without_traceback(self) -> None:
+        (self.root / self.plan).write_text('{"nested":' + "[" * 2000 + "0" + "]" * 2000 + "}")
+        output = io.StringIO()
+        with redirect_stdout(output):
+            result = main([
+                "create", "--root", str(self.root), "--plan", str(self.plan),
+                "--manifest", str(self.manifest), "--commit-sha", self.args.commit_sha,
+                "--run-id", self.args.run_id, "--run-attempt", self.args.run_attempt,
+                "--execution-mode", self.args.execution_mode, "--acquisition-id", self.args.acquisition_id,
+                "--budget-id", self.args.budget_id, "--providers", self.args.providers,
+                "--logical-pages", self.args.logical_pages, "--rows-per-page", self.args.rows_per_page,
+                "--require-valid-credentials", self.args.require_valid_credentials,
+            ])
         self.assertEqual(result, 1)
-        self.assertEqual((self.root / self.plan).read_bytes(), original)
+        self.assertEqual(output.getvalue(), "[ERROR] preflight manifest invalid stage=create\n")
 
     def test_manifest_plan_digest_matches_initialized_budget(self) -> None:
         (self.root / self.plan).write_text(json.dumps({

@@ -100,7 +100,7 @@ def test_acquisition_plan_is_validated_before_provider_calls() -> None:
         "Enforce MOR-25 G2 shared-ledger freeze",
         "Project and validate authoritative live query protocol",
         "Validate and materialize acquisition plan",
-        "Verify the plan against the first protected approval",
+        "Verify the plan against the preflight manifest",
         "Initialize physical HTTP-attempt budget and ledger",
         "Provider health preflight",
         "Export live research records",
@@ -134,7 +134,7 @@ def test_staged_preflight_verifies_downloaded_and_regenerated_plan_bytes(tmp_pat
     workflow = yaml.safe_load(_text())
     step = next(
         step for step in workflow["jobs"]["live-analysis"]["steps"]
-        if step.get("name") == "Verify the plan against the first protected approval"
+        if step.get("name") == "Verify the plan against the preflight manifest"
     )
     env = {
         **os.environ, "PYTHONPATH": str(Path.cwd()),
@@ -154,11 +154,15 @@ def test_staged_preflight_verifies_downloaded_and_regenerated_plan_bytes(tmp_pat
 
     assert run_step().returncode == 0
     reviewed.write_bytes(original + b" ")
-    assert run_step().returncode != 0
+    result = run_step()
+    assert result.returncode != 0
+    assert result.stdout == "[ERROR] preflight manifest invalid stage=bundle\n"
     generated.write_bytes(original + b" ")
     assert run_step().returncode != 0
     reviewed.write_bytes(original)
-    assert run_step().returncode != 0
+    result = run_step()
+    assert result.returncode != 0
+    assert result.stdout == "[ERROR] preflight manifest invalid stage=execution_plan\n"
     generated.write_bytes(original)
     reviewed.unlink()
     reviewed.symlink_to(generated)

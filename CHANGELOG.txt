@@ -26,6 +26,7 @@ Reviewer Maintainer owns native settings and exact-head landing; automated imple
 - Preserve retained inputs, hypothesis artifacts, archives and the four QMBD axes; no provider acquisition.
 
 2026-12-18 — add protected read-only plan ledger diagnostics and staged live gates
+- Clarify that preflight hashes and environment declarations do not establish human approval; label manifest failure stages without disclosing exception details.
 - Resolve the active PostgreSQL role by its exact name before verifying direct RLS read policies.
 - Verify full ledger-row visibility under locked, fail-closed RLS policy checks before accepting zero counters.
 - Pin the credential-bearing preflight artifact download to the reviewed action commit.
