@@ -219,6 +219,36 @@ def test_full_live_preflight_and_dispatch_use_separate_protected_jobs() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("ref", "allowed"),
+    [
+        ("refs/heads/main", True),
+        ("refs/heads/Main", False),
+        ("refs/heads/MAIN", False),
+        ("refs/heads/main-extra", False),
+        ("refs/tags/main", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_full_live_preflight_requires_exact_main_ref(ref: str | None, allowed: bool) -> None:
+    jobs = _load_workflows()["full-live-analysis"]["jobs"]
+    steps = jobs["live-preflight"]["steps"]
+    gate = steps[0]
+    assert gate["name"] == "Require exact main ref"
+    assert not gate.get("if")
+    assert not gate.get("continue-on-error")
+    assert not jobs["live-preflight"].get("continue-on-error")
+    assert jobs["live-analysis"]["needs"] == "live-preflight"
+    env = os.environ.copy()
+    if ref is None:
+        env.pop("GITHUB_REF", None)
+    else:
+        env["GITHUB_REF"] = ref
+    result = subprocess.run(["bash", "-c", gate["run"]], env=env, capture_output=True, text=True)
+    assert (result.returncode == 0) is allowed
+
+
 # ---------------------------------------------------------------------------
 # Test 1 — every checkout disables persisted credentials
 # ---------------------------------------------------------------------------

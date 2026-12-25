@@ -184,6 +184,11 @@ jobs:
       PREFLIGHT_RUN_ID: ${{ github.run_id }}
       PREFLIGHT_RUN_ATTEMPT: ${{ github.run_attempt }}
     steps:
+      - name: Require exact main ref
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF:-}" = "refs/heads/main"
+
       - name: Checkout the selected main revision
         uses: actions/checkout@v6
         with:
