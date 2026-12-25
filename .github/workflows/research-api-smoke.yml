@@ -23,20 +23,35 @@ jobs:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       LIVE_RESEARCH_API_TESTS: ${{ github.event.inputs.live_api_tests || 'false' }}
 
-      CROSSREF_MAILTO: ${{ secrets.CROSSREF_MAILTO }}
-      ELSEVIER_API_KEY: ${{ secrets.ELSEVIER_API_KEY }}
-      SCOPUS_API_KEY: ${{ secrets.SCOPUS_API_KEY }}
-      WOS_API_KEY: ${{ secrets.WOS_API_KEY }}
-      SCIVAL_API_KEY: ${{ secrets.SCIVAL_API_KEY }}
-      MICROSOFT_TENANT_ID: ${{ secrets.MICROSOFT_TENANT_ID }}
-      MICROSOFT_CLIENT_ID: ${{ secrets.MICROSOFT_CLIENT_ID }}
-      MICROSOFT_CLIENT_SECRET: ${{ secrets.MICROSOFT_CLIENT_SECRET }}
+      CROSSREF_MAILTO: ${{ github.event.inputs.live_api_tests == 'true' && secrets.CROSSREF_MAILTO || '' }}
+      ELSEVIER_API_KEY: ${{ github.event.inputs.live_api_tests == 'true' && secrets.ELSEVIER_API_KEY || '' }}
+      SCOPUS_API_KEY: ${{ github.event.inputs.live_api_tests == 'true' && secrets.SCOPUS_API_KEY || '' }}
+      OPENALEX_API_KEY: ${{ github.event.inputs.live_api_tests == 'true' && secrets.OPENALEX_API_KEY || '' }}
+      WOS_API_KEY: ${{ github.event.inputs.live_api_tests == 'true' && secrets.WOS_API_KEY || '' }}
+      SCIVAL_API_KEY: ${{ github.event.inputs.live_api_tests == 'true' && secrets.SCIVAL_API_KEY || '' }}
+      MICROSOFT_TENANT_ID: ${{ github.event.inputs.live_api_tests == 'true' && secrets.MICROSOFT_TENANT_ID || '' }}
+      MICROSOFT_CLIENT_ID: ${{ github.event.inputs.live_api_tests == 'true' && secrets.MICROSOFT_CLIENT_ID || '' }}
+      MICROSOFT_CLIENT_SECRET: ${{ github.event.inputs.live_api_tests == 'true' && secrets.MICROSOFT_CLIENT_SECRET || '' }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+
+      - name: Clear committed provider-health snapshot
+        # A retained historical health report is not evidence for this run.
+        # Clear before the live freeze so blocked live mode cannot upload it.
+        run: |
+          set -euo pipefail
+          rm -f outputs/research_api_health.json
+
+      # MOR-25 G2 fail-closed freeze applies only when live smoke is requested.
+      - name: Enforce MOR-25 G2 shared-ledger freeze
+        if: github.event.inputs.live_api_tests == 'true'
+        run: |
+          echo '::error::MOR-25 G2 BLOCKED: no verified durable atomic cross-runner attempt ledger; no live provider dispatch authorized.'
+          exit 1
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -59,12 +74,19 @@ jobs:
           set -euo pipefail
           python scripts/smoke_scientific_bridge.py --offline
 
-      - name: Provider health preflight
+      - name: Initialize physical HTTP-attempt budget and ledger
+        if: github.event.inputs.live_api_tests == 'true'
         run: |
           set -euo pipefail
-          mkdir -p outputs
-          python scripts/check_research_api_health.py \
-            --output outputs/research_api_health.json
+          python scripts/manage_physical_attempt_budget.py init \
+            --acquisition-id "smoke-${{ github.run_id }}" \
+            --budget-id "smoke-${{ github.run_id }}" \
+            --workflow-run-id "${{ github.run_id }}-${{ github.run_attempt }}" \
+            --run-attempt "${{ github.run_attempt }}" \
+            --providers all --queries 1 --logical-pages 1 --rows-per-page 2 \
+            --budget-output "$RUNNER_TEMP/physical_attempt_budget.json" \
+            --ledger "$RUNNER_TEMP/physical_attempt_ledger/smoke.sqlite" \
+            --github-env "$GITHUB_ENV"
 
       - name: Live smoke test
         if: github.event.inputs.live_api_tests == 'true'
@@ -82,7 +104,14 @@ jobs:
           set -euo pipefail
           python scripts/export_research_source_capabilities.py
 
-      - name: Validate research source outputs
+      - name: Validate research source outputs (offline)
+        if: github.event.inputs.live_api_tests != 'true'
+        run: |
+          set -euo pipefail
+          python scripts/validate_research_source_outputs.py
+
+      - name: Validate research source outputs (live)
+        if: github.event.inputs.live_api_tests == 'true'
         run: |
           set -euo pipefail
           python scripts/validate_research_source_outputs.py --require-health
