@@ -10,11 +10,12 @@ on:
         type: choice
         options:
           - hardening_dry_run
+          - openalex_pilot
           - exploratory_live
           - controlled_replication
           - publication_candidate
       live_run_authorization:
-        description: "For live modes enter AUTHORIZE_LIVE_PROVIDER_CALLS"
+        description: "OpenAlex pilot: AUTHORIZE_OPENALEX_G2_PILOT. Full live modes: AUTHORIZE_LIVE_PROVIDER_CALLS."
         required: false
         default: ""
         type: string
@@ -22,6 +23,16 @@ on:
         description: "Comma-separated provider profile"
         required: false
         default: "crossref,scopus,openalex"
+        type: string
+      acquisition_id:
+        description: "Stable approved acquisition identity (G2 remains frozen)"
+        required: false
+        default: ""
+        type: string
+      budget_id:
+        description: "Stable approved quota identity (G2 remains frozen)"
+        required: false
+        default: ""
         type: string
       logical_pages:
         description: "Logical pages per query/provider"
@@ -65,6 +76,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Clear checkout-state audit evidence before tool setup
+        run: |
+          set -euo pipefail
+          rm -f outputs/research_api_health.json
+          rm -f outputs/research_sources/query_execution_log.csv
+          rm -f outputs/research_sources/query_protocol_constraints.json
+          rm -f outputs/cumulative_database/novelty_gate_report.json
+          rm -f outputs/cumulative_database/provider_sensitivity_analysis.json
+          rm -f outputs/cumulative_database/validated_credential_supply_audit.json
+          rm -f outputs/governance/physical_attempt_budget.json
+          rm -f outputs/governance/physical_attempt_audit.json
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -96,13 +119,168 @@ jobs:
           set -euo pipefail
           python scripts/validate_generated_outputs.py
 
+  pilot-rehearsal:
+    if: inputs.execution_mode == 'openalex_pilot'
+    uses: ./.github/workflows/mor25-pilot-rehearsal.yml
+
+  openalex-pilot:
+    needs: pilot-rehearsal
+    if: inputs.execution_mode == 'openalex_pilot'
+    runs-on: ubuntu-latest
+    environment: live-research
+    concurrency: mor25-openalex-port-pilot-v1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install pilot dependencies
+        run: python -m pip install -e ".[dev]" "psycopg[binary]==3.3.9"
+      - name: Run the protected OpenAlex plan
+        env:
+          REQUESTED_AUTHORIZATION: ${{ inputs.live_run_authorization }}
+          MOR25_G2_APPROVED_SHA: ${{ vars.MOR25_G2_APPROVED_SHA }}
+          MOR25_G2_APPROVED_PLAN_SHA256: ${{ vars.MOR25_G2_APPROVED_PLAN_SHA256 }}
+          ATTEMPT_LEDGER_BACKEND: postgres
+          ATTEMPT_LEDGER_DSN: ${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+          CURRENT_RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          test "$REQUESTED_AUTHORIZATION" = AUTHORIZE_OPENALEX_G2_PILOT
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python -m scripts.mor25_openalex_pilot --execute --commit "$GITHUB_SHA" --output isolated-pilot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mor25-openalex-pilot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: isolated-pilot/
+          if-no-files-found: warn
+          retention-days: 30
+
+  live-preflight:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.execution_mode == 'exploratory_live' ||
+       inputs.execution_mode == 'controlled_replication' ||
+       inputs.execution_mode == 'publication_candidate')
+    runs-on: ubuntu-latest
+    environment: live-research
+    outputs:
+      manifest_sha256: ${{ steps.manifest_digest.outputs.manifest_sha256 }}
+    env:
+      EXECUTION_MODE: ${{ inputs.execution_mode }}
+      LIVE_RUN_AUTHORIZATION: ${{ inputs.live_run_authorization }}
+      MOR25_ACQUISITION_ID: ${{ inputs.acquisition_id }}
+      MOR25_BUDGET_ID: ${{ inputs.budget_id }}
+      REQUESTED_PROVIDERS: ${{ inputs.providers }}
+      LOGICAL_PAGES: ${{ inputs.logical_pages }}
+      ROWS_PER_PAGE: ${{ inputs.rows_per_page }}
+      REQUIRE_VALID_CREDENTIALS: ${{ inputs.require_valid_credentials }}
+      PREFLIGHT_COMMIT_SHA: ${{ github.sha }}
+      PREFLIGHT_RUN_ID: ${{ github.run_id }}
+      PREFLIGHT_RUN_ATTEMPT: ${{ github.run_attempt }}
+    steps:
+      - name: Require exact main ref
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF:-}" = "refs/heads/main"
+
+      - name: Checkout the selected main revision
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Require explicit live intent
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PREFLIGHT_COMMIT_SHA"
+          test "$LIVE_RUN_AUTHORIZATION" = AUTHORIZE_LIVE_PROVIDER_CALLS
+          case "$EXECUTION_MODE" in
+            exploratory_live|controlled_replication|publication_candidate) ;;
+            *) echo "[ERROR] Unsupported live mode." >&2; exit 1 ;;
+          esac
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install offline-validation dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Project and validate authoritative live query protocol
+        run: |
+          set -euo pipefail
+          python scripts/export_live_query_protocol_projection.py \
+            --protocol-path config/live_query_protocol.yml \
+            --output-path outputs/research_sources/research_queries_from_protocol.yml \
+            --emit-summary-path outputs/research_sources/research_queries_from_protocol_summary.json
+
+      - name: Validate and materialize proposed acquisition plan
+        run: |
+          set -euo pipefail
+          python scripts/prepare_live_acquisition_plan.py \
+            --constraints outputs/research_sources/query_protocol_constraints.json \
+            --providers "$REQUESTED_PROVIDERS" \
+            --logical-pages "$LOGICAL_PAGES" \
+            --rows-per-page "$ROWS_PER_PAGE" \
+            --output outputs/governance/api_budget_plan.json
+          python -m scripts.live_preflight_manifest create \
+            --root . \
+            --plan outputs/governance/api_budget_plan.json \
+            --manifest outputs/governance/live_preflight_manifest.json \
+            --commit-sha "$PREFLIGHT_COMMIT_SHA" \
+            --run-id "$PREFLIGHT_RUN_ID" \
+            --run-attempt "$PREFLIGHT_RUN_ATTEMPT" \
+            --execution-mode "$EXECUTION_MODE" \
+            --acquisition-id "$MOR25_ACQUISITION_ID" \
+            --budget-id "$MOR25_BUDGET_ID" \
+            --providers "$REQUESTED_PROVIDERS" \
+            --logical-pages "$LOGICAL_PAGES" \
+            --rows-per-page "$ROWS_PER_PAGE" \
+            --require-valid-credentials "$REQUIRE_VALID_CREDENTIALS"
+          mkdir -p preflight-bundle
+          cp outputs/governance/api_budget_plan.json \
+            outputs/governance/live_preflight_manifest.json preflight-bundle/
+
+      - name: Upload the plan for this workflow run only
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-live-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: preflight-bundle/
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Export manifest digest to the dependent dispatch gate
+        id: manifest_digest
+        run: |
+          set -euo pipefail
+          digest="$(sha256sum preflight-bundle/live_preflight_manifest.json | cut -d ' ' -f 1)"
+          echo "manifest_sha256=${digest}" >> "$GITHUB_OUTPUT"
+
   live-analysis:
-    if: inputs.execution_mode != 'hardening_dry_run'
+    needs: live-preflight
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.execution_mode == 'exploratory_live' ||
+       inputs.execution_mode == 'controlled_replication' ||
+       inputs.execution_mode == 'publication_candidate')
     runs-on: ubuntu-latest
     environment: live-research
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
       EXECUTION_MODE: ${{ inputs.execution_mode }}
+      MOR25_ACQUISITION_ID: ${{ inputs.acquisition_id }}
+      MOR25_BUDGET_ID: ${{ inputs.budget_id }}
+      ATTEMPT_LEDGER_BACKEND: postgres
       REQUESTED_PROVIDERS: ${{ inputs.providers }}
       LOGICAL_PAGES: ${{ inputs.logical_pages }}
       ROWS_PER_PAGE: ${{ inputs.rows_per_page }}
@@ -154,6 +332,31 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Clear checkout-state audit evidence before tool setup
+        run: |
+          set -euo pipefail
+          rm -f outputs/research_api_health.json
+          rm -f outputs/research_sources/query_execution_log.csv
+          rm -f outputs/research_sources/query_protocol_constraints.json
+          rm -f outputs/cumulative_database/novelty_gate_report.json
+          rm -f outputs/cumulative_database/provider_sensitivity_analysis.json
+          rm -f outputs/cumulative_database/validated_credential_supply_audit.json
+          rm -f outputs/governance/physical_attempt_budget.json
+          rm -f outputs/governance/physical_attempt_audit.json
+
+      - name: Download this run's preflight plan
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: full-live-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: preflight-bundle
+
+      # MOR-25 G2 fail-closed freeze: runner-local SQLite cannot enforce a
+      # cumulative physical-attempt ceiling across separately hosted runners.
+      - name: Enforce MOR-25 G2 shared-ledger freeze
+        run: |
+          echo '::error::MOR-25 G2 BLOCKED: no verified durable atomic cross-runner attempt ledger; no live provider dispatch authorized.'
+          exit 1
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -164,7 +367,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev]" "psycopg[binary]==3.3.9"
 
       - name: Capture deterministic run identity
         run: |
@@ -192,6 +395,11 @@ jobs:
           rm -f outputs/research_sources/query_execution_log.csv
           rm -f outputs/cumulative_database/novelty_gate_report.json
 
+      - name: Validate restricted failure-evidence retention before provider calls
+        env:
+          BLOCKED_EVIDENCE_ARCHIVE_CERT: ${{ vars.BLOCKED_EVIDENCE_ARCHIVE_CERT }}
+        run: python scripts/retain_failed_acquisition.py preflight
+
       - name: Project and validate authoritative live query protocol
         run: |
           set -euo pipefail
@@ -211,7 +419,53 @@ jobs:
             --output outputs/governance/api_budget_plan.json \
             --github-env "$GITHUB_ENV"
 
+      - name: Verify the plan against the preflight manifest
+        env:
+          PREFLIGHT_COMMIT_SHA: ${{ github.sha }}
+          PREFLIGHT_RUN_ID: ${{ github.run_id }}
+          PREFLIGHT_RUN_ATTEMPT: ${{ github.run_attempt }}
+          PREFLIGHT_MANIFEST_SHA256: ${{ needs.live-preflight.outputs.manifest_sha256 }}
+          REQUESTED_PROVIDERS: ${{ inputs.providers }}
+        run: |
+          set -euo pipefail
+          python -m scripts.live_preflight_manifest verify \
+            --root . \
+            --plan preflight-bundle/api_budget_plan.json \
+            --execution-plan outputs/governance/api_budget_plan.json \
+            --manifest preflight-bundle/live_preflight_manifest.json \
+            --expected-manifest-sha256 "$PREFLIGHT_MANIFEST_SHA256" \
+            --commit-sha "$PREFLIGHT_COMMIT_SHA" \
+            --run-id "$PREFLIGHT_RUN_ID" \
+            --run-attempt "$PREFLIGHT_RUN_ATTEMPT" \
+            --execution-mode "$EXECUTION_MODE" \
+            --acquisition-id "$MOR25_ACQUISITION_ID" \
+            --budget-id "$MOR25_BUDGET_ID" \
+            --providers "$REQUESTED_PROVIDERS" \
+            --logical-pages "$LOGICAL_PAGES" \
+            --rows-per-page "$ROWS_PER_PAGE" \
+            --require-valid-credentials "$REQUIRE_VALID_CREDENTIALS"
+
+      - name: Initialize physical HTTP-attempt budget and ledger
+        id: init_budget
+        env:
+          ATTEMPT_LEDGER_DSN: ${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}
+        run: |
+          set -euo pipefail
+          # Run-scoped, fail-closed ceiling reserved before every outgoing request
+          # (health probes, pagination and retries). Separate from the logical-page
+          # budget enforced after acquisition below.
+          python scripts/manage_physical_attempt_budget.py init \
+            --acquisition-id "$MOR25_ACQUISITION_ID" \
+            --budget-id "$MOR25_BUDGET_ID" \
+            --workflow-run-id "$CURRENT_RUN_ID" \
+            --run-attempt "$GH_CONTEXT_RUN_ATTEMPT" \
+            --plan outputs/governance/api_budget_plan.json \
+            --budget-output outputs/governance/physical_attempt_budget.json \
+            --github-env "$GITHUB_ENV"
+
       - name: Provider health preflight
+        env:
+          ATTEMPT_LEDGER_DSN: ${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}
         run: |
           set -euo pipefail
           HEALTH_ARGS=(--require-configured)
@@ -230,6 +484,9 @@ jobs:
           python scripts/export_research_source_capabilities.py
 
       - name: Export live research records
+        id: export_live_records
+        env:
+          ATTEMPT_LEDGER_DSN: ${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}
         run: |
           set -euo pipefail
           python scripts/export_live_research_records.py \
@@ -241,7 +498,42 @@ jobs:
             --default-logical-pages "$LOGICAL_PAGES" \
             --default-rows-per-page "$ROWS_PER_PAGE" \
             --output-dir outputs/research_sources \
+            --retrieval-trace "outputs/research_sources/retrieval-${CURRENT_RUN_ID}.sqlite3" \
             --offline false
+
+      - name: Write sanitized physical HTTP-attempt audit
+        id: write_attempt_audit
+        if: always() && steps.init_budget.outcome == 'success'
+        env:
+          ATTEMPT_LEDGER_DSN: ${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}
+        run: |
+          set -euo pipefail
+          python scripts/manage_physical_attempt_budget.py audit \
+            --budget "$ATTEMPT_BUDGET_FILE" \
+            --output outputs/governance/physical_attempt_audit.json
+
+      - name: Encrypt current-run publication-blocked evidence after acquisition failure
+        id: retain_blocked_evidence
+        if: ${{ !cancelled() && steps.export_live_records.outcome == 'failure' }}
+        env:
+          BLOCKED_EVIDENCE_ARCHIVE_CERT: ${{ vars.BLOCKED_EVIDENCE_ARCHIVE_CERT }}
+        run: |
+          set -euo pipefail
+          python scripts/retain_failed_acquisition.py package \
+            --sources-dir outputs/research_sources \
+            --run-id "$CURRENT_RUN_ID" \
+            --output-dir "restricted-evidence/${CURRENT_RUN_ID}"
+
+      - name: Retain encrypted publication-blocked evidence
+        if: ${{ !cancelled() && steps.retain_blocked_evidence.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: publication-blocked-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            restricted-evidence/${{ github.run_id }}-${{ github.run_attempt }}/blocked-evidence.tar.gz.cms
+            restricted-evidence/${{ github.run_id }}-${{ github.run_attempt }}/retention_manifest.json
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Enforce post-acquisition logical-request budget ceiling
         run: |
@@ -347,6 +639,7 @@ jobs:
             --derived-demands outputs/cumulative_database/derived_competence_demands.csv \
             --hypothesis-fragments outputs/cumulative_database/hypothesis_semantic_fragments.jsonl \
             --validated-supply-map outputs/cumulative_database/validated_credential_supply_map.json \
+            --protocol-path config/live_query_protocol.yml \
             --output-json outputs/cumulative_database/provider_sensitivity_analysis.json \
             --output-markdown outputs/cumulative_database/provider_sensitivity_analysis.md
 
@@ -367,6 +660,7 @@ jobs:
             "${GATE_ARGS[@]}"
 
       - name: Archive immutable current-run outputs
+        id: archive_current_run
         run: |
           set -euo pipefail
           python scripts/archive_run_outputs.py \
@@ -459,6 +753,8 @@ jobs:
             outputs/release_packages/morskamary_live_cumulative_latest.zip
             !outputs/release_packages/**/raw_api_payloads/**
             outputs/governance/api_budget_plan.json
+            outputs/governance/physical_attempt_budget.json
+            outputs/governance/physical_attempt_audit.json
             outputs/governance/execution_qualification.json
             outputs/cross_run_reports/run_stability_report.json
             reports/morskamary_statistical_report.html
@@ -468,8 +764,19 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Retain physical-attempt evidence after failure
+        if: failure() && steps.write_attempt_audit.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: physical-attempt-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            outputs/governance/physical_attempt_budget.json
+            outputs/governance/physical_attempt_audit.json
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload current-run audit
-        if: always()
+        if: success() && steps.archive_current_run.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: morskamary-run-audit-${{ github.run_id }}-${{ github.run_attempt }}
@@ -479,7 +786,10 @@ jobs:
             outputs/live_runs/${{ github.run_id }}-${{ github.run_attempt }}/
             !outputs/live_runs/**/raw_api_payloads/**
             outputs/research_api_health.json
+            outputs/governance/physical_attempt_budget.json
+            outputs/governance/physical_attempt_audit.json
             outputs/research_sources/query_execution_log.csv
+            outputs/research_sources/retrieval-${{ github.run_id }}-${{ github.run_attempt }}.sqlite3
             outputs/research_sources/query_protocol_constraints.json
             outputs/cumulative_database/novelty_gate_report.json
             outputs/cumulative_database/provider_sensitivity_analysis.json
@@ -495,6 +805,7 @@ jobs:
           path: |
             outputs/research_sources/
             !outputs/research_sources/raw_api_payloads/**
+            !outputs/research_sources/partial_acquisition_failed/**
             outputs/cumulative_database/
             !outputs/cumulative_database/**/raw_api_payloads/**
             outputs/layer4_statistics/

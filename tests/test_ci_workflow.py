@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import os
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml  # type: ignore[import-untyped]
 
 WORKFLOW_TEXT = (
@@ -205,6 +208,27 @@ def test_full_analysis_clean_tree_blocks_stale_outputs_before_determinism() -> N
         == "${{ runner.temp }}/full-analysis-committed"
     )
 
+    stage_index = step_names.index("Stage first static run for failure diagnostics")
+    stage = steps[stage_index]
+    assert stage["name"] == "Stage first static run for failure diagnostics"
+    assert "failure()" in stage["if"]
+    assert "steps.committed-outputs.outcome == 'success'" in stage["if"]
+    assert (
+        stage["env"]["STATIC_COMPARE_ROOT"]
+        == "${{ runner.temp }}/full-analysis-static-baseline"
+    )
+    assert '! -d "$STATIC_COMPARE_ROOT"' in stage["run"]
+    assert "exit 0" in stage["run"]
+    assert "run_archive" not in stage["run"]
+
+    upload = steps[stage_index + 1]
+    assert "static-baseline-diagnostics/" in upload["with"]["path"]
+    assert upload["uses"] == "actions/upload-artifact@v4"
+    assert "failure()" in upload["if"]
+    assert "github.event_name == 'pull_request'" in upload["if"]
+    assert "steps.committed-outputs.outcome == 'success'" in upload["if"]
+    assert step_names[determinism_index + 1].startswith("Restore committed-mode")
+
     determinism_step = steps[determinism_index]
     determinism_script = determinism_step["run"]
     static_run = "python run_full_analysis.py --analysis-input-mode static"
@@ -225,6 +249,93 @@ def test_full_analysis_clean_tree_blocks_stale_outputs_before_determinism() -> N
     assert first_run_index < baseline_index < restore_index < second_run_index
     assert "rm -rf outputs" in determinism_script[baseline_index:restore_index]
     assert '--baseline-root "$STATIC_COMPARE_ROOT"' in determinism_script
+
+
+@pytest.mark.parametrize(
+    "failed_step",
+    [
+        "Regenerate outputs in the committed analysis mode",
+        "Check committed outputs are fresh",
+        "Check static outputs are reproducible in isolation",
+        "Restore committed-mode output snapshot after reproducibility check",
+        "Verify restored outputs match committed-mode snapshot exactly",
+        "Restore retained cumulative database for final audit and upload",
+        "Validate retained cumulative database for final audit",
+    ],
+)
+def test_full_analysis_failure_capture_remains_reachable_after_validation(
+    failed_step: str,
+) -> None:
+    """A failure must precede the sole diagnostic upload, including late audits."""
+    steps = FULL_ANALYSIS_WORKFLOW["jobs"]["run-analysis"]["steps"]
+    names = [step.get("name") for step in steps]
+    stage_index = names.index("Stage first static run for failure diagnostics")
+    captures = [
+        (index, step)
+        for index, step in enumerate(steps)
+        if step.get("with", {}).get("name", "").startswith("regenerated-outputs-")
+    ]
+    assert len(captures) == 1, "One upload avoids same-name artifact collisions"
+    capture_index, capture = captures[0]
+    assert names.index(failed_step) < stage_index < capture_index
+    for step in (steps[stage_index], capture):
+        assert "failure()" in step["if"]
+        assert "github.event_name == 'pull_request'" in step["if"]
+        assert "steps.committed-outputs.outcome == 'success'" in step["if"]
+    # Default-success restoration steps cannot erase an earlier failed run.
+    for step in steps[names.index(failed_step) + 1:stage_index]:
+        assert "if" not in step
+
+
+@pytest.mark.parametrize("baseline_present", [False, True])
+def test_full_analysis_diagnostic_staging_preserves_only_generated_whitelist(
+    tmp_path: Path, baseline_present: bool,
+) -> None:
+    """Execute the staging shell for earlier failure and available-baseline paths."""
+    steps = FULL_ANALYSIS_WORKFLOW["jobs"]["run-analysis"]["steps"]
+    stage = next(
+        step for step in steps
+        if step.get("name") == "Stage first static run for failure diagnostics"
+    )
+    capture = next(
+        step for step in steps
+        if step.get("with", {}).get("name", "").startswith("regenerated-outputs-")
+    )
+    baseline = tmp_path / "baseline"
+    expected: set[str] = set()
+    if baseline_present:
+        for pattern in capture["with"]["path"].splitlines():
+            if not pattern.startswith("outputs/"):
+                continue
+            relative = pattern.removeprefix("outputs/").replace("*", "fixture")
+            if relative.endswith("/"):
+                relative += "fixture.json"
+            target = baseline / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("generated fixture", encoding="utf-8")
+            expected.add(relative)
+        for relative in (
+            "research_sources/retained_payload.json",
+            "cumulative_database/evidence_records.jsonl",
+            "run_archive/retained.json",
+        ):
+            target = baseline / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("excluded retained fixture", encoding="utf-8")
+    result = subprocess.run(
+        ["bash", "-c", stage["run"]], cwd=tmp_path,
+        env={"PATH": os.defpath, "STATIC_COMPARE_ROOT": str(baseline)},
+        capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    diagnostic_root = tmp_path / "static-baseline-diagnostics"
+    actual = {
+        str(path.relative_to(diagnostic_root))
+        for path in diagnostic_root.rglob("*") if path.is_file()
+    }
+    assert actual == expected
+    if not baseline_present:
+        assert "No first static run baseline; earlier failure" in result.stdout
 
 
 def test_ci_workflow_revalidates_tracked_protocol_projection_outputs() -> None:
