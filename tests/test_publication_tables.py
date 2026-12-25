@@ -2,6 +2,8 @@
 import csv
 import json
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,10 +12,28 @@ from src.scientific_sources.publication_tables import (
     add_publication_sqlite, build_publication_tables, publication_artifacts,
     render_publication_tables, validate_publication_outputs, write_publication_tables,
 )
+from src.scientific_sources.schema_v2_identity import make_decision_content_hash
 
 
 def write_csv(path: Path, rows: list[dict], headers: list[str] | None = None) -> None:
     """Write a fixture CSV with explicit columns, including empty retained tables."""
+    if path.name == 'validation_decisions.csv' and rows:
+        rows = [dict(row) for row in rows]
+        for row in rows:
+            if 'decision_content_sha256' not in row:
+                row['decision_content_sha256'] = make_decision_content_hash(
+                    validation_decision_id=row.get('validation_decision_id', ''),
+                    decision_status=row.get('decision_status', ''),
+                    target_candidate_id=row.get('target_candidate_id', ''),
+                    canonical_label=row.get('canonical_label', ''),
+                    reviewer_identifier=row.get('reviewer', ''),
+                    decision_rationale=row.get('decision_reason', ''),
+                    decision_at_utc=row.get('decision_at_utc', ''),
+                    evidence_ids=row.get('evidence_ids', ''),
+                    fragment_ids=row.get('fragment_ids', ''),
+                    source_provenance_ids=row.get('source_provenance_ids', ''),
+                    superseded_validation_decision_id=row.get('superseded_validation_decision_id', ''),
+                )
     with path.open('w', newline='', encoding='utf-8') as f:
         w = csv.DictWriter(f, fieldnames=headers or list(rows[0]), lineterminator='\n')
         w.writeheader()
@@ -657,3 +677,66 @@ def test_explicit_decision_evidence_cannot_mask_unknown_reviewed_fragment(tmp_pa
     model = build_publication_tables(p)
     assert metric(model, 'validated_canonical_competences')['value'] is None
     assert metric(model, 'validated_sector_assignments')['value'] is None
+
+
+@pytest.mark.parametrize('damage', ['missing_hash', 'stale_hash', 'foreign_signal'])
+def test_review_integrity_suppresses_validated_counts(tmp_path, damage):
+    p = bundle(tmp_path)
+    write_csv(p / 'evidence_fragments.csv', [
+        {'fragment_id': 'f1', 'evidence_id': 'e1'},
+        {'fragment_id': 'f2', 'evidence_id': 'e1'}])
+    signals = [
+        {'signal_id': 's', 'fragment_id': fragment, 'evidence_id': 'e1',
+         'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M'}
+        for fragment in ('f1', 'f2')]
+    write_csv(p / 'semantic_signals.csv', signals)
+    write_csv(p / 'competence_candidates.csv', [
+        {'candidate_id': 'c', 'signal_id': 's', 'fragment_id': 'f1',
+         'fragment_ids': 'f1|f2', 'evidence_id': 'e1'}])
+    decision = {'validation_decision_id': 'd', 'target_candidate_id': 'c',
+                'decision_status': 'accepted', 'canonical_label': 'Marine skill',
+                'fragment_ids': 'f1|f2', 'evidence_ids': 'e1'}
+    write_csv(p / 'validation_decisions.csv', [decision])
+    write_csv(p / 'canonical_competences.csv', [
+        {'canonical_competence_id': 'k', 'source_candidate_id': 'c',
+         'validation_decision_id': 'd', 'validation_status': 'accepted',
+         'provenance_guard_status': 'passed', 'preferred_label': 'Marine skill'}])
+    write_csv(p / 'sector_competence_assignments.csv', [
+        {'assignment_id': 'a', 'canonical_competence_id': 'k',
+         'validation_decision_id': 'd', 'source_candidate_id': 'c',
+         'evidence_ids': 'e1', 'sector': 'blue_biotech',
+         'axis_group': 'MARINE', 'axis_code': 'M'}])
+    valid = build_publication_tables(p)
+    for name in ('validated_canonical_competences', 'validated_sector_assignments'):
+        assert metric(valid, name)['value'] == 1
+
+    if damage == 'foreign_signal':
+        signals[1]['signal_id'] = 'another_signal'
+        write_csv(p / 'semantic_signals.csv', signals)
+    else:
+        if damage == 'stale_hash':
+            decision['decision_status'] = 'rejected'
+            write_csv(p / 'validation_decisions.csv', [decision])
+        with (p / 'validation_decisions.csv').open(encoding='utf-8', newline='') as f:
+            retained = next(csv.DictReader(f))
+        retained['decision_status'] = 'accepted'
+        if damage == 'missing_hash':
+            retained['decision_content_sha256'] = ''
+        write_csv(p / 'validation_decisions.csv', [retained])
+    invalid = build_publication_tables(p)
+    for name in ('validated_canonical_competences', 'validated_sector_assignments'):
+        result = metric(invalid, name)
+        assert result['value'] is None
+        assert result['status'] == 'not_computable'
+    if damage != 'foreign_signal':
+        assert 'invalid_decision_content_sha256' in invalid['audit']['validation_ledger_problems']
+    out = tmp_path / 'publication'
+    subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[1] / 'scripts/build_publication_tables.py'),
+         '--database-dir', str(p), '--output-dir', str(out)],
+        check=True, capture_output=True, text=True,
+    )
+    projection = json.loads((out / 'publication_tables.json').read_text(encoding='utf-8'))
+    for name in ('validated_canonical_competences', 'validated_sector_assignments'):
+        assert metric(projection, name)['status'] == 'not_computable'
+        assert metric(projection, name)['value'] is None

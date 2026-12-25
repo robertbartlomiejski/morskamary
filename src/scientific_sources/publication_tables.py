@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 import yaml  # type: ignore[import-untyped]
 
-from .schema_v2_identity import normalize_canonical_label
+from .schema_v2_identity import decision_content_hash_matches, normalize_canonical_label
 
 VERSION = "1.0.0"
 AXES = {"MARINE": "M", "MARITIME": "T", "OCEANIC": "O", "HYDRONIZATION": "H"}
@@ -256,6 +256,8 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
     inactive_ids = {r.get("superseded_validation_decision_id") for r in decisions.values()
                     if r.get("superseded_validation_decision_id")}
     for key, decision in decisions.items():
+        if not decision_content_hash_matches(decision):
+            problems["validation_decisions"].append("invalid_decision_content_sha256")
         previous_id = decision.get("superseded_validation_decision_id")
         if previous_id:
             previous = decisions.get(previous_id, {})
@@ -285,6 +287,10 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
         r.get("fragment_id", ""): r.get("evidence_id", "")
         for r in rows.get("evidence_fragments", [])
         if r.get("fragment_id")
+    }
+    signal_lineage = {
+        (r.get("signal_id", ""), r.get("fragment_id", ""), r.get("evidence_id", ""))
+        for r in rows.get("semantic_signals", [])
     }
 
     def decision_evidence_ids(decision: Mapping[str, Any]) -> set[str]:
@@ -326,6 +332,12 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
         if not decision_fragments or not decision_fragments <= candidate_fragments:
             return False
         if any(fragment_id not in fragment_evidence for fragment_id in decision_fragments):
+            return False
+        if any(
+            (candidate.get("signal_id", ""), fragment_id, candidate.get("evidence_id", ""))
+            not in signal_lineage
+            for fragment_id in decision_fragments
+        ):
             return False
         reviewed_evidence = {
             fragment_evidence[fragment_id] for fragment_id in decision_fragments

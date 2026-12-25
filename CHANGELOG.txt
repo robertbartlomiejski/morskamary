@@ -1,3 +1,8 @@
+2026-12-25 — MOR-21 review integrity
+- Reject missing or stale decision content hashes and reviewed fragments outside
+  their candidate's signal/evidence lineage when calculating validated counts.
+- Add negative controls and standalone publication export regression coverage.
+
 2026-11-16 — MOR-21 review lineage closeout
 - Require canonical preferred labels to match their active accepted validation decisions.
 - Restrict validated assignment contexts to the immutable decision fragment snapshot.
