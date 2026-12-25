@@ -97,9 +97,11 @@ orphan references, missing required join tables and join expansion suppress
 related counts, instead of silently dropping invalid source records. Canonical
 competence counts additionally require an active (not superseded) retained accepted decision and passed
 provenance flag. Every retained decision must match its content hash, and each
-reviewed fragment must match its candidate's signal and evidence lineage; missing
-or inconsistent review integrity suppresses validated counts. This is not an
-independent scientific revalidation.
+reviewed fragment must match its candidate's signal and evidence lineage. Review
+snapshots require matching nonempty fragment provenance and valid UTC timestamps,
+with retrieval no later than the decision. Missing or inconsistent review
+integrity suppresses validated counts. This is not an independent scientific
+revalidation.
 
 ## Reproduce and inspect
 

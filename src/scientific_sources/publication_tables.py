@@ -14,7 +14,7 @@ import math
 import re
 import sqlite3
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
@@ -283,11 +283,12 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
     if any(n > 1 for n in active_counts.values()):
         problems["validation_decisions"].append("multiple_active_decisions")
     candidates = {r.get("candidate_id", ""): r for r in rows.get("competence_candidates", [])}
-    fragment_evidence = {
-        r.get("fragment_id", ""): r.get("evidence_id", "")
+    fragments = {
+        r.get("fragment_id", ""): r
         for r in rows.get("evidence_fragments", [])
         if r.get("fragment_id")
     }
+    fragment_evidence = {key: row.get("evidence_id", "") for key, row in fragments.items()}
     signal_lineage = {
         (r.get("signal_id", ""), r.get("fragment_id", ""), r.get("evidence_id", ""))
         for r in rows.get("semantic_signals", [])
@@ -338,6 +339,30 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
             not in signal_lineage
             for fragment_id in decision_fragments
         ):
+            return False
+        provenance_ids = {
+            value.strip()
+            for value in re.split(r"[|;,]", decision.get("source_provenance_ids", ""))
+            if value.strip()
+        }
+        reviewed_provenance = {
+            fragments[fragment_id].get("source_provenance_id", "").strip()
+            for fragment_id in decision_fragments
+        }
+        if not provenance_ids or "" in reviewed_provenance or provenance_ids != reviewed_provenance:
+            return False
+        try:
+            decision_at = datetime.fromisoformat(decision.get("decision_at_utc", "").replace("Z", "+00:00"))
+            retrieved_at = [
+                datetime.fromisoformat(fragments[fragment_id].get("source_retrieved_at_utc", "").replace("Z", "+00:00"))
+                for fragment_id in decision_fragments
+            ]
+            if decision_at.utcoffset() != timedelta(0) or any(
+                timestamp.utcoffset() != timedelta(0) or timestamp > decision_at
+                for timestamp in retrieved_at
+            ):
+                return False
+        except ValueError:
             return False
         reviewed_evidence = {
             fragment_evidence[fragment_id] for fragment_id in decision_fragments

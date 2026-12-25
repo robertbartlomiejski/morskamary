@@ -1,3 +1,8 @@
+2026-12-25 — MOR-21 review snapshot validity
+- Require matching fragment provenance and valid UTC chronology in reviewed
+  snapshots before publishing validated competence or assignment counts.
+- Add negative controls and standalone projection checks for both constraints.
+
 2026-12-25 — MOR-21 review integrity
 - Reject missing or stale decision content hashes and reviewed fragments outside
   their candidate's signal/evidence lineage when calculating validated counts.

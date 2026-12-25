@@ -17,9 +17,16 @@ from src.scientific_sources.schema_v2_identity import make_decision_content_hash
 
 def write_csv(path: Path, rows: list[dict], headers: list[str] | None = None) -> None:
     """Write a fixture CSV with explicit columns, including empty retained tables."""
+    if path.name == 'evidence_fragments.csv' and rows:
+        rows = [dict(row) for row in rows]
+        for row in rows:
+            row.setdefault('source_provenance_id', 'provenance-fixture')
+            row.setdefault('source_retrieved_at_utc', '2025-12-31T00:00:00Z')
     if path.name == 'validation_decisions.csv' and rows:
         rows = [dict(row) for row in rows]
         for row in rows:
+            row.setdefault('decision_at_utc', '2026-01-01T00:00:00Z')
+            row.setdefault('source_provenance_ids', 'provenance-fixture')
             if 'decision_content_sha256' not in row:
                 row['decision_content_sha256'] = make_decision_content_hash(
                     validation_decision_id=row.get('validation_decision_id', ''),
@@ -731,6 +738,79 @@ def test_review_integrity_suppresses_validated_counts(tmp_path, damage):
     if damage != 'foreign_signal':
         assert 'invalid_decision_content_sha256' in invalid['audit']['validation_ledger_problems']
     out = tmp_path / 'publication'
+    subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[1] / 'scripts/build_publication_tables.py'),
+         '--database-dir', str(p), '--output-dir', str(out)],
+        check=True, capture_output=True, text=True,
+    )
+    projection = json.loads((out / 'publication_tables.json').read_text(encoding='utf-8'))
+    for name in ('validated_canonical_competences', 'validated_sector_assignments'):
+        assert metric(projection, name)['status'] == 'not_computable'
+        assert metric(projection, name)['value'] is None
+
+
+@pytest.mark.parametrize('damage', [
+    'later_retrieval', 'missing_retrieval', 'invalid_retrieval', 'non_utc_retrieval',
+    'missing_decision_time', 'invalid_decision_time', 'non_utc_decision_time',
+    'missing_provenance', 'mismatched_provenance', 'missing_fragment_provenance',
+])
+def test_review_snapshot_chronology_and_provenance(tmp_path, damage):
+    p = bundle(tmp_path)
+    fragments = [
+        {'fragment_id': 'f1', 'evidence_id': 'e1', 'source_provenance_id': 'p1',
+         'source_retrieved_at_utc': '2026-01-01T00:00:00Z'},
+        {'fragment_id': 'f2', 'evidence_id': 'e1', 'source_provenance_id': 'p2',
+         'source_retrieved_at_utc': '2025-12-31T23:59:59+00:00'},
+    ]
+    write_csv(p / 'evidence_fragments.csv', fragments)
+    write_csv(p / 'semantic_signals.csv', [
+        {'signal_id': 's', 'fragment_id': f, 'evidence_id': 'e1',
+         'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M'}
+        for f in ('f1', 'f2')])
+    write_csv(p / 'competence_candidates.csv', [
+        {'candidate_id': 'c', 'signal_id': 's', 'fragment_id': 'f1',
+         'fragment_ids': 'f1|f2', 'evidence_id': 'e1'}])
+    decision = {'validation_decision_id': 'd', 'target_candidate_id': 'c',
+                'decision_status': 'accepted', 'canonical_label': 'Marine skill',
+                'fragment_ids': 'f1|f2', 'evidence_ids': 'e1',
+                'decision_at_utc': '2026-01-01T00:00:00+00:00',
+                'source_provenance_ids': 'p1|p2'}
+    write_csv(p / 'validation_decisions.csv', [decision])
+    write_csv(p / 'canonical_competences.csv', [
+        {'canonical_competence_id': 'k', 'source_candidate_id': 'c',
+         'validation_decision_id': 'd', 'validation_status': 'accepted',
+         'provenance_guard_status': 'passed', 'preferred_label': 'Marine skill'}])
+    write_csv(p / 'sector_competence_assignments.csv', [
+        {'assignment_id': 'a', 'canonical_competence_id': 'k',
+         'validation_decision_id': 'd', 'source_candidate_id': 'c',
+         'evidence_ids': 'e1', 'sector': 'blue_biotech',
+         'axis_group': 'MARINE', 'axis_code': 'M'}])
+    valid = build_publication_tables(p)
+    for name in ('validated_canonical_competences', 'validated_sector_assignments'):
+        assert metric(valid, name)['value'] == 1
+
+    if damage in ('later_retrieval', 'missing_retrieval', 'invalid_retrieval', 'non_utc_retrieval'):
+        fragments[1]['source_retrieved_at_utc'] = {
+            'later_retrieval': '2026-01-01T00:00:01Z', 'missing_retrieval': '',
+            'invalid_retrieval': 'not-a-time', 'non_utc_retrieval': '2025-12-31T23:59:59+01:00',
+        }[damage]
+    elif damage == 'missing_fragment_provenance':
+        fragments[1]['source_provenance_id'] = ''
+    elif damage in ('missing_decision_time', 'invalid_decision_time', 'non_utc_decision_time'):
+        decision['decision_at_utc'] = {
+            'missing_decision_time': '', 'invalid_decision_time': 'not-a-time',
+            'non_utc_decision_time': '2026-01-01T00:00:00',
+        }[damage]
+    else:
+        decision['source_provenance_ids'] = '' if damage == 'missing_provenance' else 'p1|other'
+    write_csv(p / 'evidence_fragments.csv', fragments)
+    write_csv(p / 'validation_decisions.csv', [decision])
+    invalid = build_publication_tables(p)
+    for name in ('validated_canonical_competences', 'validated_sector_assignments'):
+        result = metric(invalid, name)
+        assert result['value'] is None
+        assert result['status'] == 'not_computable'
+    out = tmp_path / 'snapshot-publication'
     subprocess.run(
         [sys.executable, str(Path(__file__).resolve().parents[1] / 'scripts/build_publication_tables.py'),
          '--database-dir', str(p), '--output-dir', str(out)],
