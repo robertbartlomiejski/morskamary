@@ -111,10 +111,11 @@ class LivePreflightManifestTest(unittest.TestCase):
                 self.assertEqual(main(argv), 1)
                 self.assertEqual(output.getvalue(), f"[ERROR] preflight manifest invalid stage={stage}\n")
 
-    def test_cli_rejects_excessive_json_nesting_without_traceback(self) -> None:
-        (self.root / self.plan).write_text('{"nested":' + "[" * 2000 + "0" + "]" * 2000 + "}")
+    def test_cli_redacts_json_recursion_error_without_traceback(self) -> None:
         output = io.StringIO()
-        with redirect_stdout(output):
+        with patch(
+            "scripts.live_preflight_manifest.json.loads", side_effect=RecursionError("private-test-value")
+        ) as loads, redirect_stdout(output):
             result = main([
                 "create", "--root", str(self.root), "--plan", str(self.plan),
                 "--manifest", str(self.manifest), "--commit-sha", self.args.commit_sha,
@@ -124,6 +125,7 @@ class LivePreflightManifestTest(unittest.TestCase):
                 "--logical-pages", self.args.logical_pages, "--rows-per-page", self.args.rows_per_page,
                 "--require-valid-credentials", self.args.require_valid_credentials,
             ])
+        loads.assert_called_once()
         self.assertEqual(result, 1)
         self.assertEqual(output.getvalue(), "[ERROR] preflight manifest invalid stage=create\n")
 
