@@ -427,15 +427,23 @@ def test_live_readiness_runbook_preserves_current_full_live_freeze(
     assert freeze_index < health_index
     assert "if" not in freeze_step
     assert not freeze_step.get("continue-on-error", False)
-    freeze_result = subprocess.run(
-        ["bash", "-c", freeze_step["run"]],
-        cwd=tmp_path,
-        env={"PATH": os.environ.get("PATH", "")},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert freeze_result.returncode != 0
+    for execution_mode in (
+        "exploratory_live",
+        "controlled_replication",
+        "publication_candidate",
+    ):
+        freeze_result = subprocess.run(
+            ["bash", "-c", freeze_step["run"]],
+            cwd=tmp_path,
+            env={
+                "PATH": os.environ.get("PATH", ""),
+                "EXECUTION_MODE": execution_mode,
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert freeze_result.returncode != 0
 
     doc_path = WORKFLOWS_DIR.parents[1] / "docs" / "COPILOT_CLOUD_AGENT_SETUP.md"
     doc = doc_path.read_text(encoding="utf-8")
