@@ -87,7 +87,13 @@ jobs:
 
     # Push the image to IBM Container Registry
     - name: Push the image to ICR
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       run: |
+        set -euo pipefail
+        current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+        test -n "$CI_HEAD_SHA" && test "$CI_HEAD_SHA" = "$current_sha"
         docker push "$REGISTRY_HOSTNAME"/"$ICR_NAMESPACE"/"$IMAGE_NAME":"$IMAGE_TAG"
 
     # Deploy the Docker image to the IKS cluster

@@ -46,8 +46,13 @@ def test_ibm_deployment_rejects_stale_ci(
     )
     steps = job["steps"]
     first = preflight["steps"][0]["run"]
+    push_step = next(step for step in steps if step["name"] == "Push the image to ICR")
+    push = push_step["run"]
     deploy = next(step for step in steps if step["name"] == "Deploy to IKS")["run"]
     assert job["needs"] == "verify-main"
+    assert push_step["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert push_step["env"]["CI_HEAD_SHA"] == "${{ github.event.workflow_run.head_sha }}"
+    assert push.index('current_sha=') < push.index("docker push")
     assert deploy.index('current_sha=') < deploy.index("kubectl apply")
     assert "${{ github.run_id }}" in job["env"]["IMAGE_TAG"]
     assert "${{ github.run_attempt }}" in job["env"]["IMAGE_TAG"]
@@ -58,7 +63,7 @@ def test_ibm_deployment_rejects_stale_ci(
     gh = tmp_path / "gh"
     gh.write_text('#!/bin/sh\nprintf "%s\\n" "$FAKE_MAIN_SHA"\n', encoding="utf-8")
     gh.chmod(0o755)
-    for name in ("ibmcloud", "kubectl"):
+    for name in ("ibmcloud", "kubectl", "docker"):
         command = tmp_path / name
         command.write_text(
             '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n',
@@ -79,7 +84,7 @@ def test_ibm_deployment_rejects_stale_ci(
         "PORT": "5001",
         "CALL_LOG": str(tmp_path / "calls"),
     }
-    for script in (first, deploy):
+    for script in (first, push, deploy):
         result = subprocess.run(
             ["bash", "-c", script],
             cwd=tmp_path,
@@ -90,6 +95,7 @@ def test_ibm_deployment_rejects_stale_ci(
         )
         assert (result.returncode == 0) == (expected == 0)
     calls = (tmp_path / "calls").read_text(encoding="utf-8")
+    assert ("push fixture/fixture/fixture:fixture" in calls) == (expected == 0)
     assert ("apply -f deployment.yaml" in calls) == (expected == 0)
 
 
@@ -128,6 +134,35 @@ def test_idle_client_does_not_block_health() -> None:
                 assert response.status == 200
             idle.settimeout(7)
             assert idle.recv(1) == b""
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+
+def test_slow_headers_release_connection_slot(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(HealthHandler, "header_timeout", 0.6, raising=False)
+
+    class LimitedServer(HealthServer):
+        connection_limit = 1
+
+    server = LimitedServer(("127.0.0.1", 0))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection(server.server_address, timeout=2) as slow:
+            slow.sendall(b"GET /health HTTP/1.1\r\nX-Slow: ")
+            end = time.monotonic() + 1.2
+            while time.monotonic() < end:
+                try:
+                    slow.sendall(b"x")
+                except OSError:
+                    break
+                time.sleep(0.1)
+            slow.settimeout(1)
+            assert slow.recv(1) == b""
+            with urlopen(f"http://127.0.0.1:{server.server_port}/health", timeout=2) as response:
+                assert response.status == 200
     finally:
         server.shutdown()
         thread.join(timeout=2)

@@ -1,5 +1,14 @@
 2026-12-25
 Change type fix
+Scope Container service and IBM image publication
+Files affected scripts/container_server.py .github/workflows/ibm.yml tests/test_container_server.py
+Summary Bound HTTP request header completion time and recheck the validated main SHA immediately before image publication.
+Reason Slow clients must not retain health-service connection slots indefinitely, and stale CI results must not publish images.
+Impact Slow incomplete requests are disconnected; publication fails closed when the tested SHA is no longer current. Scientific data and results are unchanged.
+Quality checks Targeted regression and repository validation are reported separately.
+
+2026-12-25
+Change type fix
 Scope IBM deployment review follow-up
 Files affected .github/workflows/ibm.yml scripts/container_server.py compose.yaml tests/test_container_server.py tests/test_workflow_security.py
 Summary Validate main before deployment concurrency and immediately before applying, use unique image tags, restore the Compose batch command, and handle idle connections and SIGTERM.

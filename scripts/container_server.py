@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import signal
+import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -15,10 +16,32 @@ class HealthHandler(BaseHTTPRequestHandler):
 
     server_version = "morskamary-container"
     sys_version = ""
+    header_timeout = 5.0
 
     def setup(self) -> None:
         super().setup()
         self.connection.settimeout(5)
+
+    def handle_one_request(self) -> None:
+        def expire_headers() -> None:
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        self._header_timer = threading.Timer(self.header_timeout, expire_headers)
+        self._header_timer.daemon = True
+        self._header_timer.start()
+        try:
+            super().handle_one_request()
+        finally:
+            self._header_timer.cancel()
+
+    def parse_request(self) -> bool:
+        try:
+            return super().parse_request()
+        finally:
+            self._header_timer.cancel()
 
     def _send_json(self, status: int, payload: dict[str, str]) -> None:
         body = json.dumps(payload, sort_keys=True).encode("utf-8")
