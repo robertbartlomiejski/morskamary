@@ -220,6 +220,29 @@ def test_route_disposition_manifest_fails_closed_on_unknown_finding(tmp_path):
     assert any(item.startswith("UNDISPOSITIONED:") for item in errors)
 
 
+def test_route_disposition_manifest_rejects_changed_reviewed_source(tmp_path):
+    source = tmp_path / "scripts" / "route.py"
+    source.parent.mkdir()
+    (tmp_path / "config").mkdir()
+    source.write_text("import subprocess\nsubprocess.run(argv)\n", encoding="utf-8")
+    (tmp_path / "config" / "mor26_route_dispositions.json").write_text(
+        json.dumps({
+            "schema_version": "mor26_route_dispositions/1",
+            "dispositions": [{
+                "key": "scripts/route.py|UNVERIFIED argv",
+                "classification": "NON_PROVIDER_SCM_NETWORK",
+                "scientific_provider_http_reachable": False,
+                "rationale": "Reviewed SCM process.",
+                "source_git_blob_sha1": "0" * 40,
+            }],
+        }),
+        encoding="utf-8",
+    )
+    assert validate_route_dispositions(tmp_path) == [
+        "SOURCE_CHANGED: scripts/route.py|UNVERIFIED argv"
+    ]
+
+
 def test_mor26_workflow_cannot_be_green_when_shared_acceptance_is_skipped():
     workflow = (
         Path(__file__).resolve().parents[1]
