@@ -4,7 +4,7 @@
 #
 # 1. Ensure that your repository contains a Dockerfile
 # 2. Setup secrets in your repository by going to settings: Create ICR_NAMESPACE and IBM_CLOUD_API_KEY
-# 3. Change the values for the IBM_CLOUD_REGION, REGISTRY_HOSTNAME, IMAGE_NAME, IKS_CLUSTER, DEPLOYMENT_NAME, and PORT
+# 3. Configure the IKS_CLUSTER and IKS_ALLOWED_CIDRS_JSON repository variables
 
 name: Build and Deploy to IKS
 
@@ -23,7 +23,6 @@ env:
   REGISTRY_HOSTNAME: us.icr.io
   IMAGE_NAME: iks-test
   DEPLOYMENT_NAME: iks-test
-  PORT: 5001
 
 jobs:
   verify-main:
@@ -38,8 +37,36 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
         CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        IKS_CLUSTER: ${{ vars.IKS_CLUSTER }}
+        IKS_ALLOWED_CIDRS_JSON: ${{ vars.IKS_ALLOWED_CIDRS_JSON }}
       run: |
         set -euo pipefail
+        if [[ -z "$IKS_CLUSTER" || "$IKS_CLUSTER" == example-* ]]; then
+          echo "IKS_CLUSTER repository variable is missing or is a placeholder"
+          exit 1
+        fi
+        if [[ -z "$IKS_ALLOWED_CIDRS_JSON" ]]; then
+          echo "IKS_ALLOWED_CIDRS_JSON repository variable is missing"
+          exit 1
+        fi
+        python -c '
+        import ipaddress, json, sys
+        ranges = json.load(sys.stdin)
+        assert isinstance(ranges, list) and ranges
+        assert all(
+            isinstance(value, str)
+            and "/" in value
+            and value.rsplit("/", 1)[1].isascii()
+            and value.rsplit("/", 1)[1].isdecimal()
+            for value in ranges
+        )
+        networks = [ipaddress.ip_network(value, strict=True) for value in ranges]
+        assert all(
+            str(network.prefixlen) == value.rsplit("/", 1)[1]
+            for network, value in zip(networks, ranges)
+        )
+        assert all(network.prefixlen > 0 for network in networks)
+        ' <<< "$IKS_ALLOWED_CIDRS_JSON"
         current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
         test -n "$CI_HEAD_SHA" && test "$CI_HEAD_SHA" = "$current_sha"
 
@@ -47,6 +74,7 @@ jobs:
     name: Setup, Build, Publish, and Deploy
     needs: verify-main
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: production
     concurrency:
       group: ibm-deploy-${{ vars.IKS_CLUSTER }}
@@ -100,6 +128,7 @@ jobs:
     - name: Deploy to IKS
       env:
         IKS_CLUSTER: ${{ vars.IKS_CLUSTER }}
+        IKS_ALLOWED_CIDRS_JSON: ${{ vars.IKS_ALLOWED_CIDRS_JSON }}
         GH_TOKEN: ${{ github.token }}
         CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
       run: |
@@ -108,15 +137,61 @@ jobs:
           echo "IKS_CLUSTER repository variable is missing or is a placeholder"
           exit 1
         fi
+        if [[ -z "$IKS_ALLOWED_CIDRS_JSON" ]]; then
+          echo "IKS_ALLOWED_CIDRS_JSON repository variable is missing"
+          exit 1
+        fi
+        python -c '
+        import ipaddress, json, sys
+        ranges = json.load(sys.stdin)
+        assert isinstance(ranges, list) and ranges
+        assert all(
+            isinstance(value, str)
+            and "/" in value
+            and value.rsplit("/", 1)[1].isascii()
+            and value.rsplit("/", 1)[1].isdecimal()
+            for value in ranges
+        )
+        networks = [ipaddress.ip_network(value, strict=True) for value in ranges]
+        assert all(
+            str(network.prefixlen) == value.rsplit("/", 1)[1]
+            for network, value in zip(networks, ranges)
+        )
+        assert all(network.prefixlen > 0 for network in networks)
+        ' <<< "$IKS_ALLOWED_CIDRS_JSON"
         ibmcloud ks cluster config --cluster "$IKS_CLUSTER"
         kubectl config current-context
-        kubectl create deployment "$DEPLOYMENT_NAME" \
-          --image="$REGISTRY_HOSTNAME"/"$ICR_NAMESPACE"/"$IMAGE_NAME":"$IMAGE_TAG" \
-          --dry-run=client -o yaml > deployment.yaml
+        jq -n \
+          --arg name "$DEPLOYMENT_NAME" \
+          --arg image "$REGISTRY_HOSTNAME/$ICR_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG" \
+          '{
+            apiVersion: "apps/v1",
+            kind: "Deployment",
+            metadata: {name: $name},
+            spec: {
+              replicas: 1,
+              selector: {matchLabels: {app: $name}},
+              template: {
+                metadata: {labels: {app: $name}},
+                spec: {containers: [{
+                  name: $name,
+                  image: $image,
+                  ports: [{containerPort: 5001}],
+                  readinessProbe: {
+                    httpGet: {path: "/health", port: 5001},
+                    initialDelaySeconds: 1,
+                    periodSeconds: 5
+                  }
+                }]}
+              }
+            }
+          }' > deployment.json
         current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
         test -n "$CI_HEAD_SHA" && test "$CI_HEAD_SHA" = "$current_sha"
-        kubectl apply -f deployment.yaml
-        kubectl rollout status "deployment/$DEPLOYMENT_NAME"
-        kubectl create service loadbalancer "$DEPLOYMENT_NAME" --tcp=80:"$PORT" --dry-run=client -o yaml > service.yaml
-        kubectl apply -f service.yaml
+        kubectl create service loadbalancer "$DEPLOYMENT_NAME" --tcp=80:5001 --dry-run=client -o json \
+          | jq --argjson ranges "$IKS_ALLOWED_CIDRS_JSON" '.spec.loadBalancerSourceRanges = $ranges' \
+          > service.json
+        kubectl apply -f service.json
+        kubectl apply -f deployment.json
+        kubectl rollout status "deployment/$DEPLOYMENT_NAME" --timeout=120s
         kubectl get services -o wide

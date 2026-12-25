@@ -1,5 +1,14 @@
 2026-12-25
 Change type fix
+Scope IBM deployment target validation and service availability
+Files affected .github/workflows/ibm.yml tests/test_container_server.py
+Summary Validate the cluster and source CIDRs before deployment setup, fix the service target to port 5001, add an HTTP readiness probe, and bound rollout duration.
+Reason Invalid targets must not publish images, external traffic must be restricted, and Kubernetes must not route traffic before health checks pass or hold deployment serialization indefinitely.
+Impact Deployment requires valid IKS_CLUSTER and IKS_ALLOWED_CIDRS_JSON repository variables; the service is exposed only to configured non-default CIDR ranges. Scientific data and outputs are unchanged.
+Quality checks Targeted workflow regressions and repository validation are reported separately.
+
+2026-12-25
+Change type fix
 Scope Container request dispatch
 Files affected scripts/container_server.py tests/test_container_server.py
 Summary Reject requests whose header deadline expired and suppress only expected client-disconnect socket errors.

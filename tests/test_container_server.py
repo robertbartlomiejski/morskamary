@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import socket
@@ -54,6 +55,7 @@ def test_ibm_deployment_rejects_stale_ci(
     push = push_step["run"]
     deploy = next(step for step in steps if step["name"] == "Deploy to IKS")["run"]
     assert job["needs"] == "verify-main"
+    assert job["timeout-minutes"] == 20
     assert push_step["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert push_step["env"]["CI_HEAD_SHA"] == "${{ github.event.workflow_run.head_sha }}"
     assert push.index('current_sha=') < push.index("docker push")
@@ -61,18 +63,28 @@ def test_ibm_deployment_rejects_stale_ci(
     assert "${{ github.run_id }}" in job["env"]["IMAGE_TAG"]
     assert "${{ github.run_attempt }}" in job["env"]["IMAGE_TAG"]
     assert "${{ github.event.workflow_run.head_sha }}" in job["env"]["IMAGE_TAG"]
-    for step in steps:
-        if step["name"] in ("Build with Docker", "Push the image to ICR", "Deploy to IKS"):
-            assert '"$IMAGE_TAG"' in step["run"]
+    assert '"$IMAGE_TAG"' in next(
+        step for step in steps if step["name"] == "Build with Docker"
+    )["run"]
+    assert '"$IMAGE_TAG"' in push
+    assert "$IMAGE_TAG" in deploy
     gh = tmp_path / "gh"
     gh.write_text('#!/bin/sh\nprintf "%s\\n" "$FAKE_MAIN_SHA"\n', encoding="utf-8")
     gh.chmod(0o755)
     for name in ("ibmcloud", "kubectl", "docker"):
         command = tmp_path / name
-        command.write_text(
-            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n',
-            encoding="utf-8",
-        )
+        if name == "kubectl":
+            content = (
+                "#!/bin/sh\n"
+                'if [ "$1" = "create" ] && [ "$2" = "service" ]; then\n'
+                "  printf '{\"spec\":{}}\\n'\n"
+                "  exit 0\n"
+                "fi\n"
+                'printf "%s\\n" "$*" >> "$CALL_LOG"\n'
+            )
+        else:
+            content = '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n'
+        command.write_text(content, encoding="utf-8")
         command.chmod(0o755)
     env = {
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
@@ -80,12 +92,12 @@ def test_ibm_deployment_rejects_stale_ci(
         "CI_HEAD_SHA": "a" * 40,
         "FAKE_MAIN_SHA": main_sha,
         "IKS_CLUSTER": "fixture",
+        "IKS_ALLOWED_CIDRS_JSON": '["203.0.113.0/24"]',
         "DEPLOYMENT_NAME": "fixture",
         "REGISTRY_HOSTNAME": "fixture",
         "ICR_NAMESPACE": "fixture",
         "IMAGE_NAME": "fixture",
         "IMAGE_TAG": "fixture",
-        "PORT": "5001",
         "CALL_LOG": str(tmp_path / "calls"),
     }
     for script in (first, push, deploy):
@@ -100,7 +112,124 @@ def test_ibm_deployment_rejects_stale_ci(
         assert (result.returncode == 0) == (expected == 0)
     calls = (tmp_path / "calls").read_text(encoding="utf-8")
     assert ("push fixture/fixture/fixture:fixture" in calls) == (expected == 0)
-    assert ("apply -f deployment.yaml" in calls) == (expected == 0)
+    assert ("apply -f service.json" in calls) == (expected == 0)
+    assert ("apply -f deployment.json" in calls) == (expected == 0)
+    if expected == 0:
+        deployment = json.loads((tmp_path / "deployment.json").read_text(encoding="utf-8"))
+        container = deployment["spec"]["template"]["spec"]["containers"][0]
+        assert container["readinessProbe"]["httpGet"] == {
+            "path": "/health",
+            "port": 5001,
+        }
+        assert "--timeout=120s" in deploy
+        assert "--tcp=80:5001" in deploy
+        assert deploy.index("kubectl apply -f service.json") < deploy.index(
+            "kubectl apply -f deployment.json"
+        ) < deploy.index("kubectl rollout status")
+        assert "PORT" not in workflow["env"]
+        service = json.loads((tmp_path / "service.json").read_text(encoding="utf-8"))
+        assert service["spec"]["loadBalancerSourceRanges"] == ["203.0.113.0/24"]
+
+
+@pytest.mark.parametrize(
+    "cluster,cidrs",
+    [
+        ("", '["203.0.113.0/24"]'),
+        ("example-cluster", '["203.0.113.0/24"]'),
+        ("production", ""),
+        ("production", "[]"),
+        ("production", "[123]"),
+        ("production", '["0.0.0.0/0"]'),
+        ("production", '["::/0"]'),
+        ("production", '["203.0.113.1/24"]'),
+        ("production", '["203.0.113.0/255.255.255.0"]'),
+        ("production", '["203.0.113.0/024"]'),
+        ("production", '["not-a-cidr"]'),
+    ],
+)
+def test_ibm_preflight_rejects_unsafe_deployment_configuration(
+    tmp_path: Path, cluster: str, cidrs: str
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/ibm.yml").read_text(encoding="utf-8")
+    )
+    preflight = workflow["jobs"]["verify-main"]
+    deploy_job = workflow["jobs"]["setup-build-publish-deploy"]
+    script = preflight["steps"][0]["run"]
+    assert deploy_job["needs"] == "verify-main"
+    assert "IKS_CLUSTER" in preflight["steps"][0]["env"]
+    assert "IKS_ALLOWED_CIDRS_JSON" in preflight["steps"][0]["env"]
+    deploy_script = next(
+        step for step in deploy_job["steps"] if step["name"] == "Deploy to IKS"
+    )["run"]
+    assert deploy_script.index("python -c") < deploy_script.index("ibmcloud ks")
+
+    calls = tmp_path / "calls"
+    gh = tmp_path / "gh"
+    gh.write_text(
+        '#!/bin/sh\nprintf "called\\n" >> "$CALL_LOG"\nprintf "%s\\n" "$FAKE_MAIN_SHA"\n',
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "GITHUB_REPOSITORY": "example/repository",
+        "GH_TOKEN": "fixture",
+        "CI_HEAD_SHA": "a" * 40,
+        "FAKE_MAIN_SHA": "a" * 40,
+        "IKS_CLUSTER": cluster,
+        "IKS_ALLOWED_CIDRS_JSON": cidrs,
+        "CALL_LOG": str(calls),
+    }
+    result = subprocess.run(
+        ["bash", "-c", script],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert not calls.exists()
+
+
+def test_ibm_deploy_rejects_changed_cidr_configuration_before_cluster_access(
+    tmp_path: Path,
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/ibm.yml").read_text(encoding="utf-8")
+    )
+    deploy_script = next(
+        step
+        for step in workflow["jobs"]["setup-build-publish-deploy"]["steps"]
+        if step["name"] == "Deploy to IKS"
+    )["run"]
+    calls = tmp_path / "calls"
+    for name in ("ibmcloud", "kubectl"):
+        command = tmp_path / name
+        command.write_text(
+            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n',
+            encoding="utf-8",
+        )
+        command.chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "IKS_CLUSTER": "fixture",
+        "IKS_ALLOWED_CIDRS_JSON": "[]",
+        "CALL_LOG": str(calls),
+    }
+    result = subprocess.run(
+        ["bash", "-c", deploy_script],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert not calls.exists()
 
 
 def test_container_server_health_and_not_found() -> None:
@@ -183,7 +312,28 @@ def test_slow_headers_release_connection_slot(monkeypatch: pytest.MonkeyPatch) -
 
 def test_expired_headers_reject_late_completion(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(HealthHandler, "header_timeout", 0.3, raising=False)
-    server = HealthServer(("127.0.0.1", 0))
+    dispatched: list[str] = []
+    worker_completed = threading.Event()
+
+    class TrackingHandler(HealthHandler):
+        def do_GET(self) -> None:
+            dispatched.append(self.path)
+            super().do_GET()
+
+    class TrackingServer(HealthServer):
+        def __init__(self) -> None:
+            super().__init__(("127.0.0.1", 0))
+            self.RequestHandlerClass = TrackingHandler
+
+        def process_request_thread(
+            self, request: socket.socket, client_address: tuple[str, int]
+        ) -> None:
+            try:
+                super().process_request_thread(request, client_address)
+            finally:
+                worker_completed.set()
+
+    server = TrackingServer()
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -193,6 +343,8 @@ def test_expired_headers_reject_late_completion(monkeypatch: pytest.MonkeyPatch)
             client.sendall(b"x\r\n\r\n")
             client.settimeout(1)
             assert client.recv(1) == b""
+            assert worker_completed.wait(timeout=2), "expired request worker did not finish"
+        assert dispatched == []
     finally:
         server.shutdown()
         thread.join(timeout=2)
@@ -212,6 +364,33 @@ def test_disconnect_before_response_does_not_raise() -> None:
         server.shutdown()
         thread.join(timeout=2)
         server.server_close()
+
+
+def test_response_write_suppresses_only_expected_disconnect_errors() -> None:
+    class Writer:
+        def __init__(self, error: Exception) -> None:
+            self.error = error
+
+        def write(self, body: bytes) -> None:
+            raise self.error
+
+    class Response:
+        def __init__(self, error: Exception) -> None:
+            self.wfile = Writer(error)
+
+        def send_response(self, status: int) -> None:
+            return
+
+        def send_header(self, name: str, value: str) -> None:
+            return
+
+        def end_headers(self) -> None:
+            return
+
+    for error in (BrokenPipeError(), ConnectionResetError(), ConnectionAbortedError()):
+        HealthHandler._send_json(Response(error), 200, {"status": "ok"})
+    with pytest.raises(TimeoutError):
+        HealthHandler._send_json(Response(TimeoutError()), 200, {"status": "ok"})
 
 
 def test_server_rejects_connections_over_limit() -> None:
