@@ -150,6 +150,13 @@ def test_all_checkouts_set_persist_credentials_false() -> None:
     )
 
 
+def test_ibm_workflow_limits_token_permissions() -> None:
+    workflow = _load_workflows()["ibm"]
+    assert workflow["permissions"] == {"contents": "read"}
+    for job in workflow["jobs"].values():
+        assert job.get("permissions", workflow["permissions"]) == {"contents": "read"}
+
+
 # ---------------------------------------------------------------------------
 # Test 2 — jobs with provider secrets declare live-research environment
 # ---------------------------------------------------------------------------
