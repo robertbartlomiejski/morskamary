@@ -23,6 +23,10 @@ python main_real_data.py
 python demo_workspace_instructions.py
 ```
 
+Compose manifest generation requires Git metadata accessible inside the mounted
+checkout. Linked worktrees whose Git directory is outside the mount can instead
+run `python scripts/generate_manifest.py` on the host.
+
 ## PR-190 live cumulative pipeline scope
 
 PR-190 / Stage A-C now wires a live cumulative scientific pipeline scaffold:

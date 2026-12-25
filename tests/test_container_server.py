@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -447,6 +448,62 @@ def test_compose_keeps_manifest_batch_command() -> None:
     root = Path(__file__).resolve().parents[1]
     compose = yaml.safe_load((root / "compose.yaml").read_text(encoding="utf-8"))
     service = compose["services"]["morskamary"]
-    assert service["image"] == "python:3.12-slim"
+    assert service["image"] == "python:3.12"
     assert service["volumes"] == [".:/app"]
-    assert service["command"] == ["python", "scripts/generate_manifest.py"]
+    assert service["command"] == [
+        "sh", "-c", "git ls-files -z >/dev/null && exec python scripts/generate_manifest.py"
+    ]
+    assert service["environment"] == {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "safe.directory",
+        "GIT_CONFIG_VALUE_0": "/app",
+        "REQUIRE_TRACKED_MANIFEST": "true",
+    }
+
+
+def test_compose_manifest_excludes_untracked_files(tmp_path: Path) -> None:
+    if not shutil.which("docker"):
+        pytest.skip("Docker is not installed")
+    daemon = subprocess.run(
+        ["docker", "info", "--format", "{{.ServerVersion}}"],
+        capture_output=True, check=False,
+    )
+    if daemon.returncode:
+        pytest.skip("Docker daemon is unavailable")
+    root = Path(__file__).resolve().parents[1]
+    shutil.copyfile(root / "compose.yaml", tmp_path / "compose.yaml")
+    (tmp_path / "scripts").mkdir()
+    shutil.copyfile(
+        root / "scripts/generate_manifest.py", tmp_path / "scripts/generate_manifest.py"
+    )
+    (tmp_path / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
+    (tmp_path / "tracked.txt").write_text("tracked\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", "compose.yaml", "scripts", ".gitignore",
+         "tracked.txt"],
+        check=True,
+    )
+    (tmp_path / "untracked.txt").write_text("untracked\n", encoding="utf-8")
+    (tmp_path / "ignored.txt").write_text("ignored\n", encoding="utf-8")
+    subprocess.run(
+        ["docker", "compose", "-f", str(tmp_path / "compose.yaml"), "run", "--rm",
+         "--no-deps", "morskamary"],
+        check=True, capture_output=True, text=True,
+    )
+    import csv
+
+    with (tmp_path / "MANIFEST_SOURCES.csv").open(encoding="utf-8", newline="") as stream:
+        names = {row["file_name"] for row in csv.DictReader(stream)}
+    assert "tracked.txt" in names
+    assert "untracked.txt" not in names
+    assert "ignored.txt" not in names
+    before = (tmp_path / "MANIFEST_SOURCES.csv").read_bytes()
+    shutil.rmtree(tmp_path / ".git")
+    failed = subprocess.run(
+        ["docker", "compose", "-f", str(tmp_path / "compose.yaml"), "run", "--rm",
+         "--no-deps", "morskamary"],
+        check=False, capture_output=True, text=True,
+    )
+    assert failed.returncode != 0
+    assert (tmp_path / "MANIFEST_SOURCES.csv").read_bytes() == before

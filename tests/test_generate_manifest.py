@@ -284,6 +284,20 @@ class TestScanFiles:
 class TestMainFunction:
     """Tests for main() and CLI execution paths"""
 
+    def test_required_git_failure_preserves_existing_manifest(self, tmp_path, monkeypatch):
+        import scripts.generate_manifest as gm
+
+        manifest_path = tmp_path / "MANIFEST_SOURCES.csv"
+        manifest_path.write_text("unchanged\n", encoding="utf-8")
+        (tmp_path / "untracked.txt").touch()
+        monkeypatch.setattr(gm, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(gm, "MANIFEST_PATH", manifest_path)
+        monkeypatch.setattr(gm, "_git_tracked_files", lambda: None)
+        monkeypatch.setenv("REQUIRE_TRACKED_MANIFEST", "true")
+        with pytest.raises(RuntimeError, match="Cannot list tracked files"):
+            gm.main()
+        assert manifest_path.read_text(encoding="utf-8") == "unchanged\n"
+
     def test_main_runs_in_an_isolated_workspace(self, tmp_path, monkeypatch, capsys):
         """Calling main must not rewrite the repository manifest."""
         import scripts.generate_manifest as gm

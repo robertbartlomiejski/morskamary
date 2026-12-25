@@ -1,5 +1,14 @@
 2026-12-25
 Change type fix
+Scope Compose manifest generation
+Files affected compose.yaml scripts/generate_manifest.py tests/test_container_server.py tests/test_generate_manifest.py README.md
+Summary Run the manifest batch with Git available and fail before writing if tracked files cannot be listed.
+Reason Compose must not include ignored or untracked working-tree files in the manifest.
+Impact Compose requires an accessible Git checkout; the production image and scientific analysis remain unchanged.
+Quality checks Targeted Compose regression and repository validation are reported separately.
+
+2026-12-25
+Change type fix
 Scope IBM deployment target validation and service availability
 Files affected .github/workflows/ibm.yml tests/test_container_server.py
 Summary Validate the cluster and source CIDRs before deployment setup, fix the service target to port 5001, add an HTTP readiness probe, and bound rollout duration.
