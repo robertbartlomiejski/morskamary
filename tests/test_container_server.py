@@ -35,13 +35,18 @@ def test_dockerfile_only_copies_runtime_server() -> None:
     ]
 
 
-@pytest.mark.parametrize("main_sha,expected", [("a" * 40, 0), ("b" * 40, 1), ("", 1)])
+@pytest.mark.parametrize(
+    "ci_sha,main_sha,expected",
+    [("a" * 40, "a" * 40, 0), ("a" * 40, "b" * 40, 1),
+     ("a" * 40, "", 1), ("", "a" * 40, 1), ("", "", 1)],
+)
+@pytest.mark.parametrize("stage", ["preflight", "push", "deploy"])
 @pytest.mark.parametrize(
     "cidrs",
     ['["203.0.113.0/24"]', '["203.0.113.0/24", "2001:db8::/32"]'],
 )
 def test_ibm_deployment_rejects_stale_ci(
-    tmp_path: Path, main_sha: str, expected: int, cidrs: str
+    tmp_path: Path, ci_sha: str, main_sha: str, expected: int, cidrs: str, stage: str
 ) -> None:
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load(
@@ -94,7 +99,7 @@ def test_ibm_deployment_rejects_stale_ci(
     env = {
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         "GITHUB_REPOSITORY": "example/repository",
-        "CI_HEAD_SHA": "a" * 40,
+        "CI_HEAD_SHA": ci_sha,
         "FAKE_MAIN_SHA": main_sha,
         "IKS_CLUSTER": "fixture",
         "IKS_ALLOWED_CIDRS_JSON": cidrs,
@@ -105,21 +110,24 @@ def test_ibm_deployment_rejects_stale_ci(
         "IMAGE_TAG": "fixture",
         "CALL_LOG": str(tmp_path / "calls"),
     }
-    for script in (first, push, deploy):
-        result = subprocess.run(
-            ["bash", "-c", script],
-            cwd=tmp_path,
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert (result.returncode == 0) == (expected == 0)
-    calls = (tmp_path / "calls").read_text(encoding="utf-8")
-    assert ("push fixture/fixture/fixture:fixture" in calls) == (expected == 0)
-    assert ("apply -f service.json" in calls) == (expected == 0)
-    assert ("apply -f deployment.json" in calls) == (expected == 0)
-    if expected == 0:
+    script = {"preflight": first, "push": push, "deploy": deploy}[stage]
+    result = subprocess.run(
+        ["bash", "-c", script],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode == 0) == (expected == 0)
+    calls_path = tmp_path / "calls"
+    calls = calls_path.read_text(encoding="utf-8") if calls_path.exists() else ""
+    assert ("push fixture/fixture/fixture:fixture" in calls) == (
+        stage == "push" and expected == 0
+    )
+    assert ("apply -f service.json" in calls) == (stage == "deploy" and expected == 0)
+    assert ("apply -f deployment.json" in calls) == (stage == "deploy" and expected == 0)
+    if stage == "deploy" and expected == 0:
         deployment = json.loads((tmp_path / "deployment.json").read_text(encoding="utf-8"))
         container = deployment["spec"]["template"]["spec"]["containers"][0]
         assert container["readinessProbe"]["httpGet"] == {

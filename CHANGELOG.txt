@@ -1,5 +1,14 @@
 2026-12-25
 Change type fix
+Scope IBM deployment SHA guards
+Files affected .github/workflows/ibm.yml tests/test_container_server.py
+Summary Fail closed when the validated CI SHA is empty at each deployment gate.
+Reason A shell AND list could continue to publish or deploy after the first SHA check failed.
+Impact Publication and deployment require a non-empty SHA matching current main; IKS network enforcement remains unverified.
+Quality checks Targeted workflow regressions and validation are reported separately.
+
+2026-12-25
+Change type fix
 Scope IBM deployment CIDR diagnostics
 Files affected .github/workflows/ibm.yml tests/test_container_server.py
 Summary Replace assertion-based CIDR validation with explicit errors in both deployment gates.

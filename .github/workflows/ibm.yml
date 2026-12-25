@@ -86,7 +86,7 @@ jobs:
             fail("must not cover an entire IP address family")
         ' <<< "$IKS_ALLOWED_CIDRS_JSON"
         current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
-        test -n "$CI_HEAD_SHA" && test "$CI_HEAD_SHA" = "$current_sha"
+        [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
 
   setup-build-publish-deploy:
     name: Setup, Build, Publish, and Deploy
@@ -139,7 +139,7 @@ jobs:
       run: |
         set -euo pipefail
         current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
-        test -n "$CI_HEAD_SHA" && test "$CI_HEAD_SHA" = "$current_sha"
+        [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
         docker push "$REGISTRY_HOSTNAME"/"$ICR_NAMESPACE"/"$IMAGE_NAME":"$IMAGE_TAG"
 
     # Deploy the Docker image to the IKS cluster
@@ -223,7 +223,7 @@ jobs:
             }
           }' > deployment.json
         current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
-        test -n "$CI_HEAD_SHA" && test "$CI_HEAD_SHA" = "$current_sha"
+        [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
         kubectl create service loadbalancer "$DEPLOYMENT_NAME" --tcp=80:5001 --dry-run=client -o json \
           | jq --argjson ranges "$IKS_ALLOWED_CIDRS_JSON" '.spec.loadBalancerSourceRanges = $ranges' \
           > service.json
