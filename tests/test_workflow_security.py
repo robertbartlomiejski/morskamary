@@ -402,8 +402,16 @@ def test_research_api_smoke_freeze_only_blocks_live_mode() -> None:
     assert freeze.get("if") == "github.event.inputs.live_api_tests == 'true'"
 
 
-def test_live_readiness_runbook_preserves_current_full_live_freeze() -> None:
+def test_live_readiness_runbook_preserves_current_full_live_freeze(
+    tmp_path: Path,
+) -> None:
     workflow_data = _load_workflows()["full-live-analysis"]
+    triggers = workflow_data.get("on", workflow_data.get(True))
+    assert set(triggers) == {"workflow_dispatch"}
+    dispatch_inputs = triggers["workflow_dispatch"]["inputs"]
+    assert "commit_outputs" not in dispatch_inputs
+    assert dispatch_inputs["execution_mode"]["default"] == "hardening_dry_run"
+
     steps = workflow_data["jobs"]["live-analysis"]["steps"]
     freeze_index = next(
         index
@@ -418,7 +426,16 @@ def test_live_readiness_runbook_preserves_current_full_live_freeze() -> None:
     freeze_step = steps[freeze_index]
     assert freeze_index < health_index
     assert "if" not in freeze_step
-    assert "exit 1" in freeze_step["run"]
+    assert not freeze_step.get("continue-on-error", False)
+    freeze_result = subprocess.run(
+        ["bash", "-c", freeze_step["run"]],
+        cwd=tmp_path,
+        env={"PATH": os.environ.get("PATH", "")},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert freeze_result.returncode != 0
 
     doc_path = WORKFLOWS_DIR.parents[1] / "docs" / "COPILOT_CLOUD_AGENT_SETUP.md"
     doc = doc_path.read_text(encoding="utf-8")
