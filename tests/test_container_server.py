@@ -247,6 +247,54 @@ def test_ibm_deploy_rejects_changed_cidr_configuration_before_cluster_access(
     assert not calls.exists()
 
 
+@pytest.mark.parametrize("stage", ["verify-main", "deploy"])
+@pytest.mark.parametrize(
+    "cidrs,reason",
+    [
+        ("not-json", "valid JSON"),
+        ("[]", "non-empty list"),
+        ('[123]', "CIDR strings"),
+        ('["203.0.113.1/24"]', "valid network CIDRs"),
+        ('["203.0.113.0/024"]', "canonical prefix lengths"),
+        ('["0.0.0.0/1", "128.0.0.0/1"]', "entire IP address family"),
+        ('["::/1", "8000::/1"]', "entire IP address family"),
+    ],
+)
+def test_ibm_cidr_validation_reports_errors_with_optimized_python(
+    tmp_path: Path, stage: str, cidrs: str, reason: str
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/ibm.yml").read_text(encoding="utf-8")
+    )
+    if stage == "verify-main":
+        script = workflow["jobs"]["verify-main"]["steps"][0]["run"]
+    else:
+        script = next(
+            step["run"]
+            for step in workflow["jobs"]["setup-build-publish-deploy"]["steps"]
+            if step["name"] == "Deploy to IKS"
+        )
+    env = {
+        "PATH": os.environ["PATH"],
+        "PYTHONOPTIMIZE": "1",
+        "IKS_CLUSTER": "fixture",
+        "IKS_ALLOWED_CIDRS_JSON": cidrs,
+    }
+    result = subprocess.run(
+        ["bash", "-c", script],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert "IKS_ALLOWED_CIDRS_JSON" in result.stderr
+    assert reason in result.stderr
+    assert "Traceback" not in result.stderr
+
+
 def test_container_server_health_and_not_found() -> None:
     server = ThreadingHTTPServer(("127.0.0.1", 0), HealthHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)

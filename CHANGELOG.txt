@@ -1,5 +1,14 @@
 2026-12-25
 Change type fix
+Scope IBM deployment CIDR diagnostics
+Files affected .github/workflows/ibm.yml tests/test_container_server.py
+Summary Replace assertion-based CIDR validation with explicit errors in both deployment gates.
+Reason Invalid configuration must be explained and rejected even when Python optimization is enabled.
+Impact Invalid source ranges fail closed with actionable diagnostics; IKS network enforcement remains unverified.
+Quality checks Targeted workflow regressions and validation are reported separately.
+
+2026-12-25
+Change type fix
 Scope IBM deployment CIDR validation
 Files affected .github/workflows/ibm.yml tests/test_container_server.py
 Summary Reject CIDR lists whose combined ranges cover an entire IPv4 or IPv6 address family at both deployment gates.
