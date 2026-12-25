@@ -96,20 +96,6 @@
         }
       },
       {
-        "id": "lit_research_gaps_0096",
-        "name": "Blue carbon accounting and ecosystem services: Challenges of the Blue Economy: evidence and research trends",
-        "description": "Literature-derived competence (cluster: Blue carbon accounting and ecosystem services) from Blue economy research gaps & governance papers. Source paper: Challenges of the Blue Economy: evidence and research trends (Rosa María Martínez-Vázquez\nJuan Milán-García\nJaime de Pablo, 2021).",
-        "axis": "MARINE",
-        "source": {
-          "file": "data/derived/combined_blue_economy_research_gaps.csv",
-          "row": 96,
-          "paper_title": "Challenges of the Blue Economy: evidence and research trends",
-          "authors": "Rosa María Martínez-Vázquez\nJuan Milán-García\nJaime de Pablo Valenciano",
-          "year": "2021",
-          "doi": "10.1186/S12302-021-00502-1"
-        }
-      },
-      {
         "id": "lit_research_gaps_0098",
         "name": "Blue carbon accounting and ecosystem services: Charting the course for a blue economy in Peru: a research agenda",
         "description": "Literature-derived competence (cluster: Blue carbon accounting and ecosystem services) from Blue economy research gaps & governance papers. Source paper: Charting the course for a blue economy in Peru: a research agenda (Emma McKinley\nOscar Aller-Rojas\nCaroline Hattam\nCeline Germo, 2019).",
@@ -219,20 +205,6 @@
           "authors": "",
           "year": "2023",
           "doi": "10.1017/cft.2023.25.pr8"
-        }
-      },
-      {
-        "id": "lit_research_gaps_0126",
-        "name": "Cumulative impacts on marine ecosystems: Blue economy of the Indian Ocean: resource economics, strategic vision",
-        "description": "Literature-derived competence (cluster: Cumulative impacts on marine ecosystems) from Blue economy research gaps & governance papers. Source paper: Blue economy of the Indian Ocean: resource economics, strategic vision, and ethical governance (Ranadhir Mukhopadhyay\nV. J. Loveson\nSridhar D. Iyer\nP.K. Sud, 2020).",
-        "axis": "MARINE",
-        "source": {
-          "file": "data/derived/combined_blue_economy_research_gaps.csv",
-          "row": 126,
-          "paper_title": "Blue economy of the Indian Ocean: resource economics, strategic vision, and ethical governance",
-          "authors": "Ranadhir Mukhopadhyay\nV. J. Loveson\nSridhar D. Iyer\nP.K. Sudarsan",
-          "year": "2020",
-          "doi": "10.1201/9780429326004"
         }
       },
       {
@@ -390,20 +362,6 @@
         }
       },
       {
-        "id": "lit_research_gaps_0154",
-        "name": "Blue carbon accounting and ecosystem services: Innovative Financial Models for Sustainable Investment in Zanzibar’s B",
-        "description": "Literature-derived competence (cluster: Blue carbon accounting and ecosystem services) from Blue economy research gaps & governance papers. Source paper: Innovative Financial Models for Sustainable Investment in Zanzibar’s Blue Economy: Challenges and Opportunities (Hafidh Ali Hafidh\nZulekha Ayoub\nNahifa Said Soud\nMustafa Sha, 2024).",
-        "axis": "MARINE",
-        "source": {
-          "file": "data/derived/combined_blue_economy_research_gaps.csv",
-          "row": 154,
-          "paper_title": "Innovative Financial Models for Sustainable Investment in Zanzibar’s Blue Economy: Challenges and Opportunities",
-          "authors": "Hafidh Ali Hafidh\nZulekha Ayoub\nNahifa Said Soud\nMustafa Sharif",
-          "year": "2024",
-          "doi": "10.9734/ajeba/2024/v24i121589"
-        }
-      },
-      {
         "id": "lit_research_gaps_0155",
         "name": "Marine biodiversity monitoring and assessment: Estimating illegal catches in data-poor S-fisheries: Insights from mul",
         "description": "Literature-derived competence (cluster: Marine biodiversity monitoring and assessment) from Blue economy research gaps & governance papers. Source paper: Estimating illegal catches in data-poor S-fisheries: Insights from multispecies shellfish poaching in galician small sca (Hugo M. Ballesteros\nEduardo Sánchez-Llamas\nGonzalo Rodríguez, 2024).",
@@ -429,34 +387,6 @@
           "authors": "Alix Levain\nCarole Barthelemy\nMagalie Bourblanc\nJean-Marc Douguet\nAgathe Euzen\nYves Souchon",
           "year": "2020",
           "doi": "10.3167/ARES.2020.110108"
-        }
-      },
-      {
-        "id": "lit_blue_sociology_0023",
-        "name": "Marinisation of societies and biophysical coupling: The territories of governance: unpacking the ontologies and geophiloso",
-        "description": "Literature-derived competence (cluster: Marinisation of societies and biophysical coupling) from Blue sociology & maritime society papers. Source paper: The territories of governance: unpacking the ontologies and geophilosophies of fixed to flexible ocean management, and b (Kimberley Peters, 2020).",
-        "axis": "MARINE",
-        "source": {
-          "file": "data/derived/combined_blue_sociology_results.csv",
-          "row": 23,
-          "paper_title": "The territories of governance: unpacking the ontologies and geophilosophies of fixed to flexible ocean management, and b",
-          "authors": "Kimberley Peters",
-          "year": "2020",
-          "doi": "10.1098/RSTB.2019.0458"
-        }
-      },
-      {
-        "id": "lit_blue_sociology_0083",
-        "name": "Marinisation of societies and biophysical coupling: Land-Sea Interactions and the Ecosystem Approach in Ocean Planning and",
-        "description": "Literature-derived competence (cluster: Marinisation of societies and biophysical coupling) from Blue sociology & maritime society papers. Source paper: Land-Sea Interactions and the Ecosystem Approach in Ocean Planning and Governance (Sue Kidd, 2018).",
-        "axis": "MARINE",
-        "source": {
-          "file": "data/derived/combined_blue_sociology_results.csv",
-          "row": 83,
-          "paper_title": "Land-Sea Interactions and the Ecosystem Approach in Ocean Planning and Governance",
-          "authors": "Sue Kidd",
-          "year": "2018",
-          "doi": "10.1163/9789004389984_006"
         }
       },
       {
@@ -896,6 +826,20 @@
         }
       },
       {
+        "id": "lit_labor_justice_0123",
+        "name": "Racial equity and anti-discrimination in blue economy: The nigerian blue economy: economic expansion issues and challenges",
+        "description": "Literature-derived competence (cluster: Racial equity and anti-discrimination in blue economy) from Blue economy labour justice & social equity papers. Source paper: The nigerian blue economy: economic expansion issues and challenges (Augustine Okon Jacob\nOkon Joseph Umoh, 2022).",
+        "axis": "MARITIME",
+        "source": {
+          "file": "data/derived/combined_blue_economy_labor_justice.csv",
+          "row": 123,
+          "paper_title": "The nigerian blue economy: economic expansion issues and challenges",
+          "authors": "Augustine Okon Jacob\nOkon Joseph Umoh",
+          "year": "2022",
+          "doi": "10.26480/seps.01.2022.29.33"
+        }
+      },
+      {
         "id": "lit_labor_justice_0128",
         "name": "Racial equity and anti-discrimination in blue economy: A study of Nigeria’s blue economy potential with particular reference",
         "description": "Literature-derived competence (cluster: Racial equity and anti-discrimination in blue economy) from Blue economy labour justice & social equity papers. Source paper: A study of Nigeria’s blue economy potential with particular reference to the oil and gas sector (Abubakar Hassan Hamisu, 2019).",
@@ -1019,20 +963,6 @@
           "authors": "Tainã Gonçalves Loureiro\nNicole du Plessis\nK. P. Findlay",
           "year": "2022",
           "doi": "10.17159/sajs.2022/14664"
-        }
-      },
-      {
-        "id": "lit_labor_justice_0148",
-        "name": "Racial equity and anti-discrimination in blue economy: Opportunities, Challenges, and Solutions in Expanding The Blue Economy",
-        "description": "Literature-derived competence (cluster: Racial equity and anti-discrimination in blue economy) from Blue economy labour justice & social equity papers. Source paper: Opportunities, Challenges, and Solutions in Expanding The Blue Economy in Sri Lanka: Special Reference to The Fisheries  (E W M A Ekanayake\nB. S. Galdolage, 2024).",
-        "axis": "MARITIME",
-        "source": {
-          "file": "data/derived/combined_blue_economy_labor_justice.csv",
-          "row": 148,
-          "paper_title": "Opportunities, Challenges, and Solutions in Expanding The Blue Economy in Sri Lanka: Special Reference to The Fisheries ",
-          "authors": "E W M A Ekanayake\nB. S. Galdolage",
-          "year": "2024",
-          "doi": "10.31357/ajmm.v3i01.7306"
         }
       },
       {
@@ -2130,6 +2060,20 @@
         }
       },
       {
+        "id": "lit_labor_justice_0095",
+        "name": "Social impact assessment for blue economy projects: The Blue Economy in the Arabian Gulf: Trends, Gaps, and Pathways for S",
+        "description": "Literature-derived competence (cluster: Social impact assessment for blue economy projects) from Blue economy labour justice & social equity papers. Source paper: The Blue Economy in the Arabian Gulf: Trends, Gaps, and Pathways for Sustainable Coastal Development (Abdulkarim K. Alhowaish, 2025).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_economy_labor_justice.csv",
+          "row": 95,
+          "paper_title": "The Blue Economy in the Arabian Gulf: Trends, Gaps, and Pathways for Sustainable Coastal Development",
+          "authors": "Abdulkarim K. Alhowaish",
+          "year": "2025",
+          "doi": "10.20944/preprints202509.0411.v1"
+        }
+      },
+      {
         "id": "lit_labor_justice_0096",
         "name": "Community participation in marine spatial planning: Politics and power in marine spatial planning",
         "description": "Literature-derived competence (cluster: Community participation in marine spatial planning) from Blue economy labour justice & social equity papers. Source paper: Politics and power in marine spatial planning (Wesley Flannery\nJane Clarke\nBenedict McAteer, 2019).",
@@ -2323,6 +2267,20 @@
           "authors": "Unmana Sarangi",
           "year": "2022",
           "doi": "10.1111/1477-8947.12267"
+        }
+      },
+      {
+        "id": "lit_labor_justice_0127",
+        "name": "Community participation in marine spatial planning: Institutional Arrangements for the Blue Economy: Marine Spatial Planni",
+        "description": "Literature-derived competence (cluster: Community participation in marine spatial planning) from Blue economy labour justice & social equity papers. Source paper: Institutional Arrangements for the Blue Economy: Marine Spatial Planning a Way Forward (Daud Hassan\nMd. Ashraful Alam Ashraf, 2019).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_economy_labor_justice.csv",
+          "row": 127,
+          "paper_title": "Institutional Arrangements for the Blue Economy: Marine Spatial Planning a Way Forward",
+          "authors": "Daud Hassan\nMd. Ashraful Alam Ashraf",
+          "year": "2019",
+          "doi": "10.15351/2373-8456.1107"
         }
       },
       {
@@ -3446,6 +3404,20 @@
         }
       },
       {
+        "id": "lit_research_gaps_0096",
+        "name": "Open science and FAIR data in blue economy: Challenges of the Blue Economy: evidence and research trends",
+        "description": "Literature-derived competence (cluster: Open science and FAIR data in blue economy) from Blue economy research gaps & governance papers. Source paper: Challenges of the Blue Economy: evidence and research trends (Rosa María Martínez-Vázquez\nJuan Milán-García\nJaime de Pablo, 2021).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_economy_research_gaps.csv",
+          "row": 96,
+          "paper_title": "Challenges of the Blue Economy: evidence and research trends",
+          "authors": "Rosa María Martínez-Vázquez\nJuan Milán-García\nJaime de Pablo Valenciano",
+          "year": "2021",
+          "doi": "10.1186/S12302-021-00502-1"
+        }
+      },
+      {
         "id": "lit_research_gaps_0097",
         "name": "Open science and FAIR data in blue economy: Mapping coastal and marine research in South Africa: A bibliometric an",
         "description": "Literature-derived competence (cluster: Open science and FAIR data in blue economy) from Blue economy research gaps & governance papers. Source paper: Mapping coastal and marine research in South Africa: A bibliometric analysis highlighting trends and future directions (Olubunmi A. Afinowi\nGodwell Nhamo, 2024).",
@@ -3555,6 +3527,20 @@
           "authors": "Michelle Voyer\nD. Benzaken\nAtsushi Watanabe",
           "year": "2022",
           "doi": "10.56506/hdlz1912"
+        }
+      },
+      {
+        "id": "lit_research_gaps_0110",
+        "name": "Open science and FAIR data in blue economy: Enabling conditions for an equitable and sustainable blue economy",
+        "description": "Literature-derived competence (cluster: Open science and FAIR data in blue economy) from Blue economy research gaps & governance papers. Source paper: Enabling conditions for an equitable and sustainable blue economy (Andrés M. Cisneros-Montemayor\nMarcia Moreno-Báez\nGabriel Rey, 2021).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_economy_research_gaps.csv",
+          "row": 110,
+          "paper_title": "Enabling conditions for an equitable and sustainable blue economy",
+          "authors": "Andrés M. Cisneros-Montemayor\nMarcia Moreno-Báez\nGabriel Reygondeau\nWilliam W. L. Cheung\nKatherine M. Crosman\nPedro C. G",
+          "year": "2021",
+          "doi": "10.1038/S41586-021-03327-3"
         }
       },
       {
@@ -3695,6 +3681,20 @@
           "authors": "Jazimatul Husna\nAdi Wijaya\nIzni Syahrizal Ibrahim\nOktavianto Eko Jati\nNaintina Lisnawati\nAlvina Maghfiroh\nNoer’aida",
           "year": "2024",
           "doi": "10.1051/bioconf/202413300026"
+        }
+      },
+      {
+        "id": "lit_research_gaps_0126",
+        "name": "Open science and FAIR data in blue economy: Blue economy of the Indian Ocean: resource economics, strategic vision",
+        "description": "Literature-derived competence (cluster: Open science and FAIR data in blue economy) from Blue economy research gaps & governance papers. Source paper: Blue economy of the Indian Ocean: resource economics, strategic vision, and ethical governance (Ranadhir Mukhopadhyay\nV. J. Loveson\nSridhar D. Iyer\nP.K. Sud, 2020).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_economy_research_gaps.csv",
+          "row": 126,
+          "paper_title": "Blue economy of the Indian Ocean: resource economics, strategic vision, and ethical governance",
+          "authors": "Ranadhir Mukhopadhyay\nV. J. Loveson\nSridhar D. Iyer\nP.K. Sudarsan",
+          "year": "2020",
+          "doi": "10.1201/9780429326004"
         }
       },
       {
@@ -3880,6 +3880,20 @@
         }
       },
       {
+        "id": "lit_research_gaps_0154",
+        "name": "Open science and FAIR data in blue economy: Innovative Financial Models for Sustainable Investment in Zanzibar’s B",
+        "description": "Literature-derived competence (cluster: Open science and FAIR data in blue economy) from Blue economy research gaps & governance papers. Source paper: Innovative Financial Models for Sustainable Investment in Zanzibar’s Blue Economy: Challenges and Opportunities (Hafidh Ali Hafidh\nZulekha Ayoub\nNahifa Said Soud\nMustafa Sha, 2024).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_economy_research_gaps.csv",
+          "row": 154,
+          "paper_title": "Innovative Financial Models for Sustainable Investment in Zanzibar’s Blue Economy: Challenges and Opportunities",
+          "authors": "Hafidh Ali Hafidh\nZulekha Ayoub\nNahifa Said Soud\nMustafa Sharif",
+          "year": "2024",
+          "doi": "10.9734/ajeba/2024/v24i121589"
+        }
+      },
+      {
         "id": "lit_research_gaps_0157",
         "name": "Open science and FAIR data in blue economy: Corrigendum: Putting coastal communities at the center of a sustainabl",
         "description": "Literature-derived competence (cluster: Open science and FAIR data in blue economy) from Blue economy research gaps & governance papers. Source paper: Corrigendum: Putting coastal communities at the center of a sustainable blue economy: A review of risks, opportunities,  (Louisa Evans\nP.M. Buchan\nMatt Fortnam\nM B Honig\nLouise Heaps, 2023).",
@@ -3989,6 +4003,20 @@
           "authors": "Larry B. Crowder\nWilf Swartz",
           "year": "2019",
           "doi": "10.1016/B978-0-12-817945-1.00025-3"
+        }
+      },
+      {
+        "id": "lit_blue_sociology_0023",
+        "name": "Hydrosocial literacy and ocean citizenship: The territories of governance: unpacking the ontologies and geophiloso",
+        "description": "Literature-derived competence (cluster: Hydrosocial literacy and ocean citizenship) from Blue sociology & maritime society papers. Source paper: The territories of governance: unpacking the ontologies and geophilosophies of fixed to flexible ocean management, and b (Kimberley Peters, 2020).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_sociology_results.csv",
+          "row": 23,
+          "paper_title": "The territories of governance: unpacking the ontologies and geophilosophies of fixed to flexible ocean management, and b",
+          "authors": "Kimberley Peters",
+          "year": "2020",
+          "doi": "10.1098/RSTB.2019.0458"
         }
       },
       {
@@ -4115,6 +4143,20 @@
           "authors": "Irus Braverman\nElizabeth R. Johnson",
           "year": "2019",
           "doi": "10.1215/9781478007289"
+        }
+      },
+      {
+        "id": "lit_blue_sociology_0101",
+        "name": "Planetary boundary thinking in ocean governance: Reflections on the past, present, and potential futures of knowledge h",
+        "description": "Literature-derived competence (cluster: Planetary boundary thinking in ocean governance) from Blue sociology & maritime society papers. Source paper: Reflections on the past, present, and potential futures of knowledge hierarchies in ocean biodiversity governance resear (Holly J. Niner\nDavid Wilson\nKelly Hoareau\nMia Strand\nJennife, 2024).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_sociology_results.csv",
+          "row": 101,
+          "paper_title": "Reflections on the past, present, and potential futures of knowledge hierarchies in ocean biodiversity governance resear",
+          "authors": "Holly J. Niner\nDavid Wilson\nKelly Hoareau\nMia Strand\nJennifer Whittingham\nDylan McGarry\nBolanle Erinosho\nSulley Ibrahim\n",
+          "year": "2024",
+          "doi": "10.3389/fmars.2024.1347494"
         }
       },
       {

@@ -1,0 +1,108 @@
+{
+  "schema_version": "abrp_pilot_v7_seed_manifest/1.1.0",
+  "seed_name": "Pilot-v7 TITLE_ONLY WIP inventory with historical Phase-A aggregate counts",
+  "is_gold": false,
+  "blinding_status": "not_blinded_retrospective",
+  "review_status": "review_required",
+  "eligible_for_analysis": false,
+  "evidence_scope": "title",
+  "case_count": 24,
+  "baseline_counts": {
+    "complete_action_proposition": 0,
+    "partial_action_proposition": 15,
+    "underspecified": 4,
+    "meta_signal": 1,
+    "context_only_or_non_human_capability": 4
+  },
+  "baseline_counts_basis": "historical_MOR-15A_issue_specification_not_recomputed",
+  "phase_a_ratings_status": "not_available_in_attached_WIP_sources",
+  "evidence_ids_status": "verified_attached_wip_inventory",
+  "evidence_ids": [
+    "evidence:doi:10.1007/978-3-032-13638-1_14",
+    "evidence:doi:10.1163/9789004391567_013",
+    "evidence:doi:10.5040/9781509968305.ch-005",
+    "evidence:doi:10.65094/i-joins.v1i2.8",
+    "evidence:doi:10.21203/rs.3.rs-8239015/v1",
+    "evidence:doi:10.2139/ssrn.5074161",
+    "evidence:doi:10.3389/fmars.2023.1075803",
+    "evidence:doi:10.1007/978-3-032-13638-1_23",
+    "evidence:doi:10.1111/fme.12412",
+    "evidence:doi:10.1016/j.cosust.2020.11.003",
+    "evidence:doi:10.1016/b978-0-08-102698-4.00006-x",
+    "evidence:doi:10.5194/oos2025-1591",
+    "evidence:doi:10.1016/j.ijcip.2024.100683",
+    "evidence:doi:10.20944/preprints202605.0307.v1",
+    "evidence:doi:10.3389/focsu.2026.1820278",
+    "evidence:doi:10.1080/25725084.2021.1955475",
+    "evidence:doi:10.3390/su11113175",
+    "evidence:doi:10.1016/j.ocecoaman.2022.106291",
+    "evidence:doi:10.1016/j.ocecoaman.2020.105412",
+    "evidence:doi:10.1002/9781394237029.ch18",
+    "evidence:doi:10.58440/ihr-32-1-c04",
+    "evidence:doi:10.38007/foe.2020.010103",
+    "evidence:doi:10.1016/j.oceaneng.2022.110994",
+    "evidence:doi:10.3390/books978-3-0365-2830-4"
+  ],
+  "source_inventory": {
+    "repo": "robertbartlomiejski/morskamary",
+    "commit": "082b725e3f09fe69daea24cc327e4a47aeeb7ca6",
+    "path": "tests/fixtures/pilot_v7_phase_a_seed.csv",
+    "url": "https://github.com/robertbartlomiejski/morskamary/blob/082b725e3f09fe69daea24cc327e4a47aeeb7ca6/tests/fixtures/pilot_v7_phase_a_seed.csv",
+    "git_blob_sha": "3f49fc143e8ee6932f983fe7508835494aca9bac",
+    "sha256": "6efa48ad95f200d914d6e01542f28761dc407433d1d7923207613bfba31b2eed",
+    "bytes": 10978,
+    "rows": 24
+  },
+  "source_verification": {
+    "observed_at_utc": "2026-12-10T00:30:17.298394+00:00",
+    "scope": "Case identity and ten WIP inventory fields only; not source-document verification, Phase-A coding or adjudication.",
+    "comparison_fields": [
+      "evidence_id",
+      "sector",
+      "axis",
+      "signal_types",
+      "semantic_fragments",
+      "full_title",
+      "fragment_ids",
+      "evidence_surface",
+      "validity_warning",
+      "status"
+    ],
+    "comparison_rule": "Exact values joined by evidence_id; no text normalization; fixture index excluded.",
+    "cases_per_copy": 24,
+    "fields_per_case": 10,
+    "source_copies": [
+      {
+        "name": "pilot_v7_wip(2).csv",
+        "sha256": "8e9e688cefe9c598a8cb4c67e9183744e2f910aae35e2cdccf79bad48a078668",
+        "bytes": 10938,
+        "sheet": null
+      },
+      {
+        "name": "morskamary_human_capability_pilots_v1_v7(2).xlsx",
+        "sha256": "73090b5c4554a9756f22ad9f94b2603e214a181ad9e844261372a577514bbce8",
+        "bytes": 34890,
+        "sheet": "Pilot_v7_WIP"
+      },
+      {
+        "name": "morskamary_human_capability_pilots_v1_v7(3).xlsx",
+        "sha256": "73090b5c4554a9756f22ad9f94b2603e214a181ad9e844261372a577514bbce8",
+        "bytes": 34890,
+        "sheet": "Pilot_v7_WIP"
+      }
+    ],
+    "field_comparisons": 720,
+    "mismatch_count": 0,
+    "xlsx_copies_byte_identical": true,
+    "independence_note": "The two XLSX files are byte-identical copies. Agreement between attached copies is inventory reconciliation, not independent source corroboration.",
+    "phase_a_sheet_present": false
+  },
+  "unverified": [
+    "Current live Drive contents or version",
+    "Pilot_v7_PhaseA ratings and rationale",
+    "Full external source documents",
+    "Independent R1/R2 coding or adjudication",
+    "Gold-corpus eligibility"
+  ],
+  "provenance_note": "The evidence IDs and immutable source locator were recovered from the closed PR #303 fixture and matched to attached Pilot_v7_WIP copies. The fixture retains historical sector/axis labels and is not a blinded Phase-A coder surface. Historical aggregate counts are not recomputed from these WIP fields. No case-level Phase-A ratings, missing action spans, source authenticity, human adjudication or analysis eligibility are inferred. This documentation manifest is not a governed ABRP corpus and is not an automatic pipeline input."
+}

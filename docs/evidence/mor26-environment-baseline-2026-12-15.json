@@ -1,0 +1,89 @@
+{
+  "checks": [
+    {
+      "name": "environment.id",
+      "reason": "matches_policy",
+      "status": "PASS"
+    },
+    {
+      "name": "environment.name",
+      "reason": "matches_policy",
+      "status": "PASS"
+    },
+    {
+      "name": "environment.can_admins_bypass",
+      "reason": "policy_drift",
+      "status": "FAIL"
+    },
+    {
+      "name": "environment.reviewers",
+      "reason": "required_reviewers_rule_absent_or_duplicated",
+      "status": "FAIL"
+    },
+    {
+      "name": "environment.deployment_branch_policy",
+      "reason": "deployment_refs_unrestricted",
+      "status": "FAIL"
+    },
+    {
+      "name": "environment.allowed_refs",
+      "reason": "http_404",
+      "status": "UNKNOWN"
+    },
+    {
+      "name": "main_branch.name",
+      "reason": "matches_policy",
+      "status": "PASS"
+    },
+    {
+      "name": "main_branch.protected",
+      "reason": "policy_drift",
+      "status": "FAIL"
+    },
+    {
+      "name": "main_branch.protection_enabled",
+      "reason": "policy_drift",
+      "status": "FAIL"
+    },
+    {
+      "name": "main_branch.required_status_checks",
+      "reason": "required_checks_missing",
+      "status": "FAIL"
+    }
+  ],
+  "configuration": {
+    "environment.can_admins_bypass": true,
+    "environment.can_admins_bypass_present": true,
+    "environment.id": 27991155705,
+    "environment.name": "mor26-acceptance",
+    "main_branch.name": "main",
+    "main_branch.protected": false,
+    "main_branch.protection_enabled": false,
+    "main_branch.required_status_checks": []
+  },
+  "configuration_digest": "c8e21323d144cfccac4005f834ea0f58138411e3274d4b5d76e8feb1d09b182e",
+  "credential_scope_inventory": {
+    "reason": "separate_administrative_receipt_required",
+    "status": "UNKNOWN"
+  },
+  "limitations": [
+    "Branch metadata does not prove PR enforcement, administrator exceptions, force-push or deletion protection.",
+    "Secret names and scopes require separate administrative permissions; no credential values are read.",
+    "Configuration PASS does not prove that the native approval gate has been exercised.",
+    "UI evidence is a separate dated receipt and cannot override UNKNOWN in this automated gate."
+  ],
+  "observed_at": "2026-12-15T15:30:29.849074+00:00",
+  "observed_environment": {
+    "id": 27991155705,
+    "name": "mor26-acceptance"
+  },
+  "policy_sha256": "8818a03841f84f15471f7ddbd3d4dadf0b097af237c590e567974e654a71dc0d",
+  "repository": "robertbartlomiejski/morskamary",
+  "schema_version": "mor26_environment_audit/1",
+  "scope": "environment_configuration_and_main_branch_baseline",
+  "shared_postgres_acceptance": {
+    "reason": "not_executed",
+    "status": "UNKNOWN"
+  },
+  "status": "FAIL"
+}

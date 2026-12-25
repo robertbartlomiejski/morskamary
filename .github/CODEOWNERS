@@ -1,0 +1,11 @@
+# Ownership is routing, not proof of enforced branch or environment protection.
+# Owner-operated repositories must not require an impossible self-PR approval.
+/.github/CODEOWNERS @robertbartlomiejski
+/.github/workflows/ @robertbartlomiejski
+/config/mor26_environment_policy.json @robertbartlomiejski
+/scripts/verify_mor26_environment_policy.py @robertbartlomiejski
+/scripts/mor26_acceptance_guard.py @robertbartlomiejski
+/tests/test_mor26* @robertbartlomiejski
+/docs/mor26_environment_protection.md @robertbartlomiejski
+/docs/mor26_cross_runner_acceptance.md @robertbartlomiejski
+/docs/evidence/mor26-environment-* @robertbartlomiejski
