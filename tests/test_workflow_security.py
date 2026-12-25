@@ -157,6 +157,17 @@ def test_ibm_workflow_limits_token_permissions() -> None:
         assert job.get("permissions", workflow["permissions"]) == {"contents": "read"}
 
 
+def test_ibm_workflow_is_sha_bound_and_serialized() -> None:
+    workflow = _load_workflows()["ibm"]
+    trigger = workflow.get("on", workflow.get(True, {}))
+    assert trigger["workflow_run"]["workflows"] == ["CI"]
+    assert workflow["concurrency"]["group"] == "ibm-deploy-${{ vars.IKS_CLUSTER }}"
+    assert workflow["concurrency"]["cancel-in-progress"] is True
+    job = workflow["jobs"]["setup-build-publish-deploy"]
+    assert "${{ github.event.workflow_run.head_sha }}" in str(job)
+    assert "IBM_CLOUD_API_KEY" not in (workflow.get("env") or {})
+
+
 # ---------------------------------------------------------------------------
 # Test 2 — jobs with provider secrets declare live-research environment
 # ---------------------------------------------------------------------------
