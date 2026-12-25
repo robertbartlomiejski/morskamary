@@ -161,8 +161,118 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  live-preflight:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.execution_mode == 'exploratory_live' ||
+       inputs.execution_mode == 'controlled_replication' ||
+       inputs.execution_mode == 'publication_candidate')
+    runs-on: ubuntu-latest
+    environment: live-research
+    outputs:
+      manifest_sha256: ${{ steps.manifest_digest.outputs.manifest_sha256 }}
+    env:
+      EXECUTION_MODE: ${{ inputs.execution_mode }}
+      LIVE_RUN_AUTHORIZATION: ${{ inputs.live_run_authorization }}
+      MOR25_ACQUISITION_ID: ${{ inputs.acquisition_id }}
+      MOR25_BUDGET_ID: ${{ inputs.budget_id }}
+      REQUESTED_PROVIDERS: ${{ inputs.providers }}
+      LOGICAL_PAGES: ${{ inputs.logical_pages }}
+      ROWS_PER_PAGE: ${{ inputs.rows_per_page }}
+      REQUIRE_VALID_CREDENTIALS: ${{ inputs.require_valid_credentials }}
+      PREFLIGHT_COMMIT_SHA: ${{ github.sha }}
+      PREFLIGHT_RUN_ID: ${{ github.run_id }}
+      PREFLIGHT_RUN_ATTEMPT: ${{ github.run_attempt }}
+    steps:
+      - name: Require exact main ref
+        run: |
+          set -euo pipefail
+          test "${GITHUB_REF:-}" = "refs/heads/main"
+
+      - name: Checkout the selected main revision
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Require explicit live intent
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PREFLIGHT_COMMIT_SHA"
+          test "$LIVE_RUN_AUTHORIZATION" = AUTHORIZE_LIVE_PROVIDER_CALLS
+          case "$EXECUTION_MODE" in
+            exploratory_live|controlled_replication|publication_candidate) ;;
+            *) echo "[ERROR] Unsupported live mode." >&2; exit 1 ;;
+          esac
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install offline-validation dependencies
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Project and validate authoritative live query protocol
+        run: |
+          set -euo pipefail
+          python scripts/export_live_query_protocol_projection.py \
+            --protocol-path config/live_query_protocol.yml \
+            --output-path outputs/research_sources/research_queries_from_protocol.yml \
+            --emit-summary-path outputs/research_sources/research_queries_from_protocol_summary.json
+
+      - name: Validate and materialize proposed acquisition plan
+        run: |
+          set -euo pipefail
+          python scripts/prepare_live_acquisition_plan.py \
+            --constraints outputs/research_sources/query_protocol_constraints.json \
+            --providers "$REQUESTED_PROVIDERS" \
+            --logical-pages "$LOGICAL_PAGES" \
+            --rows-per-page "$ROWS_PER_PAGE" \
+            --output outputs/governance/api_budget_plan.json
+          python -m scripts.live_preflight_manifest create \
+            --root . \
+            --plan outputs/governance/api_budget_plan.json \
+            --manifest outputs/governance/live_preflight_manifest.json \
+            --commit-sha "$PREFLIGHT_COMMIT_SHA" \
+            --run-id "$PREFLIGHT_RUN_ID" \
+            --run-attempt "$PREFLIGHT_RUN_ATTEMPT" \
+            --execution-mode "$EXECUTION_MODE" \
+            --acquisition-id "$MOR25_ACQUISITION_ID" \
+            --budget-id "$MOR25_BUDGET_ID" \
+            --providers "$REQUESTED_PROVIDERS" \
+            --logical-pages "$LOGICAL_PAGES" \
+            --rows-per-page "$ROWS_PER_PAGE" \
+            --require-valid-credentials "$REQUIRE_VALID_CREDENTIALS"
+          mkdir -p preflight-bundle
+          cp outputs/governance/api_budget_plan.json \
+            outputs/governance/live_preflight_manifest.json preflight-bundle/
+
+      - name: Upload the plan for this workflow run only
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-live-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: preflight-bundle/
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Export manifest digest to the dependent dispatch gate
+        id: manifest_digest
+        run: |
+          set -euo pipefail
+          digest="$(sha256sum preflight-bundle/live_preflight_manifest.json | cut -d ' ' -f 1)"
+          echo "manifest_sha256=${digest}" >> "$GITHUB_OUTPUT"
+
   live-analysis:
-    if: inputs.execution_mode != 'hardening_dry_run' && inputs.execution_mode != 'openalex_pilot'
+    needs: live-preflight
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (inputs.execution_mode == 'exploratory_live' ||
+       inputs.execution_mode == 'controlled_replication' ||
+       inputs.execution_mode == 'publication_candidate')
     runs-on: ubuntu-latest
     environment: live-research
     env:
@@ -234,6 +344,12 @@ jobs:
           rm -f outputs/governance/physical_attempt_budget.json
           rm -f outputs/governance/physical_attempt_audit.json
 
+      - name: Download this run's preflight plan
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: full-live-preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: preflight-bundle
+
       # MOR-25 G2 fail-closed freeze: runner-local SQLite cannot enforce a
       # cumulative physical-attempt ceiling across separately hosted runners.
       - name: Enforce MOR-25 G2 shared-ledger freeze
@@ -302,6 +418,32 @@ jobs:
             --rows-per-page "$ROWS_PER_PAGE" \
             --output outputs/governance/api_budget_plan.json \
             --github-env "$GITHUB_ENV"
+
+      - name: Verify the plan against the preflight manifest
+        env:
+          PREFLIGHT_COMMIT_SHA: ${{ github.sha }}
+          PREFLIGHT_RUN_ID: ${{ github.run_id }}
+          PREFLIGHT_RUN_ATTEMPT: ${{ github.run_attempt }}
+          PREFLIGHT_MANIFEST_SHA256: ${{ needs.live-preflight.outputs.manifest_sha256 }}
+          REQUESTED_PROVIDERS: ${{ inputs.providers }}
+        run: |
+          set -euo pipefail
+          python -m scripts.live_preflight_manifest verify \
+            --root . \
+            --plan preflight-bundle/api_budget_plan.json \
+            --execution-plan outputs/governance/api_budget_plan.json \
+            --manifest preflight-bundle/live_preflight_manifest.json \
+            --expected-manifest-sha256 "$PREFLIGHT_MANIFEST_SHA256" \
+            --commit-sha "$PREFLIGHT_COMMIT_SHA" \
+            --run-id "$PREFLIGHT_RUN_ID" \
+            --run-attempt "$PREFLIGHT_RUN_ATTEMPT" \
+            --execution-mode "$EXECUTION_MODE" \
+            --acquisition-id "$MOR25_ACQUISITION_ID" \
+            --budget-id "$MOR25_BUDGET_ID" \
+            --providers "$REQUESTED_PROVIDERS" \
+            --logical-pages "$LOGICAL_PAGES" \
+            --rows-per-page "$ROWS_PER_PAGE" \
+            --require-valid-credentials "$REQUIRE_VALID_CREDENTIALS"
 
       - name: Initialize physical HTTP-attempt budget and ledger
         id: init_budget
