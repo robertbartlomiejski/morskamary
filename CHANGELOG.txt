@@ -2,7 +2,7 @@
 Change type fix
 Scope IBM IKS deployment workflow and container service
 Files affected .github/workflows/ibm.yml Dockerfile .dockerignore scripts/container_server.py MANIFEST_SOURCES.csv tests/test_workflow_security.py tests/test_container_server.py
-Summary Gate IKS deployment on successful CI for the exact workflow-run SHA, serialize superseded deployments, limit the IBM API key to login, require a configured IKS cluster variable, and serve a long-running container health endpoint.
+Summary Gate IKS deployment on successful CI for the exact workflow-run SHA, recheck current main before publishing and deployment, serialize superseded deployments, limit the IBM API key to login, require a configured IKS cluster variable, and serve a long-running container health endpoint. Regenerate the manifest after new files are tracked.
 Reason The initial workflow could publish independently of CI, expose production credentials to every step, deploy a placeholder cluster, race concurrent releases, and build a batch manifest process with no LoadBalancer listener.
 Impact Deployment only proceeds after successful CI for main and uses the exact head SHA, superseded runs are cancelled, and the container remains available on port 5001. Real IKS deployment still requires maintainer-provided ICR namespace and cluster variables/secrets.
 Provenance Copilot review findings for PR 329 and repository CI/Docker configuration.
