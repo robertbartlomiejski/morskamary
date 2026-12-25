@@ -120,6 +120,135 @@ def _effective_write_permissions(
     return dict(wf_perms)
 
 
+def test_ledger_diagnostic_requires_reviewed_budget_inputs_and_environment() -> None:
+    workflow = _load_workflows()["mor25-ledger-diagnostic"]
+    inputs = workflow[True]["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {
+        "budget_path", "budget_artifact_run_id", "budget_artifact_name",
+        "budget_file_sha256", "expected_budget_sha256",
+        "expected_plan_sha256", "expected_session_role",
+    }
+    assert all(value["required"] is True for value in inputs.values())
+    assert workflow["permissions"] == {"contents": "read", "actions": "read"}
+    job = workflow["jobs"]["diagnose"]
+    assert job["environment"] == "live-research"
+    assert job["if"] == "github.ref == 'refs/heads/main'"
+    step = next(step for step in job["steps"] if step.get("name") == "Read approved authorization")
+    assert step["run"] == "python -m scripts.mor25_ledger_diagnostic"
+    assert step["env"]["ATTEMPT_LEDGER_DSN"] == "${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}"
+    download = next(step for step in job["steps"] if step.get("name") == "Download reviewed budget artifact")
+    empty = next(step for step in job["steps"] if step.get("name") == "Require an empty budget destination")
+    assert job["steps"].index(empty) < job["steps"].index(download) < job["steps"].index(step)
+    assert download["uses"] == "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+    assert download["with"] == {
+        "name": "${{ inputs.budget_artifact_name }}",
+        "run-id": "${{ inputs.budget_artifact_run_id }}",
+        "github-token": "${{ github.token }}",
+        "path": ".mor25-reviewed-budget",
+    }
+    assert "secrets." not in yaml.safe_dump(download)
+    assert step["env"]["MOR25_BUDGET_PATH"] == ".mor25-reviewed-budget/${{ inputs.budget_path }}"
+    for key, name in (
+        ("MOR25_BUDGET_FILE_SHA256", "budget_file_sha256"),
+        ("MOR25_EXPECTED_BUDGET_SHA256", "expected_budget_sha256"),
+        ("MOR25_EXPECTED_PLAN_SHA256", "expected_plan_sha256"),
+        ("MOR25_EXPECTED_SESSION_ROLE", "expected_session_role"),
+    ):
+        assert step["env"][key] == f"${{{{ inputs.{name} }}}}"
+
+
+def test_full_live_preflight_and_dispatch_use_separate_protected_jobs() -> None:
+    workflow = _load_workflows()["full-live-analysis"]
+    jobs = workflow["jobs"]
+    preflight = jobs["live-preflight"]
+    dispatch = jobs["live-analysis"]
+
+    assert preflight["environment"] == "live-research"
+    assert dispatch["environment"] == "live-research"
+    assert dispatch["needs"] == "live-preflight"
+    assert "github.ref == 'refs/heads/main'" in preflight["if"]
+    assert "github.ref == 'refs/heads/main'" in dispatch["if"]
+    assert "secrets." not in yaml.safe_dump(preflight)
+    assert "CROSSREF_MAILTO" not in yaml.safe_dump(preflight)
+    assert "OPENALEX_API_KEY" not in yaml.safe_dump(preflight)
+    assert not any(
+        name.endswith("_API_KEY") or name.endswith("_CLIENT_SECRET")
+        for name in preflight.get("env", {})
+    )
+
+    preflight_steps = {step.get("name"): step for step in preflight["steps"]}
+    dispatch_steps = {step.get("name"): step for step in dispatch["steps"]}
+    intent = preflight_steps["Require explicit live intent"]
+    plan = preflight_steps["Validate and materialize proposed acquisition plan"]
+    assert preflight["env"]["LIVE_RUN_AUTHORIZATION"] == "${{ inputs.live_run_authorization }}"
+    assert 'test "$LIVE_RUN_AUTHORIZATION" = AUTHORIZE_LIVE_PROVIDER_CALLS' in intent["run"]
+    assert preflight["steps"].index(intent) < preflight["steps"].index(plan)
+    assert dispatch["steps"][0]["name"] == "Enforce live-run and publication freeze gates"
+    assert "AUTHORIZE_LIVE_PROVIDER_CALLS" in dispatch["steps"][0]["run"]
+    assert preflight_steps["Upload the plan for this workflow run only"]["uses"] == (
+        "actions/upload-artifact@v4"
+    )
+    assert dispatch_steps["Download this run's preflight plan"]["uses"] == (
+        "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
+    )
+    assert preflight_steps["Upload the plan for this workflow run only"]["with"]["name"] == (
+        "full-live-preflight-${{ github.run_id }}-${{ github.run_attempt }}"
+    )
+    assert dispatch_steps["Download this run's preflight plan"]["with"]["name"] == (
+        "full-live-preflight-${{ github.run_id }}-${{ github.run_attempt }}"
+    )
+    assert "needs.live-preflight.outputs.manifest_sha256" in yaml.safe_dump(dispatch)
+    verify = list(dispatch["steps"]).index(
+        dispatch_steps["Verify the plan against the preflight manifest"]
+    )
+    verification = dispatch["steps"][verify]["run"]
+    assert "--plan preflight-bundle/api_budget_plan.json" in verification
+    assert "--execution-plan outputs/governance/api_budget_plan.json" in verification
+    initialize = list(dispatch["steps"]).index(
+        dispatch_steps["Initialize physical HTTP-attempt budget and ledger"]
+    )
+    acquire = list(dispatch["steps"]).index(
+        dispatch_steps["Export live research records"]
+    )
+    assert verify < initialize < acquire
+
+    freeze = dispatch_steps["Enforce MOR-25 G2 shared-ledger freeze"]
+    assert freeze["run"] == (
+        "echo '::error::MOR-25 G2 BLOCKED: no verified durable atomic cross-runner "
+        "attempt ledger; no live provider dispatch authorized.'\nexit 1\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("ref", "allowed"),
+    [
+        ("refs/heads/main", True),
+        ("refs/heads/Main", False),
+        ("refs/heads/MAIN", False),
+        ("refs/heads/main-extra", False),
+        ("refs/tags/main", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_full_live_preflight_requires_exact_main_ref(ref: str | None, allowed: bool) -> None:
+    jobs = _load_workflows()["full-live-analysis"]["jobs"]
+    steps = jobs["live-preflight"]["steps"]
+    gate = steps[0]
+    assert gate["name"] == "Require exact main ref"
+    assert not gate.get("if")
+    assert not gate.get("continue-on-error")
+    assert not jobs["live-preflight"].get("continue-on-error")
+    assert jobs["live-analysis"]["needs"] == "live-preflight"
+    env = os.environ.copy()
+    if ref is None:
+        env.pop("GITHUB_REF", None)
+    else:
+        env["GITHUB_REF"] = ref
+    result = subprocess.run(["bash", "-c", gate["run"]], env=env, capture_output=True, text=True)
+    assert (result.returncode == 0) is allowed
+
+
 # ---------------------------------------------------------------------------
 # Test 1 — every checkout disables persisted credentials
 # ---------------------------------------------------------------------------
