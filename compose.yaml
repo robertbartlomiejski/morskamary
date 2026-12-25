@@ -4,3 +4,4 @@ services:
     build:
       context: .
       dockerfile: ./Dockerfile
+    command: ["python", "scripts/generate_manifest.py"]

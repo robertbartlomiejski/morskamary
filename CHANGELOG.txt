@@ -1,5 +1,14 @@
 2026-12-25
 Change type fix
+Scope IBM deployment review follow-up
+Files affected .github/workflows/ibm.yml scripts/container_server.py compose.yaml tests/test_container_server.py tests/test_workflow_security.py
+Summary Validate main before deployment concurrency and immediately before applying, use unique image tags, restore the Compose batch command, and handle idle connections and SIGTERM.
+Reason Prevent stale or failed CI runs interrupting deployment, ensure reruns update the workload, and preserve container availability and Compose behavior.
+Impact No scientific inputs or outputs change; hosted IBM deployment remains unverified.
+Quality checks Targeted regression and repository checks are reported separately.
+
+2026-12-25
+Change type fix
 Scope IBM IKS deployment workflow and container service
 Files affected .github/workflows/ibm.yml Dockerfile .dockerignore scripts/container_server.py MANIFEST_SOURCES.csv tests/test_workflow_security.py tests/test_container_server.py
 Summary Gate IKS deployment on successful CI for the exact workflow-run SHA, recheck current main before publishing and deployment, serialize superseded deployments, limit the IBM API key to login, require a configured IKS cluster variable, and serve a long-running container health endpoint. Regenerate the manifest after new files are tracked.

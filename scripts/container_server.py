@@ -4,7 +4,10 @@
 from __future__ import annotations
 
 import json
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import signal
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
 
 
 class HealthHandler(BaseHTTPRequestHandler):
@@ -12,6 +15,10 @@ class HealthHandler(BaseHTTPRequestHandler):
 
     server_version = "morskamary-container"
     sys_version = ""
+
+    def setup(self) -> None:
+        super().setup()
+        self.connection.settimeout(5)
 
     def _send_json(self, status: int, payload: dict[str, str]) -> None:
         body = json.dumps(payload, sort_keys=True).encode("utf-8")
@@ -31,8 +38,37 @@ class HealthHandler(BaseHTTPRequestHandler):
         return
 
 
-def main() -> None:
-    HTTPServer(("0.0.0.0", 5001), HealthHandler).serve_forever()
+class HealthServer(ThreadingHTTPServer):
+    connection_limit = 32
+
+    def __init__(self, server_address: tuple[str, int]) -> None:
+        self._slots = threading.BoundedSemaphore(self.connection_limit)
+        super().__init__(server_address, HealthHandler)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if not self._slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
+
+
+def main(port: int = 5001) -> None:
+    def terminate(signum: int, frame: object) -> None:
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, terminate)
+    with HealthServer(("0.0.0.0", port)) as server:
+        server.serve_forever()
 
 
 if __name__ == "__main__":

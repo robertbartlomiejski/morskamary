@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import os
+import signal
+import socket
 import subprocess
+import sys
 import threading
-from http.server import HTTPServer
+import time
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import urlopen
 
 import pytest
 import yaml
 
-from scripts.container_server import HealthHandler
+from scripts.container_server import HealthHandler, HealthServer
 
 
 def test_dockerfile_installs_after_project_copy_and_runs_service() -> None:
@@ -33,50 +37,64 @@ def test_ibm_deployment_rejects_stale_ci(
     workflow = yaml.safe_load(
         (root / ".github/workflows/ibm.yml").read_text(encoding="utf-8")
     )
+    preflight = workflow["jobs"]["verify-main"]
     job = workflow["jobs"]["setup-build-publish-deploy"]
-    assert "github.event.workflow_run.event == 'push'" in job["if"]
+    assert "github.event.workflow_run.event == 'push'" in preflight["if"]
     assert (
         "github.event.workflow_run.head_repository.full_name == github.repository"
-        in job["if"]
+        in preflight["if"]
     )
     steps = job["steps"]
-    first = next(
-        i for i, step in enumerate(steps)
-        if step["name"] == "Verify current main before publishing"
-    )
-    second = next(
-        i for i, step in enumerate(steps)
-        if step["name"] == "Verify current main before deployment"
-    )
-    build = next(
-        i for i, step in enumerate(steps) if step["name"] == "Build with Docker"
-    )
-    deploy = next(
-        i for i, step in enumerate(steps) if step["name"] == "Deploy to IKS"
-    )
-    assert first < build < second < deploy
+    first = preflight["steps"][0]["run"]
+    deploy = next(step for step in steps if step["name"] == "Deploy to IKS")["run"]
+    assert job["needs"] == "verify-main"
+    assert deploy.index('current_sha=') < deploy.index("kubectl apply")
+    assert "${{ github.run_id }}" in job["env"]["IMAGE_TAG"]
+    assert "${{ github.run_attempt }}" in job["env"]["IMAGE_TAG"]
+    assert "${{ github.event.workflow_run.head_sha }}" in job["env"]["IMAGE_TAG"]
+    for step in steps:
+        if step["name"] in ("Build with Docker", "Push the image to ICR", "Deploy to IKS"):
+            assert '"$IMAGE_TAG"' in step["run"]
     gh = tmp_path / "gh"
     gh.write_text('#!/bin/sh\nprintf "%s\\n" "$FAKE_MAIN_SHA"\n', encoding="utf-8")
     gh.chmod(0o755)
+    for name in ("ibmcloud", "kubectl"):
+        command = tmp_path / name
+        command.write_text(
+            '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n',
+            encoding="utf-8",
+        )
+        command.chmod(0o755)
     env = {
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         "GITHUB_REPOSITORY": "example/repository",
         "CI_HEAD_SHA": "a" * 40,
         "FAKE_MAIN_SHA": main_sha,
+        "IKS_CLUSTER": "fixture",
+        "DEPLOYMENT_NAME": "fixture",
+        "REGISTRY_HOSTNAME": "fixture",
+        "ICR_NAMESPACE": "fixture",
+        "IMAGE_NAME": "fixture",
+        "IMAGE_TAG": "fixture",
+        "PORT": "5001",
+        "CALL_LOG": str(tmp_path / "calls"),
     }
-    for index in (first, second):
+    for script in (first, deploy):
         result = subprocess.run(
-            ["bash", "-c", steps[index]["run"]],
+            ["bash", "-c", script],
+            cwd=tmp_path,
             env=env,
             capture_output=True,
             text=True,
             check=False,
         )
         assert (result.returncode == 0) == (expected == 0)
+    calls = (tmp_path / "calls").read_text(encoding="utf-8")
+    assert ("apply -f deployment.yaml" in calls) == (expected == 0)
 
 
 def test_container_server_health_and_not_found() -> None:
-    server = HTTPServer(("127.0.0.1", 0), HealthHandler)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), HealthHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -96,3 +114,79 @@ def test_container_server_health_and_not_found() -> None:
     finally:
         server.shutdown()
         thread.join(timeout=2)
+        server.server_close()
+
+
+def test_idle_client_does_not_block_health() -> None:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), HealthHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection(server.server_address, timeout=2) as idle:
+            idle.sendall(b"GET /health HTTP/1.1\r\n")
+            with urlopen(f"http://127.0.0.1:{server.server_port}/health", timeout=2) as response:
+                assert response.status == 200
+            idle.settimeout(7)
+            assert idle.recv(1) == b""
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+
+def test_server_rejects_connections_over_limit() -> None:
+    class LimitedServer(HealthServer):
+        connection_limit = 1
+
+    server = LimitedServer(("127.0.0.1", 0))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection(server.server_address, timeout=2) as idle:
+            idle.sendall(b"GET /health HTTP/1.1\r\n")
+            with socket.create_connection(server.server_address, timeout=2) as extra:
+                extra.settimeout(2)
+                assert extra.recv(1) == b""
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+
+def test_sigterm_stops_service() -> None:
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    process = subprocess.Popen(
+        [sys.executable, "-c", f"from scripts.container_server import main; main({port})"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                with urlopen(f"http://127.0.0.1:{port}/health", timeout=0.5):
+                    break
+            except OSError:
+                if process.poll() is not None or time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
+        with socket.create_connection(("127.0.0.1", port), timeout=2) as idle:
+            idle.sendall(b"GET /health HTTP/1.1\r\n")
+            with urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as response:
+                assert response.status == 200
+        process.send_signal(signal.SIGTERM)
+        assert process.wait(timeout=2) == 0
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.wait()
+
+
+def test_compose_keeps_manifest_batch_command() -> None:
+    root = Path(__file__).resolve().parents[1]
+    compose = yaml.safe_load((root / "compose.yaml").read_text(encoding="utf-8"))
+    assert compose["services"]["morskamary"]["command"] == [
+        "python", "scripts/generate_manifest.py"
+    ]
