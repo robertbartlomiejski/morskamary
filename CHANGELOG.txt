@@ -1,5 +1,14 @@
 2026-12-25
 Change type fix
+Scope Container request dispatch
+Files affected scripts/container_server.py tests/test_container_server.py
+Summary Reject requests whose header deadline expired and suppress only expected client-disconnect socket errors.
+Reason Truncated or disconnected clients must not dispatch requests or produce BrokenPipe and reset tracebacks.
+Impact Expired headers never reach request handlers; legitimate health requests remain unaffected. Scientific data and outputs are unchanged.
+Quality checks Targeted slow-header/disconnect regressions, full pytest, lint, type checks, output validation and archive integrity passed.
+
+2026-12-25
+Change type fix
 Scope Container service and IBM image publication
 Files affected scripts/container_server.py .github/workflows/ibm.yml tests/test_container_server.py
 Summary Bound HTTP request header completion time and recheck the validated main SHA immediately before image publication.

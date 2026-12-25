@@ -169,6 +169,39 @@ def test_slow_headers_release_connection_slot(monkeypatch: pytest.MonkeyPatch) -
         server.server_close()
 
 
+def test_expired_headers_reject_late_completion(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(HealthHandler, "header_timeout", 0.3, raising=False)
+    server = HealthServer(("127.0.0.1", 0))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection(server.server_address, timeout=2) as client:
+            client.sendall(b"GET /health HTTP/1.1\r\nX-Slow: ")
+            time.sleep(0.5)
+            client.sendall(b"x\r\n\r\n")
+            client.settimeout(1)
+            assert client.recv(1) == b""
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+
+def test_disconnect_before_response_does_not_raise() -> None:
+    server = HealthServer(("127.0.0.1", 0))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = socket.create_connection(server.server_address, timeout=2)
+        client.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        client.close()
+        time.sleep(0.1)
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+
 def test_server_rejects_connections_over_limit() -> None:
     class LimitedServer(HealthServer):
         connection_limit = 1

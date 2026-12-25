@@ -21,9 +21,12 @@ class HealthHandler(BaseHTTPRequestHandler):
     def setup(self) -> None:
         super().setup()
         self.connection.settimeout(5)
+        self._headers_expired = False
+        self._header_timer: threading.Timer | None = None
 
     def handle_one_request(self) -> None:
         def expire_headers() -> None:
+            self._headers_expired = True
             try:
                 self.connection.shutdown(socket.SHUT_RDWR)
             except OSError:
@@ -38,18 +41,25 @@ class HealthHandler(BaseHTTPRequestHandler):
             self._header_timer.cancel()
 
     def parse_request(self) -> bool:
-        try:
-            return super().parse_request()
-        finally:
+        if self._headers_expired:
+            return False
+        parsed = super().parse_request()
+        if self._headers_expired:
+            return False
+        if self._header_timer is not None:
             self._header_timer.cancel()
+        return parsed
 
     def _send_json(self, status: int, payload: dict[str, str]) -> None:
         body = json.dumps(payload, sort_keys=True).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            return
 
     def do_GET(self) -> None:
         if self.path in {"/", "/health"}:
