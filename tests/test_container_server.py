@@ -142,9 +142,16 @@ def test_idle_client_does_not_block_health() -> None:
 
 def test_slow_headers_release_connection_slot(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(HealthHandler, "header_timeout", 0.6, raising=False)
+    worker_completed = threading.Event()
 
     class LimitedServer(HealthServer):
         connection_limit = 1
+
+        def process_request_thread(
+            self, request: socket.socket, client_address: tuple[str, int]
+        ) -> None:
+            super().process_request_thread(request, client_address)
+            worker_completed.set()
 
     server = LimitedServer(("127.0.0.1", 0))
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -161,6 +168,7 @@ def test_slow_headers_release_connection_slot(monkeypatch: pytest.MonkeyPatch) -
                 time.sleep(0.1)
             slow.settimeout(1)
             assert slow.recv(1) == b""
+            assert worker_completed.wait(timeout=2), "slow request worker did not finish"
             with urlopen(f"http://127.0.0.1:{server.server_port}/health", timeout=2) as response:
                 assert response.status == 200
     finally:
