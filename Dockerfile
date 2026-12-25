@@ -8,16 +8,7 @@ ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
-COPY pyproject.toml README.md requirements.txt ./
-COPY src ./src
-COPY main.py main_real_data.py ./
-COPY scripts ./scripts
-
-# Install the editable project only after package metadata and source exist.
-RUN python -m pip install -r requirements.txt
-
-# Copy the rest of the repository after the installable package is available.
-COPY . .
+COPY scripts/container_server.py ./scripts/container_server.py
 
 # Creates a non-root user with an explicit UID and adds permission to access the /app folder
 # For more info, please refer to https://aka.ms/vscode-docker-python-configure-containers

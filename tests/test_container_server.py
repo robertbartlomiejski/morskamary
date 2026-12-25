@@ -19,14 +19,18 @@ import yaml
 from scripts.container_server import HealthHandler, HealthServer
 
 
-def test_dockerfile_installs_after_project_copy_and_runs_service() -> None:
+def test_dockerfile_only_copies_runtime_server() -> None:
     repo_root = Path(__file__).resolve().parents[1]
     dockerfile = (repo_root / "Dockerfile").read_text(encoding="utf-8")
-    project_copy = dockerfile.index("COPY pyproject.toml")
-    requirements_install = dockerfile.index("RUN python -m pip install -r requirements.txt")
-    rest_copy = dockerfile.index("COPY . .")
-    service_entrypoint = dockerfile.index('CMD ["python", "scripts/container_server.py"]')
-    assert project_copy < requirements_install < rest_copy < service_entrypoint
+    dockerignore = (repo_root / ".dockerignore").read_text(encoding="utf-8")
+    assert "COPY scripts/container_server.py ./scripts/container_server.py" in dockerfile
+    assert "COPY . ." not in dockerfile
+    assert dockerignore.splitlines() == [
+        "**",
+        "!Dockerfile",
+        "!scripts/",
+        "!scripts/container_server.py",
+    ]
 
 
 @pytest.mark.parametrize("main_sha,expected", [("a" * 40, 0), ("b" * 40, 1), ("", 1)])
@@ -263,6 +267,7 @@ def test_sigterm_stops_service() -> None:
 def test_compose_keeps_manifest_batch_command() -> None:
     root = Path(__file__).resolve().parents[1]
     compose = yaml.safe_load((root / "compose.yaml").read_text(encoding="utf-8"))
-    assert compose["services"]["morskamary"]["command"] == [
-        "python", "scripts/generate_manifest.py"
-    ]
+    service = compose["services"]["morskamary"]
+    assert service["image"] == "python:3.12-slim"
+    assert service["volumes"] == [".:/app"]
+    assert service["command"] == ["python", "scripts/generate_manifest.py"]
