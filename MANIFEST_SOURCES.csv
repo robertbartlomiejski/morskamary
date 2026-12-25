@@ -28,6 +28,7 @@ file_name,file_type,publisher_or_owner,year,version_or_identifier,licence_or_rig
 .github/workflows/export-research-records.yml,other,,,,,,export_research_records,no
 .github/workflows/full-analysis.yml,other,,,,,,full_analysis,no
 .github/workflows/full-live-analysis.yml,other,,,,,,full_live_analysis,no
+.github/workflows/ibm.yml,other,,,,,,ibm,no
 .github/workflows/mor25-ledger-diagnostic.yml,other,,,,,,mor25_ledger_diagnostic,no
 .github/workflows/mor25-pilot-rehearsal.yml,other,,,,,,mor25_pilot_rehearsal,no
 .github/workflows/mor26-environment-audit.yml,other,,,,,,mor26_environment_audit,no
