@@ -1,5 +1,14 @@
 2026-12-25
 Change type fix
+Scope IBM deployment CIDR validation
+Files affected .github/workflows/ibm.yml tests/test_container_server.py
+Summary Reject CIDR lists whose combined ranges cover an entire IPv4 or IPv6 address family at both deployment gates.
+Reason Multiple individually restricted networks can together permit all addresses.
+Impact Invalid lists fail before publishing or cluster access; actual IKS ingress enforcement remains unverified.
+Quality checks Targeted workflow regressions and validation are reported separately.
+
+2026-12-25
+Change type fix
 Scope Compose manifest generation
 Files affected compose.yaml scripts/generate_manifest.py tests/test_container_server.py tests/test_generate_manifest.py README.md
 Summary Run the manifest batch with Git available and fail before writing if tracked files cannot be listed.

@@ -36,8 +36,12 @@ def test_dockerfile_only_copies_runtime_server() -> None:
 
 
 @pytest.mark.parametrize("main_sha,expected", [("a" * 40, 0), ("b" * 40, 1), ("", 1)])
+@pytest.mark.parametrize(
+    "cidrs",
+    ['["203.0.113.0/24"]', '["203.0.113.0/24", "2001:db8::/32"]'],
+)
 def test_ibm_deployment_rejects_stale_ci(
-    tmp_path: Path, main_sha: str, expected: int
+    tmp_path: Path, main_sha: str, expected: int, cidrs: str
 ) -> None:
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load(
@@ -93,7 +97,7 @@ def test_ibm_deployment_rejects_stale_ci(
         "CI_HEAD_SHA": "a" * 40,
         "FAKE_MAIN_SHA": main_sha,
         "IKS_CLUSTER": "fixture",
-        "IKS_ALLOWED_CIDRS_JSON": '["203.0.113.0/24"]',
+        "IKS_ALLOWED_CIDRS_JSON": cidrs,
         "DEPLOYMENT_NAME": "fixture",
         "REGISTRY_HOSTNAME": "fixture",
         "ICR_NAMESPACE": "fixture",
@@ -129,7 +133,7 @@ def test_ibm_deployment_rejects_stale_ci(
         ) < deploy.index("kubectl rollout status")
         assert "PORT" not in workflow["env"]
         service = json.loads((tmp_path / "service.json").read_text(encoding="utf-8"))
-        assert service["spec"]["loadBalancerSourceRanges"] == ["203.0.113.0/24"]
+        assert service["spec"]["loadBalancerSourceRanges"] == json.loads(cidrs)
 
 
 @pytest.mark.parametrize(
@@ -142,6 +146,12 @@ def test_ibm_deployment_rejects_stale_ci(
         ("production", "[123]"),
         ("production", '["0.0.0.0/0"]'),
         ("production", '["::/0"]'),
+        ("production", '["0.0.0.0/1", "128.0.0.0/1"]'),
+        ("production", '["::/1", "8000::/1"]'),
+        (
+            "production",
+            '["0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/1", "2001:db8::/32"]',
+        ),
         ("production", '["203.0.113.1/24"]'),
         ("production", '["203.0.113.0/255.255.255.0"]'),
         ("production", '["203.0.113.0/024"]'),
@@ -195,8 +205,12 @@ def test_ibm_preflight_rejects_unsafe_deployment_configuration(
     assert not calls.exists()
 
 
+@pytest.mark.parametrize(
+    "cidrs",
+    ["[]", '["0.0.0.0/1", "128.0.0.0/1"]', '["::/1", "8000::/1"]'],
+)
 def test_ibm_deploy_rejects_changed_cidr_configuration_before_cluster_access(
-    tmp_path: Path,
+    tmp_path: Path, cidrs: str
 ) -> None:
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load(
@@ -218,7 +232,7 @@ def test_ibm_deploy_rejects_changed_cidr_configuration_before_cluster_access(
     env = {
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         "IKS_CLUSTER": "fixture",
-        "IKS_ALLOWED_CIDRS_JSON": "[]",
+        "IKS_ALLOWED_CIDRS_JSON": cidrs,
         "CALL_LOG": str(calls),
     }
     result = subprocess.run(

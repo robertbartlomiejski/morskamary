@@ -65,7 +65,13 @@ jobs:
             str(network.prefixlen) == value.rsplit("/", 1)[1]
             for network, value in zip(networks, ranges)
         )
-        assert all(network.prefixlen > 0 for network in networks)
+        assert all(
+            network.prefixlen > 0
+            for version in (4, 6)
+            for network in ipaddress.collapse_addresses(
+                network for network in networks if network.version == version
+            )
+        )
         ' <<< "$IKS_ALLOWED_CIDRS_JSON"
         current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
         test -n "$CI_HEAD_SHA" && test "$CI_HEAD_SHA" = "$current_sha"
@@ -157,7 +163,13 @@ jobs:
             str(network.prefixlen) == value.rsplit("/", 1)[1]
             for network, value in zip(networks, ranges)
         )
-        assert all(network.prefixlen > 0 for network in networks)
+        assert all(
+            network.prefixlen > 0
+            for version in (4, 6)
+            for network in ipaddress.collapse_addresses(
+                network for network in networks if network.version == version
+            )
+        )
         ' <<< "$IKS_ALLOWED_CIDRS_JSON"
         ibmcloud ks cluster config --cluster "$IKS_CLUSTER"
         kubectl config current-context
