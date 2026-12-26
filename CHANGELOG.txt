@@ -1,3 +1,104 @@
+2026-12-26
+Change type fix
+Scope IBM deployment queue and ingress wait
+Files affected .github/workflows/ibm.yml tests/test_container_server.py
+Summary Recheck the validated main SHA after a deployment leaves the queue and allow ten minutes for ingress allocation.
+Reason Obsolete runs should stop before setup and build; load balancer provisioning can take several minutes.
+Impact Queued deployments remain serialized; stale SHAs fail early, while ingress waiting remains bounded by the job timeout. Hosted behavior remains unverified.
+Quality checks Targeted workflow regressions and validation are reported separately.
+
+2026-12-26
+Change type fix
+Scope IBM deployment and container test prerequisites
+Files affected .github/workflows/ibm.yml .github/workflows/ci.yml tests/test_container_server.py tests/test_workflow_security.py README.md
+Summary Queue deployments, allow an optional IBM resource group, require a provisioned load balancer, and isolate Docker and jq test prerequisites.
+Reason Deployment ordering and endpoint readiness must not silently fail, and local unit tests must not pull images or require jq unconditionally.
+Impact Compose integration remains required in a provisioned CI step; real IBM access, queue behavior, and ingress enforcement remain unverified.
+Quality checks Targeted workflow regressions and validation are reported separately.
+
+2026-12-25
+Change type fix
+Scope IBM deployment SHA guards
+Files affected .github/workflows/ibm.yml tests/test_container_server.py
+Summary Fail closed when the validated CI SHA is empty at each deployment gate.
+Reason A shell AND list could continue to publish or deploy after the first SHA check failed.
+Impact Publication and deployment require a non-empty SHA matching current main; IKS network enforcement remains unverified.
+Quality checks Targeted workflow regressions and validation are reported separately.
+
+2026-12-25
+Change type fix
+Scope IBM deployment CIDR diagnostics
+Files affected .github/workflows/ibm.yml tests/test_container_server.py
+Summary Replace assertion-based CIDR validation with explicit errors in both deployment gates.
+Reason Invalid configuration must be explained and rejected even when Python optimization is enabled.
+Impact Invalid source ranges fail closed with actionable diagnostics; IKS network enforcement remains unverified.
+Quality checks Targeted workflow regressions and validation are reported separately.
+
+2026-12-25
+Change type fix
+Scope IBM deployment CIDR validation
+Files affected .github/workflows/ibm.yml tests/test_container_server.py
+Summary Reject CIDR lists whose combined ranges cover an entire IPv4 or IPv6 address family at both deployment gates.
+Reason Multiple individually restricted networks can together permit all addresses.
+Impact Invalid lists fail before publishing or cluster access; actual IKS ingress enforcement remains unverified.
+Quality checks Targeted workflow regressions and validation are reported separately.
+
+2026-12-25
+Change type fix
+Scope Compose manifest generation
+Files affected compose.yaml scripts/generate_manifest.py tests/test_container_server.py tests/test_generate_manifest.py README.md
+Summary Run the manifest batch with Git available and fail before writing if tracked files cannot be listed.
+Reason Compose must not include ignored or untracked working-tree files in the manifest.
+Impact Compose requires an accessible Git checkout; the production image and scientific analysis remain unchanged.
+Quality checks Targeted Compose regression and repository validation are reported separately.
+
+2026-12-25
+Change type fix
+Scope IBM deployment target validation and service availability
+Files affected .github/workflows/ibm.yml tests/test_container_server.py
+Summary Validate the cluster and source CIDRs before deployment setup, fix the service target to port 5001, add an HTTP readiness probe, and bound rollout duration.
+Reason Invalid targets must not publish images, external traffic must be restricted, and Kubernetes must not route traffic before health checks pass or hold deployment serialization indefinitely.
+Impact Deployment requires valid IKS_CLUSTER and IKS_ALLOWED_CIDRS_JSON repository variables; the service is exposed only to configured non-default CIDR ranges. Scientific data and outputs are unchanged.
+Quality checks Targeted workflow regressions and repository validation are reported separately.
+
+2026-12-25
+Change type fix
+Scope Container request dispatch
+Files affected scripts/container_server.py tests/test_container_server.py
+Summary Reject requests whose header deadline expired and suppress only expected client-disconnect socket errors.
+Reason Truncated or disconnected clients must not dispatch requests or produce BrokenPipe and reset tracebacks.
+Impact Expired headers never reach request handlers; legitimate health requests remain unaffected. Scientific data and outputs are unchanged.
+Quality checks Targeted slow-header/disconnect regressions, full pytest, lint, type checks, output validation and archive integrity passed.
+
+2026-12-25
+Change type fix
+Scope Container service and IBM image publication
+Files affected scripts/container_server.py .github/workflows/ibm.yml tests/test_container_server.py
+Summary Bound HTTP request header completion time and recheck the validated main SHA immediately before image publication.
+Reason Slow clients must not retain health-service connection slots indefinitely, and stale CI results must not publish images.
+Impact Slow incomplete requests are disconnected; publication fails closed when the tested SHA is no longer current. Scientific data and results are unchanged.
+Quality checks Targeted regression and repository validation are reported separately.
+
+2026-12-25
+Change type fix
+Scope IBM deployment review follow-up
+Files affected .github/workflows/ibm.yml scripts/container_server.py compose.yaml tests/test_container_server.py tests/test_workflow_security.py
+Summary Validate main before deployment concurrency and immediately before applying, use unique image tags, restore the Compose batch command, and handle idle connections and SIGTERM.
+Reason Prevent stale or failed CI runs interrupting deployment, ensure reruns update the workload, and preserve container availability and Compose behavior.
+Impact No scientific inputs or outputs change; hosted IBM deployment remains unverified.
+Quality checks Targeted regression and repository checks are reported separately.
+
+2026-12-25
+Change type fix
+Scope IBM IKS deployment workflow and container service
+Files affected .github/workflows/ibm.yml Dockerfile .dockerignore compose.yaml scripts/container_server.py MANIFEST_SOURCES.csv tests/test_workflow_security.py tests/test_container_server.py
+Summary Gate IKS deployment on successful CI for the exact workflow-run SHA, recheck current main before publishing and deployment, serialize superseded deployments, limit the IBM API key to login, require a configured IKS cluster variable, serve a long-running container health endpoint, restrict the production image to runtime files, and preserve local manifest generation through Compose.
+Reason The initial workflow could publish independently of CI, expose production credentials to every step, deploy a placeholder cluster, race concurrent releases, and build a batch manifest process with no LoadBalancer listener. The production image does not need archived research outputs or repository secrets.
+Impact Deployment only proceeds after successful CI for main and uses the exact head SHA, superseded runs are cancelled, and the container remains available on port 5001. Compose runs manifest generation from the mounted source tree; production image builds include only the server. Real IKS deployment still requires maintainer-provided ICR namespace and cluster variables/secrets.
+Provenance Copilot review findings for PR 329 and repository CI/Docker configuration.
+Quality checks Targeted workflow/container/Docker regressions and repository governance validation are reported for the published PR head.
+Reviewer Maintainer review and hosted IKS deployment validation remain required.
+
 2026-12-17
 Change type security
 Scope MOR-26 preapproval controller isolation

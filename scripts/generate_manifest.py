@@ -167,6 +167,8 @@ def _git_tracked_files() -> "List[str] | None":
 def scan_files() -> List[pathlib.Path]:
     # Prefer git ls-files so untracked local files never cause manifest drift.
     tracked = _git_tracked_files()
+    if tracked is None and os.environ.get("REQUIRE_TRACKED_MANIFEST") == "true":
+        raise RuntimeError("Cannot list tracked files for manifest generation")
     if tracked is not None:
         files: List[pathlib.Path] = []
         for rel_posix in tracked:

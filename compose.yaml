@@ -1,6 +1,12 @@
 services:
   morskamary:
-    image: morskamary
-    build:
-      context: .
-      dockerfile: ./Dockerfile
+    image: python:3.12
+    working_dir: /app
+    environment:
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: /app
+      REQUIRE_TRACKED_MANIFEST: "true"
+    volumes:
+      - .:/app
+    command: ["sh", "-c", "git ls-files -z >/dev/null && exec python scripts/generate_manifest.py"]

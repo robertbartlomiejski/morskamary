@@ -23,6 +23,17 @@ python main_real_data.py
 python demo_workspace_instructions.py
 ```
 
+Compose manifest generation requires Git metadata accessible inside the mounted
+checkout. Linked worktrees whose Git directory is outside the mount can instead
+run `python scripts/generate_manifest.py` on the host.
+The Compose integration test requires Git, Docker with Compose, a running daemon,
+and access to `python:3.12`. Run it explicitly with
+`RUN_COMPOSE_INTEGRATION=true python -m pytest tests/test_container_server.py::test_compose_manifest_excludes_untracked_files -v`.
+
+The IKS deployment workflow accepts an optional `IBM_CLOUD_RESOURCE_GROUP`
+repository variable. Set it to `default` if login must target that group;
+leave it unset to omit the resource-group login argument.
+
 ## PR-190 live cumulative pipeline scope
 
 PR-190 / Stage A-C now wires a live cumulative scientific pipeline scaffold:

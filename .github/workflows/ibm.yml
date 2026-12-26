@@ -1,0 +1,254 @@
+# This workflow will build a docker container, publish it to IBM Container Registry, and deploy it to IKS when there is a push to the "main" branch.
+#
+# To configure this workflow:
+#
+# 1. Ensure that your repository contains a Dockerfile
+# 2. Setup secrets in your repository by going to settings: Create ICR_NAMESPACE and IBM_CLOUD_API_KEY
+# 3. Configure the IKS_CLUSTER and IKS_ALLOWED_CIDRS_JSON repository variables
+# 4. Set IBM_CLOUD_RESOURCE_GROUP if access requires a specific resource group
+
+name: Build and Deploy to IKS
+
+permissions:
+  contents: read
+
+on:
+  workflow_run:
+    workflows: [ "CI" ]
+    types: [ "completed" ]
+    branches: [ "main" ]
+
+env:
+  IBM_CLOUD_REGION: us-south
+  ICR_NAMESPACE: ${{ secrets.ICR_NAMESPACE }}
+  REGISTRY_HOSTNAME: us.icr.io
+  IMAGE_NAME: iks-test
+  DEPLOYMENT_NAME: iks-test
+
+jobs:
+  verify-main:
+    runs-on: ubuntu-latest
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    steps:
+    - name: Verify current main before publishing
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        IKS_CLUSTER: ${{ vars.IKS_CLUSTER }}
+        IKS_ALLOWED_CIDRS_JSON: ${{ vars.IKS_ALLOWED_CIDRS_JSON }}
+      run: |
+        set -euo pipefail
+        if [[ -z "$IKS_CLUSTER" || "$IKS_CLUSTER" == example-* ]]; then
+          echo "IKS_CLUSTER repository variable is missing or is a placeholder"
+          exit 1
+        fi
+        if [[ -z "$IKS_ALLOWED_CIDRS_JSON" ]]; then
+          echo "IKS_ALLOWED_CIDRS_JSON repository variable is missing"
+          exit 1
+        fi
+        python -c '
+        import ipaddress, json, sys
+        def fail(reason):
+            sys.exit("[ERROR] IKS_ALLOWED_CIDRS_JSON " + reason)
+        try:
+            ranges = json.load(sys.stdin)
+        except json.JSONDecodeError:
+            fail("must be valid JSON")
+        if not isinstance(ranges, list) or not ranges:
+            fail("must be a non-empty list")
+        if not all(
+            isinstance(value, str)
+            and "/" in value
+            and value.rsplit("/", 1)[1].isascii()
+            and value.rsplit("/", 1)[1].isdecimal()
+            for value in ranges
+        ):
+            fail("must contain CIDR strings with decimal prefix lengths")
+        try:
+            networks = [ipaddress.ip_network(value, strict=True) for value in ranges]
+        except ValueError:
+            fail("must contain valid network CIDRs")
+        if not all(
+            str(network.prefixlen) == value.rsplit("/", 1)[1]
+            for network, value in zip(networks, ranges)
+        ):
+            fail("must use canonical prefix lengths")
+        if not all(
+            network.prefixlen > 0
+            for version in (4, 6)
+            for network in ipaddress.collapse_addresses(
+                network for network in networks if network.version == version
+            )
+        ):
+            fail("must not cover an entire IP address family")
+        ' <<< "$IKS_ALLOWED_CIDRS_JSON"
+        current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+        [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
+
+  setup-build-publish-deploy:
+    name: Setup, Build, Publish, and Deploy
+    needs: verify-main
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: ibm-deploy-${{ vars.IKS_CLUSTER }}
+      cancel-in-progress: false
+      queue: max
+    env:
+      IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+    - name: Verify current main after queue
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: |
+        set -euo pipefail
+        current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+        [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
+
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.workflow_run.head_sha }}
+        persist-credentials: false
+
+    # Download and Install IBM Cloud CLI
+    - name: Install IBM Cloud CLI
+      run: |
+        curl -fsSL https://clis.cloud.ibm.com/install/linux | sh
+        ibmcloud --version
+        ibmcloud config --check-version=false
+        ibmcloud plugin install -f kubernetes-service
+        ibmcloud plugin install -f container-registry
+
+    # Authenticate with IBM Cloud CLI
+    - name: Authenticate with IBM Cloud CLI
+      env:
+        IBM_CLOUD_API_KEY: ${{ secrets.IBM_CLOUD_API_KEY }}
+        IBM_CLOUD_RESOURCE_GROUP: ${{ vars.IBM_CLOUD_RESOURCE_GROUP }}
+      run: |
+        set -euo pipefail
+        group_args=()
+        if [[ -n "$IBM_CLOUD_RESOURCE_GROUP" ]]; then
+          group_args=(-g "$IBM_CLOUD_RESOURCE_GROUP")
+        fi
+        ibmcloud login --apikey "${IBM_CLOUD_API_KEY}" -r "${IBM_CLOUD_REGION}" "${group_args[@]}"
+        ibmcloud cr region-set "${IBM_CLOUD_REGION}"
+        ibmcloud cr login
+
+    # Build the Docker image
+    - name: Build with Docker
+      run: |
+        docker build -t "$REGISTRY_HOSTNAME"/"$ICR_NAMESPACE"/"$IMAGE_NAME":"$IMAGE_TAG" \
+          --build-arg GITHUB_SHA="${{ github.event.workflow_run.head_sha }}" \
+          --build-arg GITHUB_REF="$GITHUB_REF" .
+
+    # Push the image to IBM Container Registry
+    - name: Push the image to ICR
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: |
+        set -euo pipefail
+        current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+        [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
+        docker push "$REGISTRY_HOSTNAME"/"$ICR_NAMESPACE"/"$IMAGE_NAME":"$IMAGE_TAG"
+
+    # Deploy the Docker image to the IKS cluster
+    - name: Deploy to IKS
+      env:
+        IKS_CLUSTER: ${{ vars.IKS_CLUSTER }}
+        IKS_ALLOWED_CIDRS_JSON: ${{ vars.IKS_ALLOWED_CIDRS_JSON }}
+        GH_TOKEN: ${{ github.token }}
+        CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: |
+        set -euo pipefail
+        if [[ -z "$IKS_CLUSTER" || "$IKS_CLUSTER" == example-* ]]; then
+          echo "IKS_CLUSTER repository variable is missing or is a placeholder"
+          exit 1
+        fi
+        if [[ -z "$IKS_ALLOWED_CIDRS_JSON" ]]; then
+          echo "IKS_ALLOWED_CIDRS_JSON repository variable is missing"
+          exit 1
+        fi
+        python -c '
+        import ipaddress, json, sys
+        def fail(reason):
+            sys.exit("[ERROR] IKS_ALLOWED_CIDRS_JSON " + reason)
+        try:
+            ranges = json.load(sys.stdin)
+        except json.JSONDecodeError:
+            fail("must be valid JSON")
+        if not isinstance(ranges, list) or not ranges:
+            fail("must be a non-empty list")
+        if not all(
+            isinstance(value, str)
+            and "/" in value
+            and value.rsplit("/", 1)[1].isascii()
+            and value.rsplit("/", 1)[1].isdecimal()
+            for value in ranges
+        ):
+            fail("must contain CIDR strings with decimal prefix lengths")
+        try:
+            networks = [ipaddress.ip_network(value, strict=True) for value in ranges]
+        except ValueError:
+            fail("must contain valid network CIDRs")
+        if not all(
+            str(network.prefixlen) == value.rsplit("/", 1)[1]
+            for network, value in zip(networks, ranges)
+        ):
+            fail("must use canonical prefix lengths")
+        if not all(
+            network.prefixlen > 0
+            for version in (4, 6)
+            for network in ipaddress.collapse_addresses(
+                network for network in networks if network.version == version
+            )
+        ):
+            fail("must not cover an entire IP address family")
+        ' <<< "$IKS_ALLOWED_CIDRS_JSON"
+        ibmcloud ks cluster config --cluster "$IKS_CLUSTER"
+        kubectl config current-context
+        jq -n \
+          --arg name "$DEPLOYMENT_NAME" \
+          --arg image "$REGISTRY_HOSTNAME/$ICR_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG" \
+          '{
+            apiVersion: "apps/v1",
+            kind: "Deployment",
+            metadata: {name: $name},
+            spec: {
+              replicas: 1,
+              selector: {matchLabels: {app: $name}},
+              template: {
+                metadata: {labels: {app: $name}},
+                spec: {containers: [{
+                  name: $name,
+                  image: $image,
+                  ports: [{containerPort: 5001}],
+                  readinessProbe: {
+                    httpGet: {path: "/health", port: 5001},
+                    initialDelaySeconds: 1,
+                    periodSeconds: 5
+                  }
+                }]}
+              }
+            }
+          }' > deployment.json
+        current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+        [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
+        kubectl create service loadbalancer "$DEPLOYMENT_NAME" --tcp=80:5001 --dry-run=client -o json \
+          | jq --argjson ranges "$IKS_ALLOWED_CIDRS_JSON" '.spec.loadBalancerSourceRanges = $ranges' \
+          > service.json
+        kubectl apply -f service.json
+        kubectl apply -f deployment.json
+        kubectl rollout status "deployment/$DEPLOYMENT_NAME" --timeout=120s
+        kubectl wait --for=jsonpath='{.status.loadBalancer.ingress}' \
+          "service/$DEPLOYMENT_NAME" --timeout=600s
+        kubectl get "service/$DEPLOYMENT_NAME" -o json \
+          | jq -e 'any(.status.loadBalancer.ingress[]?; ((.ip // "") != "" or (.hostname // "") != ""))' \
+          > /dev/null

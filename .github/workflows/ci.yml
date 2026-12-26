@@ -330,6 +330,17 @@ jobs:
         run: |
           python -m pytest tests/ -v --cov=src --cov=scripts --cov-report=term-missing --cov-report=xml
 
+      - name: Test Compose manifest integration
+        if: matrix.python-version == '3.11'
+        env:
+          RUN_COMPOSE_INTEGRATION: "true"
+        run: |
+          git --version
+          docker info
+          docker compose version
+          docker pull python:3.12
+          python -m pytest tests/test_container_server.py::test_compose_manifest_excludes_untracked_files -v
+
       - name: Upload coverage reports
         if: matrix.python-version == '3.11'
         uses: codecov/codecov-action@v6
