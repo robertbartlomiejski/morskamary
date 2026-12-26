@@ -204,8 +204,11 @@ dispatch.
 
 The current full-live workflow is not scheduled and does not provide the old
 `commit_outputs` input. Its curated artifact is not an automatic publication
-release. Any future publishing mechanism needs separate review and explicit
-maintainer approval; do not infer authorization from a successful analysis.
+release. The `publication_candidate` mode also requires the Actions variable
+`ALLOW_PUBLICATION_RELEASES` to equal `true`; keep it unset or `false`. This
+variable does not lift the unconditional MOR-25 G2 freeze. Any future publishing
+mechanism needs separate review and explicit maintainer approval; do not infer
+authorization from a successful analysis.
 
 ### 9. Issue #198 closure — audit record
 
