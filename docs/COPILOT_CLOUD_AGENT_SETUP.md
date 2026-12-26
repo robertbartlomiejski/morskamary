@@ -185,6 +185,11 @@ Before any future human-approved general live run:
 - [ ] Review the exact protocol, provider plan, budget, source licensing,
   artifact retention and recovery plan; record a separate human authorization.
 
+After a reviewed gate change and separate authorization permit dispatch,
+independently review the run-specific preflight artifact and its request before
+approving `live-analysis`, as described in
+`docs/LIVE_REPLICATION_INFRASTRUCTURE.md`.
+
 After a reviewed gate change and separate authorization, any recurrence
 comparison must account for prior-archive handoff, fixed analysis timestamps
 and the strict novelty gate. Do not bypass publication gates; distinguish a
