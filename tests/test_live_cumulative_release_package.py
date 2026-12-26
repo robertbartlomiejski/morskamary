@@ -895,7 +895,7 @@ def test_reports_render_executable_h3(tmp_path: Path) -> None:
     reports = tmp_path / "reports"
     db.mkdir()
     (db / "layer5_manifest.json").write_text(
-        json.dumps({"hypothesis_results": _all_hypotheses()}),
+        json.dumps({"current_run_id": "fixture-run", "hypothesis_results": _all_hypotheses()}),
         encoding="utf-8",
     )
 
@@ -959,7 +959,7 @@ def test_report_separates_legacy_and_canonical_demand_views(tmp_path: Path) -> N
         ],
     )
     (db / "layer5_manifest.json").write_text(
-        json.dumps({"hypothesis_results": _all_hypotheses()}),
+        json.dumps({"current_run_id": "fixture-run", "hypothesis_results": _all_hypotheses()}),
         encoding="utf-8",
     )
 
@@ -3175,6 +3175,7 @@ def test_report_rejects_missing_declared_hypothesis_required_fields(tmp_path: Pa
     (db / "layer5_manifest.json").write_text(
         json.dumps(
             {
+                "current_run_id": "fixture-run",
                 "hypothesis_results": {
                     "H1": {"hypothesis_id": "H1", "hypothesis_label": "Maritimisation Shift"},
                     "H2": _h2_payload(),

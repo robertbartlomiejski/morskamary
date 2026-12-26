@@ -1,3 +1,8 @@
+2026-12-26 — MOR-21 snapshot and fragment context integrity
+- Reject missing or inconsistent snapshot identifiers before publication.
+- Validate fragment offsets, context slices and retained surface hashes.
+- Add negative controls and standalone publication export regressions.
+
 2026-12-26 — MOR-21 fragment text and candidate run
 - Require candidate run identity to match its selected evidence fragment.
 - Require nonempty retained fragment text containing the linked signal phrase.

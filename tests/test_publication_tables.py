@@ -1,5 +1,6 @@
 """MOR-21 negative controls for grain, missingness, joins and projections."""
 import csv
+import hashlib
 import json
 import sqlite3
 import subprocess
@@ -26,12 +27,16 @@ def write_csv(path: Path, rows: list[dict], headers: list[str] | None = None) ->
             row.setdefault('source_field', 'abstract')
             row.setdefault('run_id', 'run-fixture')
             row.setdefault('fragment_text', 'Marine skill training')
+            row.setdefault('span_start_offset', '0')
+            row.setdefault('span_end_offset', '21')
+            row.setdefault('surface_text_hash', hashlib.sha256(b'marine skill training').hexdigest())
     if path.name == 'semantic_signals.csv' and rows:
         rows = [dict(row) for row in rows]
         for row in rows:
             row.setdefault('run_id', 'run-fixture')
             row.setdefault('source_provenance_id', 'provenance-fixture')
             row.setdefault('matched_phrase', 'skill')
+            row.setdefault('context_text', 'Marine skill training')
     if path.name == 'competence_candidates.csv' and rows:
         rows = [dict(row) for row in rows]
         for row in rows:
@@ -111,6 +116,63 @@ def test_multiple_signals_do_not_inflate_evidence_associations(tmp_path):
     assert model['audit']['duplicate_associations_collapsed'] == 1
     assert metric(model, 'competence_candidates')['value'] is None
     assert metric(model, 'provider_query_occurrences')['missing_n'] is None
+
+
+@pytest.mark.parametrize('snapshot', ['missing', 'blank', 'nonstring', 'conflicting'])
+def test_missing_or_conflicting_snapshot_blocks_publication(tmp_path, snapshot):
+    p = bundle(tmp_path)
+    if snapshot == 'conflicting':
+        (p / 'layer4_manifest.json').write_text(json.dumps({'current_run_id': 'other-run'}))
+    else:
+        (p / 'run_novelty_metrics.json').write_text(
+            json.dumps({} if snapshot == 'missing' else
+                       {'current_run_id': 123 if snapshot == 'nonstring' else '  '}))
+    with pytest.raises(ValueError, match='missing_or_inconsistent_current_run_id'):
+        build_publication_tables(p)
+    out = tmp_path / 'publication'
+    result = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[1] / 'scripts/build_publication_tables.py'),
+         '--database-dir', str(p), '--output-dir', str(out)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode != 0
+    assert not (out / 'publication_tables.json').exists()
+
+
+@pytest.mark.parametrize('damage', [
+    'missing_start', 'bad_start', 'negative_start', 'reversed_offsets', 'past_end',
+    'slice_mismatch', 'wrong_hash', 'missing_hash',
+])
+def test_fragment_context_integrity_blocks_publication_counts(tmp_path, damage):
+    p = bundle(tmp_path)
+    fragment = {'fragment_id': 'f', 'evidence_id': 'e1', 'fragment_text': 'skill',
+                'span_start_offset': '7', 'span_end_offset': '12',
+                'surface_text_hash': hashlib.sha256(b'marine skill training').hexdigest()}
+    signal = {'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1',
+              'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M',
+              'context_text': 'Marine skill training', 'matched_phrase': 'skill'}
+    write_csv(p / 'evidence_fragments.csv', [fragment])
+    write_csv(p / 'semantic_signals.csv', [signal])
+    assert metric(build_publication_tables(p), 'screening_evidence_assignments')['value'] == 1
+    field, value = {
+        'missing_start': ('span_start_offset', ''), 'bad_start': ('span_start_offset', '1.0'),
+        'negative_start': ('span_start_offset', '-1'), 'reversed_offsets': ('span_start_offset', '13'),
+        'past_end': ('span_end_offset', '22'), 'slice_mismatch': ('span_start_offset', '6'),
+        'wrong_hash': ('surface_text_hash', 'wrong'), 'missing_hash': ('surface_text_hash', ''),
+    }[damage]
+    fragment[field] = value
+    write_csv(p / 'evidence_fragments.csv', [fragment])
+    model = build_publication_tables(p)
+    assert metric(model, 'screening_evidence_assignments')['value'] is None
+    assert 'invalid_fragment_context' in metric(model, 'semantic_signals')['reason']
+    out = tmp_path / 'publication'
+    subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[1] / 'scripts/build_publication_tables.py'),
+         '--database-dir', str(p), '--output-dir', str(out)],
+        check=True, capture_output=True, text=True,
+    )
+    projection = json.loads((out / 'publication_tables.json').read_text(encoding='utf-8'))
+    assert metric(projection, 'screening_evidence_assignments')['value'] is None
 
 
 def test_zero_denominator_and_empty_retained_table_differ_from_absent(tmp_path):
@@ -416,10 +478,13 @@ def test_legacy_invalid_semantic_scope_blocks_associations(tmp_path, scope):
 ])
 def test_candidate_run_and_fragment_text_are_verified(tmp_path, damage):
     p = bundle(tmp_path)
-    fragment = {'fragment_id': 'f', 'evidence_id': 'e1', 'fragment_text': 'Marine  skill\ntraining'}
+    text = 'Marine  skill\ntraining'
+    fragment = {'fragment_id': 'f', 'evidence_id': 'e1', 'fragment_text': text,
+                'span_start_offset': '0', 'span_end_offset': str(len(text)),
+                'surface_text_hash': hashlib.sha256(b'marine skill training').hexdigest()}
     signal = {'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1',
               'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M',
-              'matched_phrase': 'SKILL training'}
+              'matched_phrase': 'SKILL training', 'context_text': text}
     candidate = {'candidate_id': 'c', 'signal_id': 's', 'fragment_id': 'f',
                  'evidence_id': 'e1', 'run_id': 'run-fixture'}
     write_csv(p / 'evidence_fragments.csv', [fragment])

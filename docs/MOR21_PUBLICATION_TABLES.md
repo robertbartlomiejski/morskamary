@@ -65,6 +65,7 @@ from the same implementation as every result. Each metric records name, unit,
 numerator, denominator, eligible population, N definition, missing-N definition,
 exclusions, formula, source and snapshot run ID. Reconciliation records give the
 actual N/missing N, status and reason. Source hashes/version accompany the model.
+Missing or conflicting snapshot run IDs prevent publication model construction.
 Count metrics have no percentage denominator (`not_applicable_count`).
 
 The primary table counts screening associations supported by retained semantic
@@ -98,7 +99,8 @@ also require each signal and its fragment to identify the same evidence record,
 run and source provenance,
 and each candidate to retain its signal/fragment/evidence tuple and the selected
 fragment's run. Fragment text must be nonempty and contain the linked signal's
-matched phrase at word boundaries. Invalid keys,
+matched phrase at word boundaries; its offsets, context slice and normalized
+surface hash must agree with the retained signal context. Invalid keys,
 orphan references, missing required join tables and join expansion suppress
 related counts, instead of silently dropping invalid source records. Canonical
 competence counts additionally require an active (not superseded) retained accepted decision and passed

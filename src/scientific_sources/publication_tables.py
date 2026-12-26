@@ -170,9 +170,11 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
     if binding and (not isinstance(binding, dict) or binding.get("protocol_sha256") !=
                     hashlib.sha256(protocol_path.read_bytes()).hexdigest()):
         raise ValueError("publication_protocol_binding_mismatch")
-    run_ids = {str(v.get("current_run_id", "")).strip() for v in manifests.values()
-               if isinstance(v, dict) and v.get("current_run_id")}
-    run_id = next(iter(run_ids)) if len(run_ids) == 1 else ""
+    run_ids = {v["current_run_id"].strip() for v in manifests.values()
+               if isinstance(v.get("current_run_id"), str) and v["current_run_id"].strip()}
+    if len(run_ids) != 1:
+        raise ValueError("missing_or_inconsistent_current_run_id")
+    run_id = next(iter(run_ids))
     source_version = str(manifests["cumulative_database_manifest.json"].get("schema_version", "unknown"))
     sources: Dict[str, Any] = {}
     rows: Dict[str, List[Dict[str, str]]] = {}
@@ -264,6 +266,16 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
         text = re.sub(r"\s+", " ", fragment.get("fragment_text", "")).strip()
         if not phrase or not text or not re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text, re.IGNORECASE):
             problems["semantic_signals"].append("invalid_fragment_phrase")
+        context_text = signal.get("context_text", "")
+        start = fragment.get("span_start_offset", "")
+        end = fragment.get("span_end_offset", "")
+        normalized_context = re.sub(r"\s+", " ", context_text).strip().lower()
+        context_hash = hashlib.sha256(normalized_context.encode("utf-8")).hexdigest() if normalized_context else ""
+        if (not re.fullmatch(r"[+-]?\d+", start) or not re.fullmatch(r"[+-]?\d+", end)
+                or not 0 <= int(start) <= int(end) <= len(context_text)
+                or context_text[int(start):int(end)] != fragment.get("fragment_text", "")
+                or context_hash != fragment.get("surface_text_hash", "")):
+            problems["semantic_signals"].append("invalid_fragment_context")
     for signal in rows.get("competence_demand_signals", []):
         scope = signal.get("semantic_scope", "").strip().lower().split("+")
         if any(part.strip() not in {"title", "subject", "subject_terms", "abstract", "full_text"}
