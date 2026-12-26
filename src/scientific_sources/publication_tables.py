@@ -259,6 +259,10 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
     inactive_ids = {r.get("superseded_validation_decision_id") for r in decisions.values()
                     if r.get("superseded_validation_decision_id")}
     for key, decision in decisions.items():
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{2,127}", decision.get("reviewer", "")):
+            problems["validation_decisions"].append("invalid_reviewer_identifier")
+        if not decision.get("decision_reason", "").strip():
+            problems["validation_decisions"].append("missing_decision_reason")
         if not decision_content_hash_matches(decision):
             problems["validation_decisions"].append("invalid_decision_content_sha256")
         previous_id = decision.get("superseded_validation_decision_id")
