@@ -594,6 +594,30 @@ def test_live_readiness_runbook_preserves_current_full_live_freeze(
     publication = doc.split("### 8. Publication-path gate", 1)[1].split(
         "### 9.", 1
     )[0]
+    publication_gate = next(
+        step for step in steps
+        if step.get("name") == "Enforce live-run and publication freeze gates"
+    )
+    assert "if" not in publication_gate
+    assert not publication_gate.get("continue-on-error", False)
+    assert publication_gate["env"]["ALLOW_PUBLICATION_RELEASES"] == (
+        "${{ vars.ALLOW_PUBLICATION_RELEASES }}"
+    )
+    for setting, allowed in (("", False), ("false", False), ("true", True)):
+        result = subprocess.run(
+            ["bash", "-c", publication_gate["run"]],
+            cwd=tmp_path,
+            env={
+                "PATH": os.environ.get("PATH", ""),
+                "EXECUTION_MODE": "publication_candidate",
+                "LIVE_RUN_AUTHORIZATION": "AUTHORIZE_LIVE_PROVIDER_CALLS",
+                "ALLOW_PUBLICATION_RELEASES": setting,
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (result.returncode == 0) is allowed
     assert "`ALLOW_PUBLICATION_RELEASES` unset or `false`" in publication
     assert "does not lift the unconditional MOR-25 G2 freeze" in publication
     assert "not scheduled" in publication
