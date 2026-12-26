@@ -85,7 +85,10 @@ def test_ci_retains_coverage_xml_independently_of_codecov() -> None:
     assert artifact["if"] == "matrix.python-version == '3.11'"
     assert artifact["with"]["path"] == "coverage.xml"
     assert artifact["with"]["if-no-files-found"] == "error"
-    assert "${{ github.sha }}" in artifact["with"]["name"]
+    assert artifact["with"]["name"] == (
+        "coverage-python-3.11-${{ github.sha }}-"
+        "${{ github.run_id }}-${{ github.run_attempt }}"
+    )
 
 
 def test_black_dependency_scopes_require_patched_version() -> None:

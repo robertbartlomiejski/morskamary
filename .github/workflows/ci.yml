@@ -334,7 +334,7 @@ jobs:
         if: matrix.python-version == '3.11'
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-python-3.11-${{ github.sha }}
+          name: coverage-python-3.11-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: coverage.xml
           if-no-files-found: error
 
