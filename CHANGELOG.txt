@@ -1,3 +1,8 @@
+2026-12-26 — MOR-21 signal provenance and legacy scope
+- Require matching run and source provenance for signal-fragment lineage.
+- Block missing or query-derived legacy semantic scopes from publication counts.
+- Add negative controls for occurrence mismatches and invalid legacy surfaces.
+
 2026-12-25 — MOR-21 review snapshot validity
 - Require matching fragment provenance and valid UTC chronology in reviewed
   snapshots before publishing validated competence or assignment counts.

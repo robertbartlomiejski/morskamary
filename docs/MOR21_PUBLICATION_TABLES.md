@@ -69,7 +69,10 @@ Count metrics have no percentage denominator (`not_applicable_count`).
 
 The primary table counts screening associations supported by retained semantic
 signals, with a valid evidence link and canonical dimensions, excluding rejected
-signals. It does not use query text to establish sector or QMBD evidence.
+signals. Legacy semantic scopes may use `subject` for subject terms and combine
+retained surfaces with `+`; they must contain only retained evidence surfaces.
+Missing, unknown or query-derived scopes block the affected counts. It does not
+use query text to establish sector or QMBD evidence.
 Multiple eligible signals for the same tuple contribute one association. A source
 may contribute to several sectors/axes; those groups are overlapping. Distinct
 source margins are recomputed from sets, never summed. Row percentages divide by
@@ -92,6 +95,7 @@ confidence as NULL plus a parsing status. IDs and labels are never converted to
 numbers. A signal in schema v2 has the composite key `(signal_id, fragment_id)`;
 two fragments sharing a signal identifier are not duplicates. Composite lineage checks
 also require each signal and its fragment to identify the same evidence record,
+run and source provenance,
 and each candidate to retain its signal/fragment/evidence tuple. Invalid keys,
 orphan references, missing required join tables and join expansion suppress
 related counts, instead of silently dropping invalid source records. Canonical

@@ -61,6 +61,8 @@ RELATIONS = (
     ("evidence_fragments", "evidence_id", "evidence_records", "evidence_id"),
     ("semantic_signals", "fragment_id", "evidence_fragments", "fragment_id"),
     ("semantic_signals", "fragment_id|evidence_id", "evidence_fragments", "fragment_id|evidence_id"),
+    ("semantic_signals", "fragment_id|evidence_id|run_id|source_provenance_id",
+     "evidence_fragments", "fragment_id|evidence_id|run_id|source_provenance_id"),
     ("competence_candidates", "signal_id|fragment_id", "semantic_signals", "signal_id|fragment_id"),
     ("competence_candidates", "fragment_id", "evidence_fragments", "fragment_id"),
     ("competence_candidates", "signal_id|fragment_id|evidence_id",
@@ -228,9 +230,12 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
             if rows.get(child):
                 problems[child].append("unavailable_relation:" + field)
         else:
-            parent_counts = Counter(tuple(r[f] for f in parent_fields) for r in rows[parent]
-                                    if all(r[f] for f in parent_fields))
-            child_keys = [tuple(r[f] for f in child_fields) for r in rows[child]]
+            occurrence_relation = field == "fragment_id|evidence_id|run_id|source_provenance_id"
+            parent_keys = [tuple(r[f].strip() if occurrence_relation else r[f] for f in parent_fields)
+                           for r in rows[parent]]
+            parent_counts = Counter(key for key in parent_keys if all(key))
+            child_keys = [tuple(r[f].strip() if occurrence_relation else r[f] for f in child_fields)
+                          for r in rows[child]]
             orphan = sum(all(k) and k not in parent_counts for k in child_keys)
             missing = sum(not all(k) for k in child_keys)
             joined = sum(parent_counts.get(k, 0) for k in child_keys)
@@ -245,6 +250,11 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
     for fragment in rows.get("evidence_fragments", []):
         if fragment.get("source_field") not in {"title", "subject_terms", "abstract", "full_text"}:
             problems["evidence_fragments"].append("invalid_evidence_source_field")
+    for signal in rows.get("competence_demand_signals", []):
+        scope = signal.get("semantic_scope", "").strip().lower().split("+")
+        if any(part.strip() not in {"title", "subject", "subject_terms", "abstract", "full_text"}
+               for part in scope):
+            problems["competence_demand_signals"].append("invalid_semantic_scope")
     # Propagate invalid ancestry without counting joined rows as new observations.
     for _ in range(len(KEYS)):
         changed = False

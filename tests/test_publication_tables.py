@@ -24,6 +24,16 @@ def write_csv(path: Path, rows: list[dict], headers: list[str] | None = None) ->
             row.setdefault('source_provenance_id', 'provenance-fixture')
             row.setdefault('source_retrieved_at_utc', '2025-12-31T00:00:00Z')
             row.setdefault('source_field', 'abstract')
+            row.setdefault('run_id', 'run-fixture')
+    if path.name == 'semantic_signals.csv' and rows:
+        rows = [dict(row) for row in rows]
+        for row in rows:
+            row.setdefault('run_id', 'run-fixture')
+            row.setdefault('source_provenance_id', 'provenance-fixture')
+    if path.name == 'competence_demand_signals.csv' and rows:
+        rows = [dict(row) for row in rows]
+        for row in rows:
+            row.setdefault('semantic_scope', 'title')
     if path.name == 'validation_decisions.csv' and rows:
         rows = [dict(row) for row in rows]
         for row in rows:
@@ -329,6 +339,69 @@ def test_mismatched_fragment_evidence_lineage_blocks_associations(tmp_path):
     assert 'invalid_relation:fragment_id|evidence_id' in m['audit']['table_blockers']
     assert cell(m, 'ALL', 'ALL')['assignment_count'] is None
     assert metric(m, 'semantic_signals')['value'] is None
+
+
+@pytest.mark.parametrize('field,value', [
+    ('run_id', 'other-run'), ('source_provenance_id', 'other-source'),
+    ('run_id', ''), ('source_provenance_id', ''), ('run_id', '  '),
+])
+def test_signal_occurrence_must_match_reviewed_fragment(tmp_path, field, value):
+    p = bundle(tmp_path)
+    write_csv(p / 'evidence_fragments.csv', [{'fragment_id': 'f', 'evidence_id': 'e1'}])
+    signal = {'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1',
+              'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M',
+              'run_id': 'run-fixture', 'source_provenance_id': 'provenance-fixture'}
+    write_csv(p / 'semantic_signals.csv', [signal])
+    write_csv(p / 'competence_candidates.csv', [
+        {'candidate_id': 'c', 'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1'}])
+    write_csv(p / 'validation_decisions.csv', [
+        {'validation_decision_id': 'd', 'target_candidate_id': 'c', 'decision_status': 'accepted',
+         'canonical_label': 'Marine skill', 'fragment_ids': 'f', 'evidence_ids': 'e1'}])
+    write_csv(p / 'canonical_competences.csv', [
+        {'canonical_competence_id': 'k', 'source_candidate_id': 'c', 'validation_decision_id': 'd',
+         'validation_status': 'accepted', 'provenance_guard_status': 'passed', 'preferred_label': 'Marine skill'}])
+    write_csv(p / 'sector_competence_assignments.csv', [
+        {'assignment_id': 'a', 'canonical_competence_id': 'k', 'validation_decision_id': 'd',
+         'source_candidate_id': 'c', 'evidence_ids': 'e1',
+         'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M'}])
+    names = ('screening_evidence_assignments', 'validated_canonical_competences', 'validated_sector_assignments')
+    assert [metric(build_publication_tables(p), n)['value'] for n in names] == [1, 1, 1]
+    signal[field] = value
+    write_csv(p / 'semantic_signals.csv', [signal])
+    model = build_publication_tables(p)
+    assert [metric(model, n)['value'] for n in names] == [None, None, None]
+    assert 'invalid_relation:fragment_id|evidence_id|run_id|source_provenance_id' in model['audit']['table_blockers']
+    out = tmp_path / 'occurrence-publication'
+    subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[1] / 'scripts/build_publication_tables.py'),
+         '--database-dir', str(p), '--output-dir', str(out)],
+        check=True, capture_output=True, text=True,
+    )
+    projection = json.loads((out / 'publication_tables.json').read_text(encoding='utf-8'))
+    assert [metric(projection, n)['value'] for n in names] == [None, None, None]
+
+
+@pytest.mark.parametrize('scope', ['source_query', 'title+source_query', '', 'unknown'])
+def test_legacy_invalid_semantic_scope_blocks_associations(tmp_path, scope):
+    p = bundle(tmp_path)
+    with (p / 'competence_demand_signals.csv').open(encoding='utf-8', newline='') as f:
+        signals = list(csv.DictReader(f))
+    signals[0]['semantic_scope'] = 'title+subject+abstract+full_text'
+    write_csv(p / 'competence_demand_signals.csv', signals)
+    assert metric(build_publication_tables(p), 'screening_evidence_assignments')['value'] == 3
+    signals[0]['semantic_scope'] = scope
+    write_csv(p / 'competence_demand_signals.csv', signals)
+    result = metric(build_publication_tables(p), 'screening_evidence_assignments')
+    assert result['value'] is None
+    assert 'invalid_semantic_scope' in result['reason']
+    out = tmp_path / 'legacy-publication'
+    subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[1] / 'scripts/build_publication_tables.py'),
+         '--database-dir', str(p), '--output-dir', str(out)],
+        check=True, capture_output=True, text=True,
+    )
+    projection = json.loads((out / 'publication_tables.json').read_text(encoding='utf-8'))
+    assert metric(projection, 'screening_evidence_assignments')['value'] is None
 
 
 def test_candidate_cannot_reassign_signal_to_another_existing_source(tmp_path):
@@ -768,9 +841,9 @@ def test_review_snapshot_chronology_and_provenance(tmp_path, damage):
     ]
     write_csv(p / 'evidence_fragments.csv', fragments)
     write_csv(p / 'semantic_signals.csv', [
-        {'signal_id': 's', 'fragment_id': f, 'evidence_id': 'e1',
+        {'signal_id': 's', 'fragment_id': f, 'evidence_id': 'e1', 'source_provenance_id': provenance,
          'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M'}
-        for f in ('f1', 'f2')])
+        for f, provenance in (('f1', 'p1'), ('f2', 'p2'))])
     write_csv(p / 'competence_candidates.csv', [
         {'candidate_id': 'c', 'signal_id': 's', 'fragment_id': 'f1',
          'fragment_ids': 'f1|f2', 'evidence_id': 'e1'}])
