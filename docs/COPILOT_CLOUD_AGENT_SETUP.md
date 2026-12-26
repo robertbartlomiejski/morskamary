@@ -37,7 +37,8 @@ Do not configure Scopus, Web of Science, SciVal, Microsoft Graph, Google Drive o
 
 ## Secrets and variables
 
-Create live-provider credentials under **Settings -> Secrets and variables -> Actions**, not **Agents**:
+Keep live-provider credentials in the reviewer-protected `live-research`
+Actions environment, not repository-level Actions secrets or **Agents**:
 
 - `CROSSREF_MAILTO`
 - `ELSEVIER_API_KEY` / `SCOPUS_API_KEY` as required by the adapter
@@ -49,12 +50,8 @@ Create live-provider credentials under **Settings -> Secrets and variables -> Ac
 
 Never paste secret values into issues, PRs, prompts, logs, screenshots, committed files or Playwright storage state.
 
-Recommended Actions variables during the controlled live-validation period:
-
-- `ALLOW_BOT_COMMITS=false`
-- `LIVE_OUTPUTS_AUTOCOMMIT=false`
-
-Enable `ALLOW_BOT_COMMITS` only after the controlled two-run validation passes and branch/ruleset protection is confirmed. `LIVE_OUTPUTS_AUTOCOMMIT` additionally gates scheduled publication and should remain `false` until a scheduled publication cadence is explicitly approved.
+Do not enable automated publication or bot commits without a separately
+reviewed implementation and explicit maintainer approval.
 
 ## Actions and branch protection
 
@@ -69,21 +66,27 @@ Enable `ALLOW_BOT_COMMITS` only after the controlled two-run validation passes a
 ## Current workflow state to preserve
 
 - `.github/workflows/full-live-analysis.yml`
-  - runs under `live-research`
-  - keeps `commit_outputs` default `false`
-  - gates manual-dispatch publication behind `ALLOW_BOT_COMMITS=true` and `commit_outputs=true`
-  - gates scheduled publication behind `ALLOW_BOT_COMMITS=true` and `LIVE_OUTPUTS_AUTOCOMMIT=true`
-  - captures one `ANALYSIS_TIMESTAMP_UTC`
-  - passes that timestamp into Layer 4/5
-  - passes the current-run raw acquisition index into the release package
+  - is manual-dispatch only and defaults to `hardening_dry_run`
+  - declares `live-research` for the pilot and full-live jobs
+  - unconditionally blocks general full-live modes at the MOR-25 G2
+    shared-ledger freeze, before provider health checks or acquisition
+  - treats the separately authorized OpenAlex pilot as distinct from a
+    general full-live run
+  - captures one `ANALYSIS_TIMESTAMP_UTC` for downstream Layer 4/5 and passes
+    the current-run raw acquisition index into the release package if the
+    blocking gate is eventually changed through review
 - `.github/workflows/export-research-records.yml` runs under `live-research`
 - `.github/workflows/research-api-smoke.yml` runs under `live-research`
 - `.github/workflows/codeql.yml` is the repo-managed CodeQL workflow with stable checks `Analyze (actions)` and `Analyze (python)`
 - `.github/workflows/copilot-setup-steps.yml` keeps `contents: read`
 
-## Operator closure checklist for issue #198 and PR #208
+## Operator checklist and historical closure record
 
-### 1. Advance PR #208 immediately
+Earlier checklist items and the issue #198 closure record are historical, not
+evidence of current readiness or authorization. Section 7 records the current
+repository freeze. Reconfirm all external settings.
+
+### 1. Historical PR #208 checklist
 
 - [ ] Update PR #208 body or comment to acknowledge that this PR adds governance-documentation changes (operator runbook and CHANGELOG entry); there is no production-code delta required because current `main` already contains the timestamp and Gate A alias fixes.
 - [ ] Record that the remaining work is operator-side GitHub configuration and controlled live validation, not a repository code patch.
@@ -99,9 +102,8 @@ Enable `ALLOW_BOT_COMMITS` only after the controlled two-run validation passes a
 - [ ] Only users with write access may trigger automations.
 - [ ] Validation tools are On: CodeQL, Copilot code review, secret scanning, dependency vulnerability checks.
 - [ ] Repository MCP JSON is still `{"mcpServers": {}}`.
-- [ ] Actions variables remain disabled:
-  - [ ] `ALLOW_BOT_COMMITS=false`
-  - [ ] `LIVE_OUTPUTS_AUTOCOMMIT=false`
+- [ ] Automated publication and bot commits remain disabled unless separately
+  reviewed and explicitly approved.
 
 ### 3. Reconfirm protected environment `live-research`
 
@@ -149,43 +151,64 @@ Enable `ALLOW_BOT_COMMITS` only after the controlled two-run validation passes a
 
 ### 7. Controlled live validation gate
 
-Do this only after ordinary checks are green and review state is clean.
+**Do not dispatch a general live run:** the MOR-25 G2 freeze in
+`.github/workflows/full-live-analysis.yml` fails unconditionally before
+provider health checks. A successful offline test, a historical run, or the
+separate OpenAlex pilot does not lift it.
 
-**Known limitations to account for before dispatching:**
+Before any future human-approved general live run:
 
-- **Run 1 archive handoff**: With `commit_outputs=false`, Run 1 uploads its updated `outputs/run_archive` as an artifact but does not commit it. Run 2 dispatched from a fresh checkout will compare against the older committed archive baseline, not Run 1's output. To get a valid Run 1 vs Run 2 recurrence comparison you must either commit Run 1's archive before dispatching Run 2, or download the Run 1 artifact and supply it as a prior-archive input to Run 2.
-- **Strict gate vs zero-novelty**: `compute_live_novelty_metrics.py --strict` Gate B fails when both new-DOI and semantic-new-signal counts are zero. A truly identical repeat run will produce zero new novelty and therefore fail Gate B under `--strict`. This is the expected outcome for a recurrence confirmation; document the Gate B failure as expected, or run Run 2 outside the strict publication gate for the purpose of comparing outputs.
-- **Analysis timestamp**: Each dispatch unconditionally captures a new `ANALYSIS_TIMESTAMP_UTC`, which feeds temporal-recency scores, demand-strength classifications, and hypothesis results. To compare Run 1 and Run 2 artifacts on evidence behavior rather than elapsed time, supply Run 1's timestamp as a fixed input to Run 2.
-- **Raw provider payloads**: `outputs/research_sources/raw_api_payloads` and `outputs/live_runs/.../raw/raw_api_payloads` may contain fields whose license prohibits redistribution. The `git reset` in the publish step prevents commit but does not remove the 30-day artifact upload. Ensure the workflow or a pre-upload step strips prohibited fields before uploading all of `outputs/`.
+- [ ] A maintainer reconciles open work on the live workflow and MOR-26
+  acceptance, then reviews any proposed gate change as a separate PR. Do not
+  bypass the freeze to obtain a passing run.
+- [ ] A GitHub administrator verifies and records dated evidence that required
+  reviewers, administrator-bypass restrictions, deployment refs and rulesets
+  meet the protections required for `live-research`. For `mor26-acceptance`,
+  require a current `PASS` against `config/mor26_environment_policy.json` plus
+  the separate administrative and native-gate evidence described in
+  `docs/mor26_environment_protection.md`; `FAIL` or `UNKNOWN` blocks progress.
+  Workflow declarations do not prove these settings.
+- [ ] An administrator verifies credential scopes and locations without
+  exposing values, including that production credentials are not available
+  to the coding agent or an unprotected workflow.
+- [ ] Require passing CI and a fresh passing hosted MOR-26 acceptance run for
+  the exact same candidate commit SHA. The hosted evidence must cover the same
+  durable transactional ledger, atomic reservation contention and recorded
+  denials; an acceptance run from an older revision is not evidence for the
+  candidate. Fixture-only transport is not live-provider validation.
+- [ ] For each authorized run, an authorized reviewer independently reviews
+  that run's `live-preflight` artifact and request before approving the
+  dependent `live-analysis` job. Approval of `live-preflight` does not replace
+  this review.
+- [ ] The data custodian verifies the restricted failure-evidence certificate
+  and recovery process described in `docs/MOR26_REVIEW_2026-12-10.md`.
+- [ ] Review the exact protocol, provider plan, budget, source licensing,
+  artifact retention and recovery plan; record a separate human authorization.
 
-- [ ] Dispatch Run 1 from `main` (verified current SHA).
-- [ ] Use the same documented protocol and settings intended for controlled validation.
-- [ ] Set `commit_outputs=false`.
-- [ ] Review Run 1 for provider health, query execution and filter audit, accepted/deduplicated/contributing counts, Layer 0-5 artifacts, archive integrity, package checksums, and no static-baseline contamination.
-- [ ] Confirm no prohibited raw proprietary payload fields are present in the uploaded artifacts.
-- [ ] Before dispatching Run 2, ensure Run 1's archive is available as the prior-archive baseline (commit it to the branch, or supply it as an artifact input). Record Run 1's `ANALYSIS_TIMESTAMP_UTC` for use in Run 2.
-- [ ] Dispatch Run 2 from the same `main` revision with identical documented inputs and `commit_outputs=false`.
-- [ ] Supply Run 1's `ANALYSIS_TIMESTAMP_UTC` and archive as inputs so the comparison reflects evidence behavior, not elapsed time.
-- [ ] Expect and document Gate B failure on zero-novelty as the correct recurrence outcome rather than treating it as a blocking error.
-- [ ] Produce and retain a machine-readable Run 1 vs Run 2 comparison.
-- [ ] Produce and retain a validity-threat register.
-- [ ] Confirm stable signal recurrence and zero-new novelty where appropriate.
-- [ ] Confirm duplicate recurrence separation and provider enrichment behavior.
-- [ ] Confirm no secret leakage and no prohibited raw proprietary payload retention.
+After a reviewed gate change and separate authorization permit dispatch,
+independently review the run-specific preflight artifact and its request before
+approving `live-analysis`, as described in
+`docs/LIVE_REPLICATION_INFRASTRUCTURE.md`.
+
+After a reviewed gate change and separate authorization, any recurrence
+comparison must account for prior-archive handoff, fixed analysis timestamps
+and the strict novelty gate. Do not bypass publication gates; distinguish a
+zero-novelty observation from publication readiness.
 
 ### 8. Publication-path gate
 
-Publication gates differ between manual dispatch and scheduled runs:
+Keep the Actions variable `ALLOW_PUBLICATION_RELEASES` unset or `false`.
+Setting it to `true` only passes the separate `publication_candidate` gate;
+it does not lift the unconditional MOR-25 G2 freeze or authorize live
+dispatch.
 
-- **Manual dispatch**: publication runs when `ALLOW_BOT_COMMITS=true` AND `commit_outputs=true` (the `workflow_dispatch` input).
-- **Scheduled run**: publication runs when `ALLOW_BOT_COMMITS=true` AND `LIVE_OUTPUTS_AUTOCOMMIT=true`. Setting only `ALLOW_BOT_COMMITS=true` without `LIVE_OUTPUTS_AUTOCOMMIT=true` does **not** enable scheduled publication. Conversely, leaving `LIVE_OUTPUTS_AUTOCOMMIT=false` does not disable manual dispatch publication when `commit_outputs=true` is explicitly passed.
-
-- [ ] Keep `ALLOW_BOT_COMMITS=false`.
-- [ ] Keep `LIVE_OUTPUTS_AUTOCOMMIT=false`.
-- [ ] Do not enable either variable unless the controlled two-run validation is accepted.
-- [ ] Before enabling bot commits, verify that **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** is enabled; without it, `gh pr create` will fail and leave an orphan branch.
-- [ ] When publication is eventually enabled, require bot publication through a `bot/live-research/...` branch plus PR.
-- [ ] If that bot PR does not trigger CI automatically, explicitly trigger or rerun CI before review.
+The current full-live workflow is not scheduled and does not provide the old
+`commit_outputs` input. Its curated artifact is not an automatic publication
+release. The `publication_candidate` mode also requires the Actions variable
+`ALLOW_PUBLICATION_RELEASES` to equal `true`; keep it unset or `false`. This
+variable does not lift the unconditional MOR-25 G2 freeze. Any future publishing
+mechanism needs separate review and explicit maintainer approval; do not infer
+authorization from a successful analysis.
 
 ### 9. Issue #198 closure — audit record
 
@@ -201,7 +224,7 @@ Issue #198 was closed as completed on 2026-07-23. All sections A–G were confir
 
 If future changes require re-opening any of the above items, track them in a new issue rather than reopening #198.
 
-### 10. Best next operator action
+### 10. Historical operator action
 
 - [ ] Post a maintainer comment on PR #208 confirming that issue #198 is closed and this runbook records the completed audit state.
 

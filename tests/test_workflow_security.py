@@ -531,6 +531,99 @@ def test_research_api_smoke_freeze_only_blocks_live_mode() -> None:
     assert freeze.get("if") == "github.event.inputs.live_api_tests == 'true'"
 
 
+def test_live_readiness_runbook_preserves_current_full_live_freeze(
+    tmp_path: Path,
+) -> None:
+    workflow_data = _load_workflows()["full-live-analysis"]
+    triggers = workflow_data.get("on", workflow_data.get(True))
+    assert set(triggers) == {"workflow_dispatch"}
+    dispatch_inputs = triggers["workflow_dispatch"]["inputs"]
+    assert "commit_outputs" not in dispatch_inputs
+    assert dispatch_inputs["execution_mode"]["default"] == "hardening_dry_run"
+
+    steps = workflow_data["jobs"]["live-analysis"]["steps"]
+    freeze_index = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("name") == "Enforce MOR-25 G2 shared-ledger freeze"
+    )
+    health_index = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("name") == "Provider health preflight"
+    )
+    freeze_step = steps[freeze_index]
+    assert freeze_index < health_index
+    assert "if" not in steps[health_index]
+    assert "if" not in freeze_step
+    assert not freeze_step.get("continue-on-error", False)
+    for execution_mode in (
+        "exploratory_live",
+        "controlled_replication",
+        "publication_candidate",
+    ):
+        freeze_result = subprocess.run(
+            ["bash", "-c", freeze_step["run"]],
+            cwd=tmp_path,
+            env={
+                "PATH": os.environ.get("PATH", ""),
+                "EXECUTION_MODE": execution_mode,
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert freeze_result.returncode != 0
+
+    doc_path = WORKFLOWS_DIR.parents[1] / "docs" / "COPILOT_CLOUD_AGENT_SETUP.md"
+    doc = doc_path.read_text(encoding="utf-8")
+    gate = doc.split("### 7. Controlled live validation gate", 1)[1].split(
+        "### 8. Publication-path gate", 1
+    )[0]
+    assert "Do not dispatch a general live run" in gate
+    assert "unconditionally before" in gate
+    assert "administrator" in gate
+    assert "fresh passing hosted MOR-26 acceptance run" in gate
+    assert "exact same candidate commit SHA" in gate
+    assert "older revision is not evidence for the" in gate
+    assert (
+        "independently reviews" in gate
+        and "artifact and request before approving the" in gate
+    )
+    assert "Dispatch Run 1" not in gate
+    publication = doc.split("### 8. Publication-path gate", 1)[1].split(
+        "### 9.", 1
+    )[0]
+    publication_gate = next(
+        step for step in steps
+        if step.get("name") == "Enforce live-run and publication freeze gates"
+    )
+    assert "if" not in publication_gate
+    assert not publication_gate.get("continue-on-error", False)
+    assert publication_gate["env"]["ALLOW_PUBLICATION_RELEASES"] == (
+        "${{ vars.ALLOW_PUBLICATION_RELEASES }}"
+    )
+    for setting, allowed in (("", False), ("false", False), ("true", True)):
+        result = subprocess.run(
+            ["bash", "-c", publication_gate["run"]],
+            cwd=tmp_path,
+            env={
+                "PATH": os.environ.get("PATH", ""),
+                "EXECUTION_MODE": "publication_candidate",
+                "LIVE_RUN_AUTHORIZATION": "AUTHORIZE_LIVE_PROVIDER_CALLS",
+                "ALLOW_PUBLICATION_RELEASES": setting,
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (result.returncode == 0) is allowed
+    assert "`ALLOW_PUBLICATION_RELEASES` unset or `false`" in publication
+    assert "does not lift the unconditional MOR-25 G2 freeze" in publication
+    assert "not scheduled" in publication
+    assert "does not provide the old" in publication
+
+
 def test_loopback_redirect_cannot_escape_test_network_guard() -> None:
     class RedirectHandler(BaseHTTPRequestHandler):
         def do_GET(self):
