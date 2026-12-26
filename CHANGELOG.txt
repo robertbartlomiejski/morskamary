@@ -1,5 +1,14 @@
 2026-12-26
 Change type fix
+Scope IBM deployment queue and ingress wait
+Files affected .github/workflows/ibm.yml tests/test_container_server.py
+Summary Recheck the validated main SHA after a deployment leaves the queue and allow ten minutes for ingress allocation.
+Reason Obsolete runs should stop before setup and build; load balancer provisioning can take several minutes.
+Impact Queued deployments remain serialized; stale SHAs fail early, while ingress waiting remains bounded by the job timeout. Hosted behavior remains unverified.
+Quality checks Targeted workflow regressions and validation are reported separately.
+
+2026-12-26
+Change type fix
 Scope IBM deployment and container test prerequisites
 Files affected .github/workflows/ibm.yml .github/workflows/ci.yml tests/test_container_server.py tests/test_workflow_security.py README.md
 Summary Queue deployments, allow an optional IBM resource group, require a provisioned load balancer, and isolate Docker and jq test prerequisites.

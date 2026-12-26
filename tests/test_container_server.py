@@ -53,7 +53,7 @@ def test_missing_jq_skips_only_successful_deploy_cases(
     [("a" * 40, "a" * 40, 0), ("a" * 40, "b" * 40, 1),
      ("a" * 40, "", 1), ("", "a" * 40, 1), ("", "", 1)],
 )
-@pytest.mark.parametrize("stage", ["preflight", "push", "deploy"])
+@pytest.mark.parametrize("stage", ["preflight", "job-start", "push", "deploy"])
 @pytest.mark.parametrize(
     "cidrs",
     ['["203.0.113.0/24"]', '["203.0.113.0/24", "2001:db8::/32"]'],
@@ -76,6 +76,11 @@ def test_ibm_deployment_rejects_stale_ci(
     )
     steps = job["steps"]
     first = preflight["steps"][0]["run"]
+    start_step = steps[0]
+    assert start_step["name"] == "Verify current main after queue"
+    assert start_step["env"]["GH_TOKEN"] == "${{ github.token }}"
+    assert start_step["env"]["CI_HEAD_SHA"] == "${{ github.event.workflow_run.head_sha }}"
+    start = start_step["run"]
     push_step = next(step for step in steps if step["name"] == "Push the image to ICR")
     push = push_step["run"]
     deploy = next(step for step in steps if step["name"] == "Deploy to IKS")["run"]
@@ -133,7 +138,7 @@ def test_ibm_deployment_rejects_stale_ci(
         "CALL_LOG": str(tmp_path / "calls"),
         "FAKE_LB_JSON": '{"status":{"loadBalancer":{"ingress":[{"ip":"203.0.113.1"}]}}}',
     }
-    script = {"preflight": first, "push": push, "deploy": deploy}[stage]
+    script = {"preflight": first, "job-start": start, "push": push, "deploy": deploy}[stage]
     result = subprocess.run(
         ["bash", "-c", script],
         cwd=tmp_path,
@@ -262,7 +267,7 @@ def test_ibm_service_requires_allocated_endpoint(
         if step["name"] == "Deploy to IKS"
     )
     assert script.index("kubectl rollout status") < script.index("kubectl wait")
-    assert "--timeout=120s" in script[script.index("kubectl wait"):]
+    assert "--timeout=600s" in script[script.index("kubectl wait"):]
     kubectl = tmp_path / "kubectl"
     kubectl.write_text(
         '#!/bin/sh\n'
