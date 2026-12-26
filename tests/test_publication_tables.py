@@ -27,6 +27,8 @@ def write_csv(path: Path, rows: list[dict], headers: list[str] | None = None) ->
         for row in rows:
             row.setdefault('decision_at_utc', '2026-01-01T00:00:00Z')
             row.setdefault('source_provenance_ids', 'provenance-fixture')
+            row.setdefault('reviewer', 'reviewer-fixture')
+            row.setdefault('decision_reason', 'Fixture acceptance.')
             if 'decision_content_sha256' not in row:
                 row['decision_content_sha256'] = make_decision_content_hash(
                     validation_decision_id=row.get('validation_decision_id', ''),
