@@ -35,6 +35,19 @@ def test_dockerfile_only_copies_runtime_server() -> None:
     ]
 
 
+def test_missing_jq_skips_only_successful_deploy_cases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    with pytest.raises(pytest.skip.Exception, match="jq is required"):
+        test_ibm_deployment_rejects_stale_ci(
+            tmp_path, "a" * 40, "a" * 40, 0, '["203.0.113.0/24"]', "deploy"
+        )
+    test_ibm_deployment_rejects_stale_ci(
+        tmp_path, "a" * 40, "a" * 40, 0, '["203.0.113.0/24"]', "preflight"
+    )
+
+
 @pytest.mark.parametrize(
     "ci_sha,main_sha,expected",
     [("a" * 40, "a" * 40, 0), ("a" * 40, "b" * 40, 1),
@@ -48,6 +61,8 @@ def test_dockerfile_only_copies_runtime_server() -> None:
 def test_ibm_deployment_rejects_stale_ci(
     tmp_path: Path, ci_sha: str, main_sha: str, expected: int, cidrs: str, stage: str
 ) -> None:
+    if stage == "deploy" and expected == 0 and not shutil.which("jq"):
+        pytest.skip("jq is required for the deployment manifest test")
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load(
         (root / ".github/workflows/ibm.yml").read_text(encoding="utf-8")
@@ -90,6 +105,13 @@ def test_ibm_deployment_rejects_stale_ci(
                 "  printf '{\"spec\":{}}\\n'\n"
                 "  exit 0\n"
                 "fi\n"
+                'if [ "$1" = "get" ] && [ "$3" = "-o" ]; then\n'
+                '  printf "%s\\n" "$FAKE_LB_JSON"\n'
+                "  exit 0\n"
+                "fi\n"
+                'if [ "$1" = "wait" ] && [ "${FAKE_WAIT_STATUS:-0}" != 0 ]; then\n'
+                '  exit "$FAKE_WAIT_STATUS"\n'
+                "fi\n"
                 'printf "%s\\n" "$*" >> "$CALL_LOG"\n'
             )
         else:
@@ -109,6 +131,7 @@ def test_ibm_deployment_rejects_stale_ci(
         "IMAGE_NAME": "fixture",
         "IMAGE_TAG": "fixture",
         "CALL_LOG": str(tmp_path / "calls"),
+        "FAKE_LB_JSON": '{"status":{"loadBalancer":{"ingress":[{"ip":"203.0.113.1"}]}}}',
     }
     script = {"preflight": first, "push": push, "deploy": deploy}[stage]
     result = subprocess.run(
@@ -142,6 +165,123 @@ def test_ibm_deployment_rejects_stale_ci(
         assert "PORT" not in workflow["env"]
         service = json.loads((tmp_path / "service.json").read_text(encoding="utf-8"))
         assert service["spec"]["loadBalancerSourceRanges"] == json.loads(cidrs)
+
+
+@pytest.mark.parametrize("group", ["", "default", "research group"])
+def test_ibm_login_selects_optional_resource_group(tmp_path: Path, group: str) -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/ibm.yml").read_text(encoding="utf-8")
+    )
+    step = next(
+        step for step in workflow["jobs"]["setup-build-publish-deploy"]["steps"]
+        if step["name"] == "Authenticate with IBM Cloud CLI"
+    )
+    assert step["env"]["IBM_CLOUD_RESOURCE_GROUP"] == "${{ vars.IBM_CLOUD_RESOURCE_GROUP }}"
+    command = tmp_path / "ibmcloud"
+    command.write_text(
+        '#!/bin/sh\n'
+        'if [ "$1" = "login" ]; then\n'
+        '  shift\n'
+        '  while [ "$#" -gt 0 ]; do\n'
+        '    if [ "$1" = "--apikey" ]; then shift 2; continue; fi\n'
+        '    printf "%s\\n" "$1" >> "$CALL_LOG"\n'
+        '    shift\n'
+        '  done\n'
+        'fi\n',
+        encoding="utf-8",
+    )
+    command.chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "IBM_CLOUD_API_KEY": "fixture",
+        "IBM_CLOUD_REGION": "us-south",
+        "IBM_CLOUD_RESOURCE_GROUP": group,
+        "CALL_LOG": str(tmp_path / "calls"),
+    }
+    result = subprocess.run(
+        ["bash", "-c", step["run"]], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0
+    assert (tmp_path / "calls").read_text(encoding="utf-8").splitlines() == (
+        ["-r", "us-south"] + (["-g", group] if group else [])
+    )
+
+
+def test_ibm_login_failure_stops_registry_commands(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/ibm.yml").read_text(encoding="utf-8")
+    )
+    script = next(
+        step["run"]
+        for step in workflow["jobs"]["setup-build-publish-deploy"]["steps"]
+        if step["name"] == "Authenticate with IBM Cloud CLI"
+    )
+    command = tmp_path / "ibmcloud"
+    command.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$1" >> "$CALL_LOG"\nexit 1\n', encoding="utf-8"
+    )
+    command.chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "IBM_CLOUD_API_KEY": "fixture",
+        "IBM_CLOUD_REGION": "us-south",
+        "IBM_CLOUD_RESOURCE_GROUP": "",
+        "CALL_LOG": str(tmp_path / "calls"),
+    }
+    result = subprocess.run(
+        ["bash", "-c", script], env=env, capture_output=True, text=True, check=False
+    )
+    assert result.returncode != 0
+    assert (tmp_path / "calls").read_text(encoding="utf-8").splitlines() == ["login"]
+
+
+@pytest.mark.parametrize(
+    "wait_status,ingress,success",
+    [
+        (0, [{"ip": "203.0.113.1"}], True),
+        (0, [{"hostname": "fixture.example"}], True),
+        (0, [], False),
+        (0, [{}], False),
+        (1, [{"ip": "203.0.113.1"}], False),
+    ],
+)
+def test_ibm_service_requires_allocated_endpoint(
+    tmp_path: Path, wait_status: int, ingress: list[dict[str, str]], success: bool
+) -> None:
+    if not shutil.which("jq"):
+        pytest.skip("jq is required for the deployment manifest test")
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/ibm.yml").read_text(encoding="utf-8")
+    )
+    script = next(
+        step["run"]
+        for step in workflow["jobs"]["setup-build-publish-deploy"]["steps"]
+        if step["name"] == "Deploy to IKS"
+    )
+    assert script.index("kubectl rollout status") < script.index("kubectl wait")
+    assert "--timeout=120s" in script[script.index("kubectl wait"):]
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text(
+        '#!/bin/sh\n'
+        'if [ "$1" = "wait" ]; then exit "$FAKE_WAIT_STATUS"; fi\n'
+        'printf "%s\\n" "$FAKE_LB_JSON"\n',
+        encoding="utf-8",
+    )
+    kubectl.chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "DEPLOYMENT_NAME": "fixture",
+        "FAKE_WAIT_STATUS": str(wait_status),
+        "FAKE_LB_JSON": json.dumps({"status": {"loadBalancer": {"ingress": ingress}}}),
+    }
+    result = subprocess.run(
+        ["bash", "-c", "set -euo pipefail\n" + script[script.index("kubectl wait"):]],
+        env=env, capture_output=True, text=True, check=False,
+    )
+    assert (result.returncode == 0) == success
 
 
 @pytest.mark.parametrize(
@@ -531,15 +671,11 @@ def test_compose_keeps_manifest_batch_command() -> None:
     }
 
 
+@pytest.mark.skipif(
+    os.environ.get("RUN_COMPOSE_INTEGRATION") != "true",
+    reason="set RUN_COMPOSE_INTEGRATION=true to run the Docker Compose integration",
+)
 def test_compose_manifest_excludes_untracked_files(tmp_path: Path) -> None:
-    if not shutil.which("docker"):
-        pytest.skip("Docker is not installed")
-    daemon = subprocess.run(
-        ["docker", "info", "--format", "{{.ServerVersion}}"],
-        capture_output=True, check=False,
-    )
-    if daemon.returncode:
-        pytest.skip("Docker daemon is unavailable")
     root = Path(__file__).resolve().parents[1]
     shutil.copyfile(root / "compose.yaml", tmp_path / "compose.yaml")
     (tmp_path / "scripts").mkdir()

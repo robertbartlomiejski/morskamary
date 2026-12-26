@@ -295,8 +295,19 @@ def test_ibm_workflow_is_sha_bound_and_serialized() -> None:
     assert job["needs"] == "verify-main"
     assert job["concurrency"]["group"] == "ibm-deploy-${{ vars.IKS_CLUSTER }}"
     assert job["concurrency"]["cancel-in-progress"] is False
+    assert job["concurrency"]["queue"] == "max"
     assert "${{ github.event.workflow_run.head_sha }}" in str(job)
     assert "IBM_CLOUD_API_KEY" not in (workflow.get("env") or {})
+
+
+def test_ci_runs_compose_integration_explicitly() -> None:
+    workflow = _load_workflows()["ci"]
+    steps = workflow["jobs"]["test-suite"]["steps"]
+    step = next(step for step in steps if step.get("name") == "Test Compose manifest integration")
+    assert step["if"] == "matrix.python-version == '3.11'"
+    assert step["env"]["RUN_COMPOSE_INTEGRATION"] == "true"
+    assert "docker pull python:3.12" in step["run"]
+    assert "tests/test_container_server.py::test_compose_manifest_excludes_untracked_files" in step["run"]
 
 
 # ---------------------------------------------------------------------------

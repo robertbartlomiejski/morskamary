@@ -5,6 +5,7 @@
 # 1. Ensure that your repository contains a Dockerfile
 # 2. Setup secrets in your repository by going to settings: Create ICR_NAMESPACE and IBM_CLOUD_API_KEY
 # 3. Configure the IKS_CLUSTER and IKS_ALLOWED_CIDRS_JSON repository variables
+# 4. Set IBM_CLOUD_RESOURCE_GROUP if access requires a specific resource group
 
 name: Build and Deploy to IKS
 
@@ -97,6 +98,7 @@ jobs:
     concurrency:
       group: ibm-deploy-${{ vars.IKS_CLUSTER }}
       cancel-in-progress: false
+      queue: max
     env:
       IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
@@ -119,8 +121,14 @@ jobs:
     - name: Authenticate with IBM Cloud CLI
       env:
         IBM_CLOUD_API_KEY: ${{ secrets.IBM_CLOUD_API_KEY }}
+        IBM_CLOUD_RESOURCE_GROUP: ${{ vars.IBM_CLOUD_RESOURCE_GROUP }}
       run: |
-        ibmcloud login --apikey "${IBM_CLOUD_API_KEY}" -r "${IBM_CLOUD_REGION}" -g default
+        set -euo pipefail
+        group_args=()
+        if [[ -n "$IBM_CLOUD_RESOURCE_GROUP" ]]; then
+          group_args=(-g "$IBM_CLOUD_RESOURCE_GROUP")
+        fi
+        ibmcloud login --apikey "${IBM_CLOUD_API_KEY}" -r "${IBM_CLOUD_REGION}" "${group_args[@]}"
         ibmcloud cr region-set "${IBM_CLOUD_REGION}"
         ibmcloud cr login
 
@@ -230,4 +238,8 @@ jobs:
         kubectl apply -f service.json
         kubectl apply -f deployment.json
         kubectl rollout status "deployment/$DEPLOYMENT_NAME" --timeout=120s
-        kubectl get services -o wide
+        kubectl wait --for=jsonpath='{.status.loadBalancer.ingress}' \
+          "service/$DEPLOYMENT_NAME" --timeout=120s
+        kubectl get "service/$DEPLOYMENT_NAME" -o json \
+          | jq -e 'any(.status.loadBalancer.ingress[]?; ((.ip // "") != "" or (.hostname // "") != ""))' \
+          > /dev/null

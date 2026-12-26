@@ -1,3 +1,12 @@
+2026-12-26
+Change type fix
+Scope IBM deployment and container test prerequisites
+Files affected .github/workflows/ibm.yml .github/workflows/ci.yml tests/test_container_server.py tests/test_workflow_security.py README.md
+Summary Queue deployments, allow an optional IBM resource group, require a provisioned load balancer, and isolate Docker and jq test prerequisites.
+Reason Deployment ordering and endpoint readiness must not silently fail, and local unit tests must not pull images or require jq unconditionally.
+Impact Compose integration remains required in a provisioned CI step; real IBM access, queue behavior, and ingress enforcement remain unverified.
+Quality checks Targeted workflow regressions and validation are reported separately.
+
 2026-12-25
 Change type fix
 Scope IBM deployment SHA guards
