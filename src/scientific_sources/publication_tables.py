@@ -302,22 +302,10 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
     }
 
     def decision_evidence_ids(decision: Mapping[str, Any]) -> set[str]:
-        explicit = {
+        return {
             value.strip()
             for value in re.split(r"[|;,]", decision.get("evidence_ids", ""))
             if value.strip()
-        }
-        if explicit:
-            return explicit
-        fragments = {
-            value.strip()
-            for value in re.split(r"[|;,]", decision.get("fragment_ids", ""))
-            if value.strip()
-        }
-        return {
-            fragment_evidence[fragment_id]
-            for fragment_id in fragments
-            if fragment_evidence.get(fragment_id)
         }
 
     def decision_snapshot_is_valid(
