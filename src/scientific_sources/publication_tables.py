@@ -242,6 +242,9 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
             if item["status"] == "invalid":
                 problems[child].append("invalid_relation:" + field)
         relations.append(item)
+    for fragment in rows.get("evidence_fragments", []):
+        if fragment.get("source_field") not in {"title", "subject_terms", "abstract", "full_text"}:
+            problems["evidence_fragments"].append("invalid_evidence_source_field")
     # Propagate invalid ancestry without counting joined rows as new observations.
     for _ in range(len(KEYS)):
         changed = False
