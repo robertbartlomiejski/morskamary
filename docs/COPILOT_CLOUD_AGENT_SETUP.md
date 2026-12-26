@@ -161,9 +161,13 @@ Before any future human-approved general live run:
 - [ ] A maintainer reconciles open work on the live workflow and MOR-26
   acceptance, then reviews any proposed gate change as a separate PR. Do not
   bypass the freeze to obtain a passing run.
-- [ ] A GitHub administrator records dated evidence for required reviewers,
-  administrator bypass, deployment refs and rulesets for `live-research` and
-  `mor26-acceptance`; workflow declarations do not prove these settings.
+- [ ] A GitHub administrator verifies and records dated evidence that required
+  reviewers, administrator-bypass restrictions, deployment refs and rulesets
+  meet the protections required for `live-research`. For `mor26-acceptance`,
+  require a current `PASS` against `config/mor26_environment_policy.json` plus
+  the separate administrative and native-gate evidence described in
+  `docs/mor26_environment_protection.md`; `FAIL` or `UNKNOWN` blocks progress.
+  Workflow declarations do not prove these settings.
 - [ ] An administrator verifies credential scopes and locations without
   exposing values, including that production credentials are not available
   to the coding agent or an unprotected workflow.
