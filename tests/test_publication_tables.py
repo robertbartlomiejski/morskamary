@@ -22,6 +22,7 @@ def write_csv(path: Path, rows: list[dict], headers: list[str] | None = None) ->
         for row in rows:
             row.setdefault('source_provenance_id', 'provenance-fixture')
             row.setdefault('source_retrieved_at_utc', '2025-12-31T00:00:00Z')
+            row.setdefault('source_field', 'abstract')
     if path.name == 'validation_decisions.csv' and rows:
         rows = [dict(row) for row in rows]
         for row in rows:
@@ -822,3 +823,52 @@ def test_review_snapshot_chronology_and_provenance(tmp_path, damage):
     for name in ('validated_canonical_competences', 'validated_sector_assignments'):
         assert metric(projection, name)['status'] == 'not_computable'
         assert metric(projection, name)['value'] is None
+
+
+@pytest.mark.parametrize('surface', ['source_query', '', 'query_text'])
+def test_query_derived_fragment_cannot_become_screening_evidence(tmp_path, surface):
+    p = bundle(tmp_path)
+    (p / 'competence_demand_signals.csv').unlink()
+    write_csv(p / 'evidence_fragments.csv', [{'fragment_id': 'f', 'evidence_id': 'e1', 'source_field': 'title'}])
+    write_csv(p / 'semantic_signals.csv', [
+        {'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1', 'sector': 'blue_biotech',
+         'axis_group': 'MARINE', 'axis_code': 'M', 'signal_type': 'skill'}])
+    assert metric(build_publication_tables(p), 'screening_evidence_assignments')['value'] == 1
+    write_csv(p / 'evidence_fragments.csv', [{'fragment_id': 'f', 'evidence_id': 'e1', 'source_field': surface}])
+    model = build_publication_tables(p)
+    assert metric(model, 'screening_evidence_assignments')['value'] is None
+    assert 'invalid_parent:evidence_fragments' in metric(model, 'screening_evidence_assignments')['reason']
+    assert 'invalid_evidence_source_field' in metric(model, 'evidence_fragments')['reason']
+
+
+@pytest.mark.parametrize('field,value', [
+    ('reviewer', ''), ('reviewer', 'x'), ('reviewer', 'bad reviewer!'),
+    ('decision_reason', ''), ('decision_reason', '   ')])
+def test_missing_review_metadata_suppresses_validated_counts(tmp_path, field, value):
+    p = bundle(tmp_path)
+    write_csv(p / 'evidence_fragments.csv', [{'fragment_id': 'f', 'evidence_id': 'e1'}])
+    write_csv(p / 'semantic_signals.csv', [
+        {'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1',
+         'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M'}])
+    write_csv(p / 'competence_candidates.csv', [
+        {'candidate_id': 'c', 'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1'}])
+    decision = {'validation_decision_id': 'd', 'target_candidate_id': 'c',
+                'decision_status': 'accepted', 'canonical_label': 'Marine skill',
+                'fragment_ids': 'f', 'evidence_ids': 'e1'}
+    write_csv(p / 'validation_decisions.csv', [decision])
+    write_csv(p / 'canonical_competences.csv', [
+        {'canonical_competence_id': 'k', 'source_candidate_id': 'c',
+         'validation_decision_id': 'd', 'validation_status': 'accepted',
+         'provenance_guard_status': 'passed', 'preferred_label': 'Marine skill'}])
+    write_csv(p / 'sector_competence_assignments.csv', [
+        {'assignment_id': 'a', 'canonical_competence_id': 'k',
+         'validation_decision_id': 'd', 'source_candidate_id': 'c',
+         'evidence_ids': 'e1', 'sector': 'blue_biotech',
+         'axis_group': 'MARINE', 'axis_code': 'M'}])
+    names = ('validated_canonical_competences', 'validated_sector_assignments')
+    valid = build_publication_tables(p)
+    assert [metric(valid, n)['value'] for n in names] == [1, 1]
+    decision[field] = value
+    write_csv(p / 'validation_decisions.csv', [decision])
+    invalid = build_publication_tables(p)
+    assert [metric(invalid, n)['value'] for n in names] == [None, None]
