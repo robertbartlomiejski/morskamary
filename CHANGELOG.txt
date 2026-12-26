@@ -66,6 +66,20 @@ Reviewer Maintainer owns native settings and exact-head landing; automated imple
 - Remove five R&I/OCEANIC coverage matches based on generated labels rather than retained source text; coverage remains exploratory lexical screening, not validated educational supply.
 - Preserve retained inputs, hypothesis artifacts, archives and the four QMBD axes; no provider acquisition.
 
+2026-12-18 — add protected read-only plan ledger diagnostics and staged live gates
+- Require the exact case-sensitive main ref before live preflight checkout and planning.
+- Clarify that preflight hashes and environment declarations do not establish human approval; label manifest failure stages without disclosing exception details.
+- Resolve the active PostgreSQL role by its exact name before verifying direct RLS read policies.
+- Verify full ledger-row visibility under locked, fail-closed RLS policy checks before accepting zero counters.
+- Pin the credential-bearing preflight artifact download to the reviewed action commit.
+- Reject manifest destinations that alias the input plan, preserving the reviewed plan bytes.
+- Bind preflight and execution plans to the same exact byte digest used by the physical budget, and test the ledger diagnostic against disposable PostgreSQL.
+- Reject diagnostic sessions whose effective PostgreSQL role differs from the reviewed login role.
+- Download a separately reviewed, hash-pinned budget artifact before the ledger read and report connection failures without exposing credentials.
+- Verify a hash-pinned approved budget, production connection timeouts, session role validity, authorization and zero counters in one read-only snapshot.
+- Keep provider acquisition and ledger writes outside the diagnostic; the snapshot does not replace concurrent acceptance or lift the G2 freeze.
+- Add distinct protected preflight and dispatch jobs, bound by a run/request/SHA-specific plan manifest; retain the unconditional G2 dispatch freeze.
+
 2026-12-10
 Change type fix
 Scope Source-grounded exploratory competence coverage

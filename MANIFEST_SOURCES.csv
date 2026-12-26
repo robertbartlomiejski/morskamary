@@ -1272,6 +1272,7 @@ scripts/Hab - okazuje_241013_210006.txt,script,,,,,,Hab___okazuje_241013_210006,
 scripts/Hab Hein Culture port cities mindset_250108_081453.txt,script,,,,,,Hab_Hein_Culture_port_cities_mindset_250,yes
 scripts/ingest_manual_supporting_sources.py,script,,,,,,ingest_manual_supporting_sources,yes
 scripts/Iscot_240905_142040.txt,script,,,,,,Iscot_240905_142040,yes
+scripts/live_preflight_manifest.py,script,,,,,,live_preflight_manifest,yes
 scripts/manage_physical_attempt_budget.py,script,,,,,,manage_physical_attempt_budget,yes
 scripts/Materialnosc w morzu_241217_113623.txt,script,,,,,,Materialnosc_w_morzu_241217_113623,yes
 scripts/mor25_ledger_diagnostic.py,script,,,,,,mor25_ledger_diagnostic,yes
@@ -1413,6 +1414,7 @@ tests/test_h2_credential_supply.py,script,,,,,,test_h2_credential_supply,yes
 tests/test_ingest_manual_supporting_sources.py,script,,,,,,test_ingest_manual_supporting_sources,yes
 tests/test_literature_extraction.py,script,,,,,,test_literature_extraction,yes
 tests/test_live_cumulative_release_package.py,script,,,,,,test_live_cumulative_release_package,yes
+tests/test_live_preflight_manifest.py,script,,,,,,test_live_preflight_manifest,yes
 tests/test_live_query_protocol.py,script,,,,,,test_live_query_protocol,yes
 tests/test_live_run_audit.py,script,,,,,,test_live_run_audit,yes
 tests/test_load_real_competences.py,script,,,,,,test_load_real_competences,yes
