@@ -583,10 +583,19 @@ def test_live_readiness_runbook_preserves_current_full_live_freeze(
     assert "Do not dispatch a general live run" in gate
     assert "unconditionally before" in gate
     assert "administrator" in gate
+    assert "fresh passing hosted MOR-26 acceptance run" in gate
+    assert "exact same candidate commit SHA" in gate
+    assert "older revision is not evidence for the" in gate
+    assert (
+        "independently reviews" in gate
+        and "artifact and request before approving the" in gate
+    )
     assert "Dispatch Run 1" not in gate
     publication = doc.split("### 8. Publication-path gate", 1)[1].split(
         "### 9.", 1
     )[0]
+    assert "`ALLOW_PUBLICATION_RELEASES` unset or `false`" in publication
+    assert "does not lift the unconditional MOR-25 G2 freeze" in publication
     assert "not scheduled" in publication
     assert "does not provide the old" in publication
 

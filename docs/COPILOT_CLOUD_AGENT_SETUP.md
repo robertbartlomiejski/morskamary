@@ -171,9 +171,15 @@ Before any future human-approved general live run:
 - [ ] An administrator verifies credential scopes and locations without
   exposing values, including that production credentials are not available
   to the coding agent or an unprotected workflow.
-- [ ] Review SHA-bound CI and independent hosted-runner evidence for the same
+- [ ] Require passing CI and a fresh passing hosted MOR-26 acceptance run for
+  the exact same candidate commit SHA. The hosted evidence must cover the same
   durable transactional ledger, atomic reservation contention and recorded
-  denials. Fixture-only transport is not live-provider validation.
+  denials; an acceptance run from an older revision is not evidence for the
+  candidate. Fixture-only transport is not live-provider validation.
+- [ ] For each authorized run, an authorized reviewer independently reviews
+  that run's `live-preflight` artifact and request before approving the
+  dependent `live-analysis` job. Approval of `live-preflight` does not replace
+  this review.
 - [ ] The data custodian verifies the restricted failure-evidence certificate
   and recovery process described in `docs/MOR26_REVIEW_2026-12-10.md`.
 - [ ] Review the exact protocol, provider plan, budget, source licensing,
@@ -185,6 +191,11 @@ and the strict novelty gate. Do not bypass publication gates; distinguish a
 zero-novelty observation from publication readiness.
 
 ### 8. Publication-path gate
+
+Keep the Actions variable `ALLOW_PUBLICATION_RELEASES` unset or `false`.
+Setting it to `true` only passes the separate `publication_candidate` gate;
+it does not lift the unconditional MOR-25 G2 freeze or authorize live
+dispatch.
 
 The current full-live workflow is not scheduled and does not provide the old
 `commit_outputs` input. Its curated artifact is not an automatic publication

@@ -2,10 +2,10 @@
 Change type documentation
 Scope Live-enriched readiness and operator handoff
 Files affected docs/COPILOT_CLOUD_AGENT_SETUP.md tests/test_workflow_security.py CHANGELOG.txt
-Summary Replace stale full-live dispatch and publication instructions with the current G2 freeze and an explicit administrative evidence checklist.
+Summary Replace stale full-live dispatch and publication instructions with the current G2 freeze, exact-commit acceptance evidence, per-run preflight review, and publication-variable guidance.
 Reason The prior runbook described obsolete workflow inputs and suggested live dispatch despite the unconditional G2 block.
 Impact No workflow, scientific logic, provider acquisition, external setting or authorization changes.
-Provenance .github/workflows/full-live-analysis.yml and docs/MOR26_REVIEW_2026-12-10.md; pending MOR-26 acceptance work remains separate.
+Provenance .github/workflows/full-live-analysis.yml, docs/mor26_cross_runner_acceptance.md, docs/LIVE_REPLICATION_INFRASTRUCTURE.md and docs/MOR26_REVIEW_2026-12-10.md; pending MOR-26 acceptance work remains separate.
 Quality checks Offline runbook regression and prior-document negative control. No live services or credentials.
 
 2026-12-17
