@@ -513,7 +513,7 @@ def test_validated_canonical_requires_label_match_with_active_decision(tmp_path)
     write_csv(p / 'validation_decisions.csv', [
         {'validation_decision_id': 'd', 'target_candidate_id': 'c',
          'decision_status': 'accepted', 'canonical_label': 'Reviewed marine skill',
-         'fragment_ids': 'f'}])
+         'fragment_ids': 'f', 'evidence_ids': 'e1'}])
     write_csv(p / 'canonical_competences.csv', [
         {'canonical_competence_id': 'k', 'source_candidate_id': 'c',
          'validation_decision_id': 'd', 'validation_status': 'accepted',
@@ -541,7 +541,7 @@ def test_assignment_context_uses_immutable_decision_fragment_snapshot(tmp_path):
     write_csv(p / 'validation_decisions.csv', [
         {'validation_decision_id': 'd', 'target_candidate_id': 'c',
          'decision_status': 'accepted', 'canonical_label': 'Marine skill',
-         'fragment_ids': 'f1'}])
+         'fragment_ids': 'f1', 'evidence_ids': 'e1'}])
     write_csv(p / 'canonical_competences.csv', [
         {'canonical_competence_id': 'k', 'source_candidate_id': 'c',
          'validation_decision_id': 'd', 'validation_status': 'accepted',
@@ -574,7 +574,7 @@ def test_empty_decision_fragment_snapshot_cannot_fall_back_to_candidate(tmp_path
     write_csv(p / 'validation_decisions.csv', [
         {'validation_decision_id': 'd', 'target_candidate_id': 'c',
          'decision_status': 'accepted', 'canonical_label': 'Marine skill',
-         'fragment_ids': ''}])
+         'fragment_ids': '', 'evidence_ids': 'e1'}])
     write_csv(p / 'canonical_competences.csv', [
         {'canonical_competence_id': 'k', 'source_candidate_id': 'c',
          'validation_decision_id': 'd', 'validation_status': 'accepted',
@@ -603,7 +603,7 @@ def test_missing_decision_fragment_snapshot_cannot_fall_back_to_candidate(tmp_pa
          'fragment_ids': 'f1', 'evidence_id': 'e1'}])
     write_csv(p / 'validation_decisions.csv', [
         {'validation_decision_id': 'd', 'target_candidate_id': 'c',
-         'decision_status': 'accepted', 'canonical_label': 'Marine skill'}])
+         'decision_status': 'accepted', 'canonical_label': 'Marine skill', 'evidence_ids': 'e1'}])
     write_csv(p / 'canonical_competences.csv', [
         {'canonical_competence_id': 'k', 'source_candidate_id': 'c',
          'validation_decision_id': 'd', 'validation_status': 'accepted',
