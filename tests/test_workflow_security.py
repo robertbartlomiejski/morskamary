@@ -575,6 +575,35 @@ def test_live_readiness_runbook_preserves_current_full_live_freeze(
         )
         assert freeze_result.returncode != 0
 
+    publication_gate = next(
+        step
+        for step in steps
+        if step.get("name") == "Enforce live-run and publication freeze gates"
+    )
+    assert "if" not in publication_gate
+    assert not publication_gate.get("continue-on-error", False)
+    for allow_value, expected_success in (
+        (None, False),
+        ("false", False),
+        ("true", True),
+    ):
+        gate_env = {
+            "PATH": os.environ.get("PATH", ""),
+            "EXECUTION_MODE": "publication_candidate",
+            "LIVE_RUN_AUTHORIZATION": "AUTHORIZE_LIVE_PROVIDER_CALLS",
+        }
+        if allow_value is not None:
+            gate_env["ALLOW_PUBLICATION_RELEASES"] = allow_value
+        gate_result = subprocess.run(
+            ["bash", "-c", publication_gate["run"]],
+            cwd=tmp_path,
+            env=gate_env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (gate_result.returncode == 0) is expected_success, allow_value
+
     doc_path = WORKFLOWS_DIR.parents[1] / "docs" / "COPILOT_CLOUD_AGENT_SETUP.md"
     doc = doc_path.read_text(encoding="utf-8")
     gate = doc.split("### 7. Controlled live validation gate", 1)[1].split(
