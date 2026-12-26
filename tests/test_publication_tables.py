@@ -20,6 +20,7 @@ def write_csv(path: Path, rows: list[dict], headers: list[str] | None = None) ->
     if path.name == 'evidence_fragments.csv' and rows:
         rows = [dict(row) for row in rows]
         for row in rows:
+            row.setdefault('source_field', 'title')
             row.setdefault('source_provenance_id', 'provenance-fixture')
             row.setdefault('source_retrieved_at_utc', '2025-12-31T00:00:00Z')
             row.setdefault('source_field', 'abstract')
