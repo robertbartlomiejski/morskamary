@@ -1,3 +1,8 @@
+2026-12-26 — MOR-21 fragment text and candidate run
+- Require candidate run identity to match its selected evidence fragment.
+- Require nonempty retained fragment text containing the linked signal phrase.
+- Add negative controls and standalone publication export regressions.
+
 2026-12-26 — MOR-21 signal provenance and legacy scope
 - Require matching run and source provenance for signal-fragment lineage.
 - Block missing or query-derived legacy semantic scopes from publication counts.

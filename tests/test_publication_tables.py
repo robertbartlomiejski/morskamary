@@ -25,11 +25,17 @@ def write_csv(path: Path, rows: list[dict], headers: list[str] | None = None) ->
             row.setdefault('source_retrieved_at_utc', '2025-12-31T00:00:00Z')
             row.setdefault('source_field', 'abstract')
             row.setdefault('run_id', 'run-fixture')
+            row.setdefault('fragment_text', 'Marine skill training')
     if path.name == 'semantic_signals.csv' and rows:
         rows = [dict(row) for row in rows]
         for row in rows:
             row.setdefault('run_id', 'run-fixture')
             row.setdefault('source_provenance_id', 'provenance-fixture')
+            row.setdefault('matched_phrase', 'skill')
+    if path.name == 'competence_candidates.csv' and rows:
+        rows = [dict(row) for row in rows]
+        for row in rows:
+            row.setdefault('run_id', 'run-fixture')
     if path.name == 'competence_demand_signals.csv' and rows:
         rows = [dict(row) for row in rows]
         for row in rows:
@@ -402,6 +408,58 @@ def test_legacy_invalid_semantic_scope_blocks_associations(tmp_path, scope):
     )
     projection = json.loads((out / 'publication_tables.json').read_text(encoding='utf-8'))
     assert metric(projection, 'screening_evidence_assignments')['value'] is None
+
+
+@pytest.mark.parametrize('damage', [
+    'candidate_run', 'missing_candidate_run', 'empty_text', 'unrelated_text',
+    'partial_word', 'empty_phrase',
+])
+def test_candidate_run_and_fragment_text_are_verified(tmp_path, damage):
+    p = bundle(tmp_path)
+    fragment = {'fragment_id': 'f', 'evidence_id': 'e1', 'fragment_text': 'Marine  skill\ntraining'}
+    signal = {'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1',
+              'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M',
+              'matched_phrase': 'SKILL training'}
+    candidate = {'candidate_id': 'c', 'signal_id': 's', 'fragment_id': 'f',
+                 'evidence_id': 'e1', 'run_id': 'run-fixture'}
+    write_csv(p / 'evidence_fragments.csv', [fragment])
+    write_csv(p / 'semantic_signals.csv', [signal])
+    write_csv(p / 'competence_candidates.csv', [candidate])
+    write_csv(p / 'validation_decisions.csv', [
+        {'validation_decision_id': 'd', 'target_candidate_id': 'c', 'decision_status': 'accepted',
+         'canonical_label': 'Marine skill', 'fragment_ids': 'f', 'evidence_ids': 'e1'}])
+    write_csv(p / 'canonical_competences.csv', [
+        {'canonical_competence_id': 'k', 'source_candidate_id': 'c', 'validation_decision_id': 'd',
+         'validation_status': 'accepted', 'provenance_guard_status': 'passed', 'preferred_label': 'Marine skill'}])
+    write_csv(p / 'sector_competence_assignments.csv', [
+        {'assignment_id': 'a', 'canonical_competence_id': 'k', 'validation_decision_id': 'd',
+         'source_candidate_id': 'c', 'evidence_ids': 'e1',
+         'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M'}])
+    names = ('screening_evidence_assignments', 'validated_canonical_competences', 'validated_sector_assignments')
+    assert [metric(build_publication_tables(p), n)['value'] for n in names] == [1, 1, 1]
+    if damage in ('candidate_run', 'missing_candidate_run'):
+        candidate['run_id'] = 'other-run' if damage == 'candidate_run' else ' '
+        write_csv(p / 'competence_candidates.csv', [candidate])
+        expected = [1, None, None]
+    else:
+        if damage == 'empty_phrase':
+            signal['matched_phrase'] = ''
+            write_csv(p / 'semantic_signals.csv', [signal])
+        else:
+            fragment['fragment_text'] = {'empty_text': ' ', 'unrelated_text': 'Marine education',
+                                         'partial_word': 'Marine upskill training'}[damage]
+            write_csv(p / 'evidence_fragments.csv', [fragment])
+        expected = [None, None, None]
+    model = build_publication_tables(p)
+    assert [metric(model, n)['value'] for n in names] == expected
+    out = tmp_path / 'publication'
+    subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[1] / 'scripts/build_publication_tables.py'),
+         '--database-dir', str(p), '--output-dir', str(out)],
+        check=True, capture_output=True, text=True,
+    )
+    projection = json.loads((out / 'publication_tables.json').read_text(encoding='utf-8'))
+    assert [metric(projection, n)['value'] for n in names] == expected
 
 
 def test_candidate_cannot_reassign_signal_to_another_existing_source(tmp_path):

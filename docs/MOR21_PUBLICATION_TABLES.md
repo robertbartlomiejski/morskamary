@@ -96,7 +96,9 @@ numbers. A signal in schema v2 has the composite key `(signal_id, fragment_id)`;
 two fragments sharing a signal identifier are not duplicates. Composite lineage checks
 also require each signal and its fragment to identify the same evidence record,
 run and source provenance,
-and each candidate to retain its signal/fragment/evidence tuple. Invalid keys,
+and each candidate to retain its signal/fragment/evidence tuple and the selected
+fragment's run. Fragment text must be nonempty and contain the linked signal's
+matched phrase at word boundaries. Invalid keys,
 orphan references, missing required join tables and join expansion suppress
 related counts, instead of silently dropping invalid source records. Canonical
 competence counts additionally require an active (not superseded) retained accepted decision and passed

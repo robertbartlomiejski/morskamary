@@ -65,6 +65,8 @@ RELATIONS = (
      "evidence_fragments", "fragment_id|evidence_id|run_id|source_provenance_id"),
     ("competence_candidates", "signal_id|fragment_id", "semantic_signals", "signal_id|fragment_id"),
     ("competence_candidates", "fragment_id", "evidence_fragments", "fragment_id"),
+    ("competence_candidates", "fragment_id|evidence_id|run_id",
+     "evidence_fragments", "fragment_id|evidence_id|run_id"),
     ("competence_candidates", "signal_id|fragment_id|evidence_id",
      "semantic_signals", "signal_id|fragment_id|evidence_id"),
     ("competence_candidates", "evidence_id", "evidence_records", "evidence_id"),
@@ -230,7 +232,10 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
             if rows.get(child):
                 problems[child].append("unavailable_relation:" + field)
         else:
-            occurrence_relation = field == "fragment_id|evidence_id|run_id|source_provenance_id"
+            occurrence_relation = field in {
+                "fragment_id|evidence_id|run_id|source_provenance_id",
+                "fragment_id|evidence_id|run_id",
+            }
             parent_keys = [tuple(r[f].strip() if occurrence_relation else r[f] for f in parent_fields)
                            for r in rows[parent]]
             parent_counts = Counter(key for key in parent_keys if all(key))
@@ -250,6 +255,15 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
     for fragment in rows.get("evidence_fragments", []):
         if fragment.get("source_field") not in {"title", "subject_terms", "abstract", "full_text"}:
             problems["evidence_fragments"].append("invalid_evidence_source_field")
+        if not fragment.get("fragment_text", "").strip():
+            problems["evidence_fragments"].append("missing_fragment_text")
+    fragments_by_id = {r.get("fragment_id", ""): r for r in rows.get("evidence_fragments", [])}
+    for signal in rows.get("semantic_signals", []):
+        fragment = fragments_by_id.get(signal.get("fragment_id", ""), {})
+        phrase = re.sub(r"\s+", " ", signal.get("matched_phrase", "")).strip()
+        text = re.sub(r"\s+", " ", fragment.get("fragment_text", "")).strip()
+        if not phrase or not text or not re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text, re.IGNORECASE):
+            problems["semantic_signals"].append("invalid_fragment_phrase")
     for signal in rows.get("competence_demand_signals", []):
         scope = signal.get("semantic_scope", "").strip().lower().split("+")
         if any(part.strip() not in {"title", "subject", "subject_terms", "abstract", "full_text"}
