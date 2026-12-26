@@ -554,6 +554,7 @@ def test_live_readiness_runbook_preserves_current_full_live_freeze(
     )
     freeze_step = steps[freeze_index]
     assert freeze_index < health_index
+    assert "if" not in steps[health_index]
     assert "if" not in freeze_step
     assert not freeze_step.get("continue-on-error", False)
     for execution_mode in (
