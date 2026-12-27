@@ -75,6 +75,8 @@ def test_ibm_deployment_rejects_stale_ci(
         in preflight["if"]
     )
     steps = job["steps"]
+    assert job["concurrency"]["cancel-in-progress"] is False
+    assert "queue" not in job["concurrency"]
     first = preflight["steps"][0]["run"]
     start_step = steps[0]
     assert start_step["name"] == "Verify current main after queue"
@@ -163,6 +165,7 @@ def test_ibm_deployment_rejects_stale_ci(
             "port": 5001,
         }
         assert "--timeout=120s" in deploy
+        assert "--timeout=600s" in deploy
         assert "--tcp=80:5001" in deploy
         assert deploy.index("kubectl apply -f service.json") < deploy.index(
             "kubectl apply -f deployment.json"
@@ -574,6 +577,21 @@ def test_disconnect_before_response_does_not_raise() -> None:
     try:
         client = socket.create_connection(server.server_address, timeout=2)
         client.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        client.close()
+        time.sleep(0.1)
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+
+def test_inherited_post_error_does_not_raise_on_disconnect() -> None:
+    server = HealthServer(("127.0.0.1", 0))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        client = socket.create_connection(server.server_address, timeout=2)
+        client.sendall(b"POST /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
         client.close()
         time.sleep(0.1)
     finally:

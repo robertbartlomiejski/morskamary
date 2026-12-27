@@ -98,7 +98,6 @@ jobs:
     concurrency:
       group: ibm-deploy-${{ vars.IKS_CLUSTER }}
       cancel-in-progress: false
-      queue: max
     env:
       IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
     steps:

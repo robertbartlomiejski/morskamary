@@ -330,6 +330,23 @@ jobs:
         run: |
           python -m pytest tests/ -v --cov=src --cov=scripts --cov-report=term-missing --cov-report=xml
 
+      - name: Smoke test production Docker image
+        if: matrix.python-version == '3.11'
+        run: |
+          set -euo pipefail
+          image="morskamary-container-smoke:${GITHUB_SHA}"
+          docker build -t "$image" .
+          docker run --detach --rm --name morskamary-container-smoke -p 127.0.0.1:5001:5001 "$image"
+          trap 'docker rm -f morskamary-container-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if curl --fail --silent --show-error http://127.0.0.1:5001/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs morskamary-container-smoke
+          exit 1
+
       - name: Test Compose manifest integration
         if: matrix.python-version == '3.11'
         env:

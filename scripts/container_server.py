@@ -37,6 +37,8 @@ class HealthHandler(BaseHTTPRequestHandler):
         self._header_timer.start()
         try:
             super().handle_one_request()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            return
         finally:
             self._header_timer.cancel()
 
