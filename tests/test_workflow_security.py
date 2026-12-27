@@ -295,7 +295,7 @@ def test_ibm_workflow_is_sha_bound_and_serialized() -> None:
     assert job["needs"] == "verify-main"
     assert job["concurrency"]["group"] == "ibm-deploy-${{ vars.IKS_CLUSTER }}"
     assert job["concurrency"]["cancel-in-progress"] is False
-    assert job["concurrency"]["queue"] == "max"
+    assert "queue" not in job["concurrency"]
     assert "${{ github.event.workflow_run.head_sha }}" in str(job)
     assert "IBM_CLOUD_API_KEY" not in (workflow.get("env") or {})
 
