@@ -101,69 +101,41 @@ def diff_changed_files(
 
     origin_base_ref = f"origin/{base_ref}"
     merge_base_completed = _run_git(["git", "merge-base", origin_base_ref, head_ref])
-    if merge_base_completed.returncode == 0:
-        merge_base = merge_base_completed.stdout.strip()
-        if not merge_base:
-            raise RuntimeError(
-                f"git merge-base {origin_base_ref} {head_ref} returned an empty commit"
-            )
-        completed = _run_name_only_diff(merge_base)
-        if completed.returncode != 0:
-            stderr = _git_stderr(completed, "git diff failed")
-            raise RuntimeError(
-                f"git diff --name-only {merge_base}..{head_ref} failed: {stderr}"
-            )
-    else:
-        merge_base_stderr = _git_stderr(
-            merge_base_completed, f"git merge-base {origin_base_ref} {head_ref} failed"
-        )
+    if merge_base_completed.returncode != 0:
         shallow_check = _run_git(["git", "rev-parse", "--is-shallow-repository"])
-        is_shallow_repository = shallow_check.returncode == 0 and (
-            shallow_check.stdout.strip().lower() == "true"
-        )
-        # Permit direct comparison only for shallow history or Git's no-base exit status.
-        allow_fallback_diff = is_shallow_repository or merge_base_completed.returncode == 1
-        if is_shallow_repository:
+        if shallow_check.returncode != 0 or shallow_check.stdout.strip() not in ("true", "false"):
+            raise RuntimeError(
+                "git rev-parse --is-shallow-repository failed: "
+                f"{_git_stderr(shallow_check, 'invalid shallow repository status')}"
+            )
+        if shallow_check.stdout.strip() == "true":
             # Bound recovery to 200 commits so a shallow clone can deepen without unshallowing.
             deepen_completed = _run_git(
                 ["git", "fetch", "--no-tags", "--deepen=200", "origin", base_ref]
             )
-            if deepen_completed.returncode == 0:
-                merge_base_completed = _run_git(["git", "merge-base", origin_base_ref, head_ref])
-                if merge_base_completed.returncode == 0:
-                    merge_base = merge_base_completed.stdout.strip()
-                    if not merge_base:
-                        raise RuntimeError(
-                            f"git merge-base {origin_base_ref} {head_ref} returned an empty commit after fetch retry"
-                        )
-                    completed = _run_name_only_diff(merge_base)
-                    if completed.returncode != 0:
-                        stderr = _git_stderr(completed, "git diff failed")
-                        raise RuntimeError(
-                            f"git diff --name-only {merge_base}..{head_ref} failed after fetch retry: {stderr}"
-                        )
-                else:
-                    merge_base_stderr = _git_stderr(
-                        merge_base_completed,
-                        f"git merge-base {origin_base_ref} {head_ref} failed after fetch retry",
-                    )
-            else:
-                merge_base_stderr = (
-                    f"{merge_base_stderr}; git fetch --no-tags --deepen=200 origin {base_ref} "
-                    f"failed: {_git_stderr(deepen_completed, 'git fetch failed')}"
+            if deepen_completed.returncode != 0:
+                raise RuntimeError(
+                    f"git fetch --no-tags --deepen=200 origin {base_ref} failed: "
+                    f"{_git_stderr(deepen_completed, 'git fetch failed')}"
                 )
+            merge_base_completed = _run_git(["git", "merge-base", origin_base_ref, head_ref])
+        # An endpoint diff cannot distinguish base-only changes from PR changes.
         if merge_base_completed.returncode != 0:
-            if not allow_fallback_diff:
-                raise RuntimeError(
-                    f"git merge-base {origin_base_ref} {head_ref} failed: {merge_base_stderr}"
-                )
-            completed = _run_name_only_diff(origin_base_ref)
-            if completed.returncode != 0:
-                fallback_stderr = _git_stderr(completed, "git diff failed")
-                raise RuntimeError(
-                    f"git merge-base {origin_base_ref} {head_ref} failed: {merge_base_stderr}; "
-                    f"fallback git diff --name-only {origin_base_ref}..{head_ref} failed: {fallback_stderr}"
-                )
+            raise RuntimeError(
+                f"git merge-base {origin_base_ref} {head_ref} failed: "
+                f"{_git_stderr(merge_base_completed, 'no common ancestor found; fetch more history')}"
+            )
+    merge_base = merge_base_completed.stdout.strip()
+    if not merge_base:
+        raise RuntimeError(
+            f"git merge-base {origin_base_ref} {head_ref} returned an empty commit"
+        )
+    completed = _run_name_only_diff(merge_base)
+    if completed.returncode != 0:
+        stderr = _git_stderr(completed, "git diff failed")
+        raise RuntimeError(
+            f"git diff --name-only {merge_base}..{head_ref} failed: {stderr}"
+        )
     return tuple(
         normalized
         for line in completed.stdout.splitlines()

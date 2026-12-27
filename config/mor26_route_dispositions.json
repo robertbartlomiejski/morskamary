@@ -14,7 +14,7 @@
       "classification": "NON_PROVIDER_SCM_NETWORK",
       "scientific_provider_http_reachable": false,
       "rationale": "The helper runs git merge-base, rev-parse and diff locally, and a bounded git fetch from origin when recovering shallow SCM history. No scientific-provider client or provider URL is passed to the subprocess helper.",
-      "source_git_blob_sha1": "cd8e46b3be017added1137e95155aa7d74fd9335"
+      "source_git_blob_sha1": "7eb93c2111847e778d01d828f1b1bba54d398f9d"
     },
     {
       "key": "scripts/check_research_env.py|UNVERIFIED dynamic import",

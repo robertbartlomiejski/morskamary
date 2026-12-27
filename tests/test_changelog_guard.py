@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
+from pathlib import Path
+
 import pytest
 
 from scripts import changelog_guard
@@ -148,10 +151,10 @@ class TestDiffChangedFiles:
             "CHANGELOG.txt",
         )
 
-    def test_falls_back_to_two_dot_diff_when_no_merge_base(
+    def test_fails_closed_when_no_merge_base(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A no-merge-base merge-base call should fall back to direct base..head."""
+        """A missing ancestor must not use a misleading endpoint comparison."""
 
         class Result:
             def __init__(self, returncode: int, stdout: str, stderr: str) -> None:
@@ -168,23 +171,22 @@ class TestDiffChangedFiles:
                 return Result(1, "", "")
             if command == ("git", "rev-parse", "--is-shallow-repository"):
                 return Result(0, "false\n", "")
-            if command == ("git", "diff", "--name-only", "origin/main..HEAD"):
-                return Result(0, "./scripts/tool.py\n", "")
             raise AssertionError(f"unexpected command: {command}")
 
         monkeypatch.setattr(changelog_guard.subprocess, "run", fake_run)
 
-        assert changelog_guard.diff_changed_files("main") == ("scripts/tool.py",)
+        with pytest.raises(RuntimeError, match="no common ancestor found"):
+            changelog_guard.diff_changed_files("main")
         assert calls == [
             ("git", "merge-base", "origin/main", "HEAD"),
             ("git", "rev-parse", "--is-shallow-repository"),
-            ("git", "diff", "--name-only", "origin/main..HEAD"),
         ]
 
-    def test_retries_fetch_for_shallow_history_before_diff_fallback(
-        self, monkeypatch: pytest.MonkeyPatch
+    @pytest.mark.parametrize("initial_status", [1, 128])
+    def test_retries_fetch_for_shallow_history(
+        self, monkeypatch: pytest.MonkeyPatch, initial_status: int
     ) -> None:
-        """A shallow clone should retry fetch/deepen before falling back."""
+        """A successful retry recovers even after an initial fatal status."""
 
         class Result:
             def __init__(self, returncode: int, stdout: str, stderr: str) -> None:
@@ -199,7 +201,7 @@ class TestDiffChangedFiles:
             calls.append(command)
             if command == ("git", "merge-base", "origin/main", "HEAD"):
                 if calls.count(command) == 1:
-                    return Result(1, "", "")
+                    return Result(initial_status, "", "")
                 return Result(0, "def456\n", "")
             if command == ("git", "rev-parse", "--is-shallow-repository"):
                 return Result(0, "true\n", "")
@@ -223,10 +225,10 @@ class TestDiffChangedFiles:
             ("git", "diff", "--name-only", "def456..HEAD"),
         ]
 
-    def test_raises_with_distinct_merge_base_and_diff_failures(
+    def test_raises_when_fetch_fails(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Failure messaging should distinguish merge-base and fallback diff errors."""
+        """A failed deepen cannot be hidden by a successful endpoint diff."""
 
         class Result:
             def __init__(self, returncode: int, stdout: str, stderr: str) -> None:
@@ -242,22 +244,98 @@ class TestDiffChangedFiles:
                 return Result(0, "true\n", "")
             if command == ("git", "fetch", "--no-tags", "--deepen=200", "origin", "main"):
                 return Result(1, "", "fatal: could not deepen history")
-            if command == ("git", "diff", "--name-only", "origin/main..HEAD"):
-                return Result(1, "", "fatal: bad revision 'origin/main..HEAD'")
             raise AssertionError(f"unexpected command: {command}")
 
         monkeypatch.setattr(changelog_guard.subprocess, "run", fake_run)
 
         with pytest.raises(
             RuntimeError,
-            match=(
-                r"git merge-base origin/main HEAD failed: fatal: no merge base; "
-                r"git fetch --no-tags --deepen=200 origin main failed: fatal: could not deepen history; "
-                r"fallback git diff --name-only origin/main\.\.HEAD failed: "
-                r"fatal: bad revision 'origin/main\.\.HEAD'"
-            ),
+            match=r"git fetch --no-tags --deepen=200 origin main failed: fatal: could not deepen history",
         ):
             changelog_guard.diff_changed_files("main")
+
+    @pytest.mark.parametrize(
+        "status,stdout,stderr", [(128, "", "fatal: not a repository"), (0, "unknown\n", "")]
+    )
+    def test_raises_when_shallow_status_cannot_be_determined(
+        self, monkeypatch: pytest.MonkeyPatch, status: int, stdout: str, stderr: str
+    ) -> None:
+        def fake_run(*args, **kwargs):  # type: ignore[no-untyped-def]
+            command = tuple(args[0])
+            if command[1] == "merge-base":
+                return subprocess.CompletedProcess(command, 1, "", "")
+            if command[1] == "rev-parse":
+                return subprocess.CompletedProcess(command, status, stdout, stderr)
+            raise AssertionError(f"unexpected command: {command}")
+
+        monkeypatch.setattr(changelog_guard.subprocess, "run", fake_run)
+        with pytest.raises(RuntimeError, match="git rev-parse --is-shallow-repository failed"):
+            changelog_guard.diff_changed_files("main")
+
+    @pytest.mark.parametrize(
+        "initial_status,retry_status", [(1, 1), (1, 128), (128, 1), (128, 128)]
+    )
+    def test_raises_when_shallow_retry_cannot_find_merge_base(
+        self, monkeypatch: pytest.MonkeyPatch, initial_status: int, retry_status: int
+    ) -> None:
+        """Neither missing ancestry nor fatal retry errors permit an endpoint diff."""
+        calls: list[tuple[str, ...]] = []
+
+        def fake_run(*args, **kwargs):  # type: ignore[no-untyped-def]
+            command = tuple(args[0])
+            calls.append(command)
+            if command == ("git", "merge-base", "origin/main", "HEAD"):
+                status = initial_status if calls.count(command) == 1 else retry_status
+                return subprocess.CompletedProcess(command, status, "", "fatal retry" if status == 128 else "")
+            if command == ("git", "rev-parse", "--is-shallow-repository"):
+                return subprocess.CompletedProcess(command, 0, "true\n", "")
+            if command == ("git", "fetch", "--no-tags", "--deepen=200", "origin", "main"):
+                return subprocess.CompletedProcess(command, 0, "", "")
+            raise AssertionError(f"unexpected command: {command}")
+
+        monkeypatch.setattr(changelog_guard.subprocess, "run", fake_run)
+        with pytest.raises(RuntimeError, match="fatal retry" if retry_status == 128 else "no common ancestor"):
+            changelog_guard.diff_changed_files("main")
+
+    def test_shallow_divergence_does_not_count_base_only_changelog(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Use real Git trees to show why endpoint comparison is not PR evidence."""
+        def git(*args: str) -> str:
+            return subprocess.run(
+                ["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True
+            ).stdout.strip()
+
+        git("init", "-q")
+        git("config", "user.email", "test@example.invalid")
+        git("config", "user.name", "Test")
+        (tmp_path / "CHANGELOG.txt").write_text("initial\n")
+        git("add", ".")
+        git("commit", "-qm", "initial")
+        git("branch", "feature")
+        (tmp_path / "CHANGELOG.txt").write_text("base only\n")
+        git("commit", "-qam", "base changelog")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        git("checkout", "-q", "feature")
+        (tmp_path / "scripts").mkdir()
+        (tmp_path / "scripts" / "tool.py").write_text("pass\n")
+        git("add", ".")
+        git("commit", "-qm", "feature without changelog")
+        (tmp_path / ".git" / "shallow").write_text(git("rev-parse", "HEAD") + "\n")
+        assert set(git("diff", "--name-only", "origin/main..HEAD").splitlines()) == {
+            "CHANGELOG.txt", "scripts/tool.py"
+        }
+
+        real_run = subprocess.run
+
+        def run_without_deepening(*args, **kwargs):  # type: ignore[no-untyped-def]
+            if args[0][:2] == ["git", "fetch"]:
+                return subprocess.CompletedProcess(args[0], 0, "", "")
+            return real_run(*args, **kwargs)
+
+        monkeypatch.setattr(changelog_guard.subprocess, "run", run_without_deepening)
+        with pytest.raises(RuntimeError, match="no common ancestor found"):
+            changelog_guard.main(["--base-ref", "main", "--repo-root", str(tmp_path)])
 
 
 class TestMain:
