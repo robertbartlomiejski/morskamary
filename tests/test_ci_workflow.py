@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -78,10 +79,13 @@ def test_ci_retains_coverage_xml_independently_of_codecov() -> None:
     artifact = next(
         step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@")
     )
+    validation = next(step for step in steps if step["name"] == "Validate coverage paths")
     codecov = next(
         step for step in steps if step.get("uses", "").startswith("codecov/codecov-action@")
     )
-    assert steps.index(test_step) < steps.index(artifact) < steps.index(codecov)
+    assert steps.index(test_step) < steps.index(validation) < steps.index(artifact)
+    assert steps.index(artifact) < steps.index(codecov)
+    assert validation["if"] == "matrix.python-version == '3.11'"
     assert artifact["if"] == "matrix.python-version == '3.11'"
     assert artifact["with"]["path"] == "coverage.xml"
     assert artifact["with"]["if-no-files-found"] == "error"
@@ -89,6 +93,34 @@ def test_ci_retains_coverage_xml_independently_of_codecov() -> None:
         "coverage-python-3.11-${{ github.sha }}-"
         "${{ github.run_id }}-${{ github.run_attempt }}"
     )
+
+
+@pytest.mark.parametrize(
+    ("source", "filename", "expected"),
+    [
+        ("src", "module.py", 0),
+        ("", "src/module.py", 0),
+        ("/home/runner/work", "module.py", 1),
+        ("src", "/home/runner/work/module.py", 1),
+        (r"C:\runner\work", "module.py", 1),
+        ("src", r"C:\runner\work\module.py", 1),
+        (r"\\server\share", "module.py", 1),
+        ("src", r"\\server\share\module.py", 1),
+    ],
+)
+def test_ci_coverage_path_validation(
+    tmp_path: Path, source: str, filename: str, expected: int
+) -> None:
+    root = ET.Element("coverage")
+    ET.SubElement(ET.SubElement(root, "sources"), "source").text = source
+    ET.SubElement(root, "class", filename=filename)
+    ET.ElementTree(root).write(tmp_path / "coverage.xml", encoding="utf-8")
+    steps = CI_WORKFLOW["jobs"]["test-suite"]["steps"]
+    validation = next(step for step in steps if step["name"] == "Validate coverage paths")
+    completed = subprocess.run(
+        ["bash", "-e", "-c", validation["run"]], cwd=tmp_path, capture_output=True
+    )
+    assert completed.returncode == expected
 
 
 def test_black_dependency_scopes_require_patched_version() -> None:

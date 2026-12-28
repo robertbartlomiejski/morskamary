@@ -330,6 +330,25 @@ jobs:
         run: |
           python -m pytest tests/ -v --cov --cov-report=term-missing --cov-report=xml
 
+      - name: Validate coverage paths
+        if: matrix.python-version == '3.11'
+        run: |
+          python - <<'PY'
+          from pathlib import PurePosixPath, PureWindowsPath
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("coverage.xml").getroot()
+          paths = [element.text or "" for element in root.findall(".//source")]
+          paths.extend(element.get("filename", "") for element in root.findall(".//class"))
+          if any(
+              PurePosixPath(path.strip()).is_absolute()
+              or PureWindowsPath(path.strip()).root
+              for path in paths
+          ):
+              raise SystemExit("[ERROR] Coverage XML contains an absolute path")
+          print("[OK] Coverage XML paths are relative")
+          PY
+
       - name: Retain coverage report in GitHub Actions
         if: matrix.python-version == '3.11'
         uses: actions/upload-artifact@v4
