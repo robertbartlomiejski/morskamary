@@ -33,6 +33,10 @@ and access to `python:3.12`. Run it explicitly with
 The IKS deployment workflow accepts an optional `IBM_CLOUD_RESOURCE_GROUP`
 repository variable. Set it to `default` if login must target that group;
 leave it unset to omit the resource-group login argument.
+The deployment rejects VPC and unverified infrastructure types because IKS
+VPC load balancers do not support `loadBalancerSourceRanges`. This guard does
+not restrict direct Classic worker NodePort access; that requires an approved
+worker firewall or pre-DNAT policy and separate enforcement verification.
 
 ## PR-190 live cumulative pipeline scope
 

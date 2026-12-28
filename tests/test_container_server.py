@@ -121,6 +121,15 @@ def test_ibm_deployment_rejects_stale_ci(
                 "fi\n"
                 'printf "%s\\n" "$*" >> "$CALL_LOG"\n'
             )
+        elif name == "ibmcloud":
+            content = (
+                '#!/bin/sh\n'
+                'if [ "$1 $2 $3" = "ks cluster get" ]; then\n'
+                '  printf \'{"provider":"classic"}\\n\'\n'
+                '  exit 0\n'
+                'fi\n'
+                'printf "%s\\n" "$*" >> "$CALL_LOG"\n'
+            )
         else:
             content = '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n'
         command.write_text(content, encoding="utf-8")
@@ -359,6 +368,62 @@ def test_ibm_preflight_rejects_unsafe_deployment_configuration(
     )
     assert result.returncode != 0
     assert not calls.exists()
+
+
+@pytest.mark.parametrize(
+    "cluster_response,cloud_status",
+    [
+        ('{"provider":"vpc-gen2"}', 0),
+        ('{"provider":"vpc-classic"}', 0),
+        ('{"provider":"satellite"}', 0),
+        ('{}', 0),
+        ('{"provider":null}', 0),
+        ('{"provider":"vpc-gen2"}\n{"provider":"classic"}', 0),
+        ('not-json', 0),
+        ('{"provider":"classic"}', 1),
+    ],
+)
+def test_ibm_deploy_rejects_unverified_infrastructure(
+    tmp_path: Path, cluster_response: str, cloud_status: int
+) -> None:
+    if not shutil.which("jq"):
+        pytest.skip("jq is required for cluster provider validation")
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/ibm.yml").read_text(encoding="utf-8")
+    )
+    script = next(
+        step["run"]
+        for step in workflow["jobs"]["setup-build-publish-deploy"]["steps"]
+        if step["name"] == "Deploy to IKS"
+    )
+    cloud = tmp_path / "ibmcloud"
+    cloud.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$CLUSTER_RESPONSE"\nexit "$CLOUD_STATUS"\n',
+        encoding="utf-8",
+    )
+    cloud.chmod(0o755)
+    kubectl = tmp_path / "kubectl"
+    kubectl.write_text('#!/bin/sh\ntouch "$CALL_LOG"\n', encoding="utf-8")
+    kubectl.chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "IKS_CLUSTER": "fixture",
+        "IKS_ALLOWED_CIDRS_JSON": '["203.0.113.0/24"]',
+        "CLUSTER_RESPONSE": cluster_response,
+        "CLOUD_STATUS": str(cloud_status),
+        "CALL_LOG": str(tmp_path / "kubectl-called"),
+    }
+    result = subprocess.run(
+        ["bash", "-c", script],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert not (tmp_path / "kubectl-called").exists()
 
 
 @pytest.mark.parametrize(

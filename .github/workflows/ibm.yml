@@ -211,6 +211,11 @@ jobs:
         ):
             fail("must not cover an entire IP address family")
         ' <<< "$IKS_ALLOWED_CIDRS_JSON"
+        if ! ibmcloud ks cluster get --cluster "$IKS_CLUSTER" --output json \
+          | jq -s -e 'length == 1 and (.[0] | type == "object" and .provider == "classic")' > /dev/null; then
+          echo "[ERROR] Only verified Classic clusters support this load balancer configuration"
+          exit 1
+        fi
         ibmcloud ks cluster config --cluster "$IKS_CLUSTER"
         kubectl config current-context
         jq -n \

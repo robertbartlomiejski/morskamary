@@ -1,3 +1,12 @@
+2026-12-28
+Change type security
+Scope IBM deployment infrastructure validation
+Files affected .github/workflows/ibm.yml tests/test_container_server.py README.md CHANGELOG.txt
+Summary Reject VPC and unverified infrastructure before creating the load balancer.
+Reason IKS VPC load balancers do not support the configured source-range field.
+Impact Classic NodePort restrictions and live IBM enforcement remain unverified; existing services are not changed.
+Quality checks Targeted workflow regression checks are reported separately.
+
 2026-12-26
 Change type fix
 Scope IBM deployment queue and ingress wait
