@@ -3249,10 +3249,28 @@ def test_publication_packaging_uses_bound_protocol_over_configured_fallback(tmp_
         manifest.pop("protocol_binding", None)
     manifest_path.write_text(json.dumps(manifest))
     _rewrite_checksums(db)
-    _REPORT.build_html_report(database_dir=db, reports_dir=reports, generated_at="2026-07-10T00:00:00+00:00")
+    _REPORT.build_html_report(database_dir=db, reports_dir=reports, generated_at="2026-07-10T00:00:00+00:00",
+                              protocol_path=db.parent / "protocol.yml")
     out = tmp_path / "package.zip"
     assert _build_fixture_package(db, reports, out) == 0
     with zipfile.ZipFile(out) as archive:
         assert archive.read("statistics/publication/live_query_protocol.yml") == retained.read_bytes()
         model = json.loads(archive.read("statistics/publication/publication_tables.json"))
         assert model["protocol_sha256"] == hashlib.sha256(retained.read_bytes()).hexdigest()
+
+
+def test_report_cli_forwards_protocol_fallback_to_package(tmp_path: Path) -> None:
+    db, reports = tmp_path / "db", tmp_path / "reports"
+    _write_min_bundle(db, reports)
+    protocol = tmp_path / "protocol.yml"
+    protocol.write_bytes(protocol.read_bytes() + b"\n# configured fallback\n")
+    assert _REPORT.main(["--database-dir", str(db), "--output-dir", str(reports),
+                         "--formats", "html", "--protocol-path", str(protocol)]) == 0
+    model = json.loads((reports / "publication_tables.json").read_text())
+    assert model["protocol_sha256"] == hashlib.sha256(protocol.read_bytes()).hexdigest()
+    out = tmp_path / "package.zip"
+    assert _build_fixture_package(db, reports, out) == 0
+    with zipfile.ZipFile(out) as archive:
+        assert archive.read("statistics/publication/live_query_protocol.yml") == protocol.read_bytes()
+        packaged = json.loads(archive.read("statistics/publication/publication_tables.json"))
+        assert packaged["protocol_sha256"] == hashlib.sha256(protocol.read_bytes()).hexdigest()

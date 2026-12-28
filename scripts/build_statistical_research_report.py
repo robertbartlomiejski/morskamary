@@ -212,9 +212,10 @@ def build_html_report(
     database_dir: Path,
     reports_dir: Path,
     generated_at: str,
+    protocol_path: Optional[Path] = None,
 ) -> Path:
     """Render retained research results and the shared publication-table projections."""
-    publication_model = build_publication_tables(database_dir)
+    publication_model = build_publication_tables(database_dir, protocol_path)
     evidence = _load_csv(database_dir / "evidence_records.csv")
     signals = _load_csv(database_dir / "competence_demand_signals.csv")
     demands = _load_csv(database_dir / "derived_competence_demands.csv")
@@ -823,6 +824,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--database-dir", default="outputs/cumulative_database")
     parser.add_argument("--output-dir", default="reports")
+    parser.add_argument("--protocol-path", type=Path, default=None,
+                        help="Fallback protocol when no retained protocol is available.")
     parser.add_argument(
         "--formats",
         default="html,pdf",
@@ -863,6 +866,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         database_dir=database_dir,
         reports_dir=reports_dir,
         generated_at=generated_at,
+        protocol_path=args.protocol_path,
     )
     audit_path = build_methodological_audit(
         database_dir=database_dir,

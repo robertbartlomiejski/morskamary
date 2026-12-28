@@ -1,3 +1,8 @@
+2026-12-28 — MOR-21 publication review safeguards
+- Apply canonical-label guards and require schema-v2 axis display codes.
+- Forward the report protocol fallback while preserving retained precedence.
+- Add negative controls and report-to-package integration coverage.
+
 2026-12-26 — MOR-21 snapshot and fragment context integrity
 - Reject missing or inconsistent snapshot identifiers before publication.
 - Validate fragment offsets, context slices and retained surface hashes.

@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 import yaml  # type: ignore[import-untyped]
 
 from .schema_v2_identity import decision_content_hash_matches, normalize_canonical_label
+from .cumulative_scientific_database import canonical_label_is_allowed
 
 VERSION = "1.0.0"
 AXES = {"MARINE": "M", "MARITIME": "T", "OCEANIC": "O", "HYDRONIZATION": "H"}
@@ -400,6 +401,7 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
         }
         return reviewed_evidence == decision_evidence_ids(decision)
 
+    evidence_by_id = {r.get("evidence_id", ""): r for r in rows.get("evidence_records", [])}
     accepted_canonical = set()
     for r in rows.get("canonical_competences", []):
         candidate = candidates.get(r.get("source_candidate_id", ""), {})
@@ -407,12 +409,14 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
         reviewed_evidence = decision_evidence_ids(decision)
         candidate_evidence = str(candidate.get("evidence_id", "")).strip()
         preferred_label = r.get("preferred_label", "").strip()
+        source_title = evidence_by_id.get(candidate_evidence, {}).get("canonical_title", "")
+        label_allowed, _ = canonical_label_is_allowed(preferred_label, retained_source_titles=(source_title,))
         if (r.get("validation_status") == "accepted" and r.get("provenance_guard_status") == "passed"
                 and not problems["validation_decisions"] and decision.get("decision_status") == "accepted"
                 and decision.get("target_candidate_id") == r.get("source_candidate_id")
                 and decision_snapshot_is_valid(decision, candidate)
                 and candidate_evidence and reviewed_evidence == {candidate_evidence}
-                and preferred_label
+                and preferred_label and label_allowed
                 and normalize_canonical_label(preferred_label).lower()
                 == normalize_canonical_label(decision.get("canonical_label")).lower()):
             accepted_canonical.add(r.get("canonical_competence_id"))
@@ -452,7 +456,9 @@ def build_publication_tables(database_dir: Path, protocol_path: Optional[Path] =
     signal_table = "semantic_signals" if modern else "competence_demand_signals"
     evidence = {r["evidence_id"]: r for r in rows.get("evidence_records", []) if r.get("evidence_id")}
     signals = rows.get(signal_table, [])
-    complete_dimensions = all(f in headers.get(signal_table, []) for f in ("sector", "axis_group", "evidence_id"))
+    dimension_fields = ("sector", "axis_group", "evidence_id", "axis_code") if modern else (
+        "sector", "axis_group", "evidence_id")
+    complete_dimensions = all(f in headers.get(signal_table, []) for f in dimension_fields)
     missing_dimensions = sum(not r.get("sector", "").strip() or not r.get("axis_group", "").strip() for r in signals)
     invalid_dimensions = sum(bool(r.get("sector", "").strip()) and r["sector"] not in sectors or
                              bool(r.get("axis_group", "").strip()) and r["axis_group"] not in AXES or

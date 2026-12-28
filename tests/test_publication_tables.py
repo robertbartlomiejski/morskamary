@@ -532,13 +532,62 @@ def test_candidate_cannot_reassign_signal_to_another_existing_source(tmp_path):
     p = bundle(tmp_path)
     write_csv(p / 'evidence_fragments.csv', [{'fragment_id': 'f', 'evidence_id': 'e1'}])
     write_csv(p / 'semantic_signals.csv', [
-        {'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1', 'sector': 'blue_biotech', 'axis_group': 'MARINE'}])
+        {'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1', 'sector': 'blue_biotech',
+         'axis_group': 'MARINE', 'axis_code': 'M'}])
     write_csv(p / 'competence_candidates.csv', [
         {'candidate_id': 'c', 'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e2'}])
     m = build_publication_tables(p)
     assert metric(m, 'competence_candidates')['value'] is None
     assert 'invalid_relation:signal_id|fragment_id|evidence_id' in metric(m, 'competence_candidates')['reason']
     assert cell(m, 'ALL', 'ALL')['assignment_count'] == 1
+
+
+@pytest.mark.parametrize('label,title', [
+    ('Crossref: marine skill', 'Independent research'),
+    ('Marine navigation training', 'Marine navigation training'),
+    ('marine navigation training', 'Advanced marine navigation training methods'),
+])
+def test_invalid_canonical_label_suppresses_validated_counts(tmp_path, label, title):
+    p = bundle(tmp_path)
+    write_csv(p / 'evidence_records.csv', [{'evidence_id': 'e1', 'canonical_title': title}])
+    write_csv(p / 'evidence_fragments.csv', [{'fragment_id': 'f', 'evidence_id': 'e1'}])
+    write_csv(p / 'semantic_signals.csv', [
+        {'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1',
+         'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M'}])
+    write_csv(p / 'competence_candidates.csv', [
+        {'candidate_id': 'c', 'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1'}])
+    decision = {'validation_decision_id': 'd', 'target_candidate_id': 'c', 'decision_status': 'accepted',
+                'canonical_label': 'Marine skill', 'fragment_ids': 'f', 'evidence_ids': 'e1'}
+    canonical = {'canonical_competence_id': 'k', 'source_candidate_id': 'c', 'validation_decision_id': 'd',
+                 'validation_status': 'accepted', 'provenance_guard_status': 'passed', 'preferred_label': 'Marine skill'}
+    write_csv(p / 'validation_decisions.csv', [decision])
+    write_csv(p / 'canonical_competences.csv', [canonical])
+    write_csv(p / 'sector_competence_assignments.csv', [
+        {'assignment_id': 'a', 'canonical_competence_id': 'k', 'validation_decision_id': 'd',
+         'source_candidate_id': 'c', 'evidence_ids': 'e1', 'sector': 'blue_biotech',
+         'axis_group': 'MARINE', 'axis_code': 'M'}])
+    names = ('validated_canonical_competences', 'validated_sector_assignments')
+    assert [metric(build_publication_tables(p), n)['value'] for n in names] == [1, 1]
+    decision['canonical_label'] = label
+    canonical['preferred_label'] = label
+    write_csv(p / 'validation_decisions.csv', [decision])
+    write_csv(p / 'canonical_competences.csv', [canonical])
+    assert [metric(build_publication_tables(p), n)['value'] for n in names] == [None, None]
+
+
+def test_modern_signal_requires_axis_code_column(tmp_path):
+    p = bundle(tmp_path)
+    assert metric(build_publication_tables(p), 'screening_evidence_assignments')['value'] == 3
+    write_csv(p / 'evidence_fragments.csv', [{'fragment_id': 'f', 'evidence_id': 'e1'}])
+    signal = {'signal_id': 's', 'fragment_id': 'f', 'evidence_id': 'e1',
+              'sector': 'blue_biotech', 'axis_group': 'MARINE', 'axis_code': 'M'}
+    write_csv(p / 'semantic_signals.csv', [signal])
+    assert metric(build_publication_tables(p), 'screening_evidence_assignments')['value'] == 1
+    del signal['axis_code']
+    write_csv(p / 'semantic_signals.csv', [signal])
+    result = metric(build_publication_tables(p), 'screening_evidence_assignments')
+    assert result['value'] is None
+    assert 'dimension_columns_unavailable' in result['reason']
 
 
 def test_json_roundtrip_keeps_nonempty_sqlite_fact_columns(tmp_path):

@@ -66,6 +66,8 @@ numerator, denominator, eligible population, N definition, missing-N definition,
 exclusions, formula, source and snapshot run ID. Reconciliation records give the
 actual N/missing N, status and reason. Source hashes/version accompany the model.
 Missing or conflicting snapshot run IDs prevent publication model construction.
+The report CLI accepts `--protocol-path` as a fallback; a retained protocol
+takes precedence. Schema-v2 screening requires the axis name and display code.
 Count metrics have no percentage denominator (`not_applicable_count`).
 
 The primary table counts screening associations supported by retained semantic
@@ -104,7 +106,8 @@ surface hash must agree with the retained signal context. Invalid keys,
 orphan references, missing required join tables and join expansion suppress
 related counts, instead of silently dropping invalid source records. Canonical
 competence counts additionally require an active (not superseded) retained accepted decision and passed
-provenance flag. Every retained decision must match its content hash, and each
+provenance flag and must pass the canonical-label guard against the retained source title.
+Every retained decision must match its content hash, and each
 reviewed fragment must match its candidate's signal and evidence lineage. Review
 snapshots require matching nonempty fragment provenance and valid UTC timestamps,
 with retrieval no later than the decision. Missing or inconsistent review
