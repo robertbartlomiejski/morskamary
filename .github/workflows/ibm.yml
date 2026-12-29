@@ -3,7 +3,8 @@
 # To configure this workflow:
 #
 # 1. Ensure that your repository contains a Dockerfile
-# 2. Setup secrets in your repository by going to settings: Create ICR_NAMESPACE and IBM_CLOUD_API_KEY
+# 2. Store IBM_CLOUD_API_KEY only in the reviewer-protected production environment;
+#    remove any repository-level copy. Configure ICR_NAMESPACE as a secret.
 # 3. Configure the IKS_CLUSTER and IKS_ALLOWED_CIDRS_JSON repository variables
 # 4. Set IBM_CLOUD_RESOURCE_GROUP if access requires a specific resource group
 
@@ -151,10 +152,10 @@ jobs:
       run: |
         set -euo pipefail
         image="$REGISTRY_HOSTNAME/$ICR_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG"
-        docker run --detach --rm --name ibm-image-smoke -p 127.0.0.1:5001:5001 "$image"
         trap 'docker rm -f ibm-image-smoke >/dev/null 2>&1 || true' EXIT
+        docker run --detach --name ibm-image-smoke -p 127.0.0.1:5001:5001 "$image"
         for attempt in 1 2 3 4 5 6 7 8 9 10; do
-          if curl --fail --silent --show-error http://127.0.0.1:5001/health; then
+          if curl --fail --silent --show-error --max-time 2 http://127.0.0.1:5001/health; then
             exit 0
           fi
           sleep 1

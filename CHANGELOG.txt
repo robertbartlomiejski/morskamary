@@ -1,5 +1,14 @@
 2026-12-29
 Change type fix
+Scope IBM deployment secret guidance and image smoke diagnostics
+Files affected .github/workflows/ibm.yml .github/workflows/ci.yml tests/test_workflow_security.py CHANGELOG.txt
+Summary Document protected environment key storage and bound smoke requests while retaining failed container logs until cleanup.
+Reason Deployment credentials require an approval boundary and unresponsive or failed containers must fail with useful diagnostics.
+Impact Environment protection and secret location require administrator verification; no credentials or deployment settings were changed.
+Quality checks Targeted workflow regressions and local container verification are reported separately.
+
+2026-12-29
+Change type fix
 Scope IBM image publication and container header deadline
 Files affected .github/workflows/ibm.yml scripts/container_server.py tests/test_container_server.py tests/test_workflow_security.py CHANGELOG.txt
 Summary Smoke-test the built image before publication and synchronize header completion with deadline expiry.

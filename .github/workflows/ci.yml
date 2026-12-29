@@ -336,10 +336,10 @@ jobs:
           set -euo pipefail
           image="morskamary-container-smoke:${GITHUB_SHA}"
           docker build -t "$image" .
-          docker run --detach --rm --name morskamary-container-smoke -p 127.0.0.1:5001:5001 "$image"
           trap 'docker rm -f morskamary-container-smoke >/dev/null 2>&1 || true' EXIT
+          docker run --detach --name morskamary-container-smoke -p 127.0.0.1:5001:5001 "$image"
           for attempt in 1 2 3 4 5 6 7 8 9 10; do
-            if curl --fail --silent --show-error http://127.0.0.1:5001/health; then
+            if curl --fail --silent --show-error --max-time 2 http://127.0.0.1:5001/health; then
               exit 0
             fi
             sleep 1
