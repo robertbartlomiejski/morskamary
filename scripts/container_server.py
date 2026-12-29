@@ -11,6 +11,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 
+class _HeaderState:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.complete = False
+        self.expired = False
+
+
 class HealthHandler(BaseHTTPRequestHandler):
     """Return bounded JSON responses for health and root requests."""
 
@@ -21,16 +28,20 @@ class HealthHandler(BaseHTTPRequestHandler):
     def setup(self) -> None:
         super().setup()
         self.connection.settimeout(5)
-        self._headers_expired = False
-        self._header_timer: threading.Timer | None = None
 
     def handle_one_request(self) -> None:
+        state = _HeaderState()
+        self._header_state = state
+
         def expire_headers() -> None:
-            self._headers_expired = True
-            try:
-                self.connection.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+            with state.lock:
+                if state.complete:
+                    return
+                state.expired = True
+                try:
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
 
         self._header_timer = threading.Timer(self.header_timeout, expire_headers)
         self._header_timer.daemon = True
@@ -40,16 +51,21 @@ class HealthHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             return
         finally:
+            with state.lock:
+                state.complete = True
             self._header_timer.cancel()
 
     def parse_request(self) -> bool:
-        if self._headers_expired:
-            return False
+        state = self._header_state
+        with state.lock:
+            if state.expired:
+                return False
         parsed = super().parse_request()
-        if self._headers_expired:
-            return False
-        if self._header_timer is not None:
-            self._header_timer.cancel()
+        with state.lock:
+            if state.expired:
+                return False
+            state.complete = True
+        self._header_timer.cancel()
         return parsed
 
     def _send_json(self, status: int, payload: dict[str, str]) -> None:

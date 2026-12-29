@@ -1,3 +1,12 @@
+2026-12-29
+Change type fix
+Scope IBM image publication and container header deadline
+Files affected .github/workflows/ibm.yml scripts/container_server.py tests/test_container_server.py tests/test_workflow_security.py CHANGELOG.txt
+Summary Smoke-test the built image before publication and synchronize header completion with deadline expiry.
+Reason Deployment must not publish an untested build or terminate an accepted request due to a timer race.
+Impact IBM deployment and network enforcement remain unverified; scientific outputs are unchanged.
+Quality checks Targeted regression and repository validation are reported separately.
+
 2026-12-28
 Change type security
 Scope IBM deployment infrastructure validation

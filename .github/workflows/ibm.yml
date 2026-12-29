@@ -147,6 +147,21 @@ jobs:
           --build-arg GITHUB_SHA="${{ github.event.workflow_run.head_sha }}" \
           --build-arg GITHUB_REF="$GITHUB_REF" .
 
+    - name: Smoke test image before publication
+      run: |
+        set -euo pipefail
+        image="$REGISTRY_HOSTNAME/$ICR_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG"
+        docker run --detach --rm --name ibm-image-smoke -p 127.0.0.1:5001:5001 "$image"
+        trap 'docker rm -f ibm-image-smoke >/dev/null 2>&1 || true' EXIT
+        for attempt in 1 2 3 4 5 6 7 8 9 10; do
+          if curl --fail --silent --show-error http://127.0.0.1:5001/health; then
+            exit 0
+          fi
+          sleep 1
+        done
+        docker logs ibm-image-smoke
+        exit 1
+
     # Push the image to IBM Container Registry
     - name: Push the image to ICR
       env:

@@ -300,6 +300,60 @@ def test_ibm_workflow_is_sha_bound_and_serialized() -> None:
     assert "IBM_CLOUD_API_KEY" not in (workflow.get("env") or {})
 
 
+@pytest.mark.parametrize("run_status,health_status", [(0, 0), (0, 1), (1, 0)])
+def test_ibm_smoke_checks_built_image_before_push(
+    tmp_path: Path, run_status: int, health_status: int
+) -> None:
+    job = _load_workflows()["ibm"]["jobs"]["setup-build-publish-deploy"]
+    steps = job["steps"]
+    names = [step["name"] for step in steps]
+    assert names.index("Build with Docker") < names.index(
+        "Smoke test image before publication"
+    ) < names.index("Push the image to ICR")
+    smoke = next(step["run"] for step in steps if step["name"] == "Smoke test image before publication")
+    assert '"$REGISTRY_HOSTNAME"/"$ICR_NAMESPACE"/"$IMAGE_NAME":"$IMAGE_TAG"' in (
+        next(step["run"] for step in steps if step["name"] == "Build with Docker")
+    )
+    assert '"$REGISTRY_HOSTNAME"/"$ICR_NAMESPACE"/"$IMAGE_NAME":"$IMAGE_TAG"' in (
+        next(step["run"] for step in steps if step["name"] == "Push the image to ICR")
+    )
+    docker = tmp_path / "docker"
+    docker.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n'
+        'if [ "$1" = "run" ]; then exit "$RUN_STATUS"; fi\n',
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+    curl = tmp_path / "curl"
+    curl.write_text('#!/bin/sh\nexit "$HEALTH_STATUS"\n', encoding="utf-8")
+    curl.chmod(0o755)
+    sleep = tmp_path / "sleep"
+    sleep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    sleep.chmod(0o755)
+    calls = tmp_path / "calls"
+    result = subprocess.run(
+        ["bash", "-c", smoke],
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "REGISTRY_HOSTNAME": "registry.example",
+            "ICR_NAMESPACE": "fixture",
+            "IMAGE_NAME": "service",
+            "IMAGE_TAG": "tested",
+            "RUN_STATUS": str(run_status),
+            "HEALTH_STATUS": str(health_status),
+            "CALL_LOG": str(calls),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode == 0) == (run_status == health_status == 0)
+    recorded = calls.read_text(encoding="utf-8")
+    assert "registry.example/fixture/service:tested" in recorded
+    if run_status == 0:
+        assert "rm -f ibm-image-smoke" in recorded
+
+
 def test_ci_runs_compose_integration_explicitly() -> None:
     workflow = _load_workflows()["ci"]
     steps = workflow["jobs"]["test-suite"]["steps"]

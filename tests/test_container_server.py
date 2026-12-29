@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import shutil
 import signal
 import socket
@@ -11,7 +12,9 @@ import subprocess
 import sys
 import threading
 import time
-from http.server import ThreadingHTTPServer
+from contextlib import closing
+from http.client import HTTPConnection
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -633,6 +636,109 @@ def test_expired_headers_reject_late_completion(monkeypatch: pytest.MonkeyPatch)
         server.shutdown()
         thread.join(timeout=2)
         server.server_close()
+
+
+@pytest.fixture
+def started_header_timers(monkeypatch: pytest.MonkeyPatch):
+    timers: queue.Queue = queue.Queue()
+    all_timers = []
+
+    class StartedTimer:
+        def __init__(self, interval, callback):
+            self.callback = callback
+            self.release = threading.Event()
+            self.finished = threading.Event()
+            self.daemon = False
+            self.thread = threading.Thread(target=self._run, daemon=True)
+            all_timers.append(self)
+
+        def _run(self):
+            timers.put(self)
+            self.release.wait()
+            try:
+                self.callback()
+            finally:
+                self.finished.set()
+
+        def start(self):
+            self.thread.start()
+
+        def cancel(self):
+            pass
+
+        def fire(self):
+            self.release.set()
+            assert self.finished.wait(timeout=2)
+
+    monkeypatch.setattr(threading, "Timer", StartedTimer)
+    yield timers
+    for timer in all_timers:
+        timer.release.set()
+        timer.thread.join(timeout=2)
+
+
+def test_started_timer_cannot_close_completed_or_later_request(started_header_timers) -> None:
+    dispatched = []
+
+    class KeepAliveHandler(HealthHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_GET(self) -> None:
+            dispatched.append(self.path)
+            super().do_GET()
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), KeepAliveHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with closing(HTTPConnection(*server.server_address, timeout=2)) as client:
+            client.request("GET", "/health")
+            first_timer = started_header_timers.get(timeout=2)
+            response = client.getresponse()
+            assert response.status == 200
+            response.read()
+
+            second_timer = started_header_timers.get(timeout=2)
+            client.putrequest("GET", "/health")
+            client.putheader("X-Test", "pending")
+            first_timer.fire()
+            client.endheaders()
+            response = client.getresponse()
+            assert response.status == 200
+            response.read()
+
+            third_timer = started_header_timers.get(timeout=2)
+            second_timer.fire()
+            client.send(b"GET /health HTTP/1.1\r\nX-Slow: ")
+            third_timer.fire()
+            assert client.sock.recv(1) == b""
+        assert dispatched == ["/health", "/health"]
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+
+def test_started_timer_is_inert_after_request_exception(
+    monkeypatch: pytest.MonkeyPatch, started_header_timers
+) -> None:
+    class Connection:
+        def __init__(self) -> None:
+            self.shutdown_called = False
+
+        def shutdown(self, how: int) -> None:
+            self.shutdown_called = True
+
+    def fail_request(self) -> None:
+        raise ValueError("request failure")
+
+    monkeypatch.setattr(BaseHTTPRequestHandler, "handle_one_request", fail_request)
+    handler = HealthHandler.__new__(HealthHandler)
+    handler.connection = Connection()
+    with pytest.raises(ValueError, match="request failure"):
+        handler.handle_one_request()
+    started_header_timers.get(timeout=2).fire()
+    assert not handler.connection.shutdown_called
 
 
 def test_disconnect_before_response_does_not_raise() -> None:
