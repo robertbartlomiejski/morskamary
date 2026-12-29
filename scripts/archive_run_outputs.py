@@ -391,13 +391,10 @@ def _rewrite_csv_with_new_schema(
     downstream ``csv.DictReader`` consumers.
     """
     old_rows: list[dict[str, str]] = []
-    try:
-        with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle)
-            for row in reader:
-                old_rows.append(dict(row))
-    except OSError:
-        old_rows = []
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        for row in reader:
+            old_rows.append(dict(row))
 
     temporary_path = csv_path.with_suffix(csv_path.suffix + ".tmp")
     with temporary_path.open("w", encoding="utf-8", newline="") as handle:
