@@ -352,13 +352,14 @@ def _append_jsonl_index(
     run_id: str,
     archived_files: list[ArchivedFile],
     workflow_metadata: dict[str, Any],
+    archived_at: str,
 ) -> None:
     index_dir = archive_root / "_index"
     index_dir.mkdir(parents=True, exist_ok=True)
     index_path = index_dir / "runs_index.jsonl"
     summary = {
         "run_id": run_id,
-        "archived_at": _now_utc_iso(),
+        "archived_at": archived_at,
         "run_path": f"runs/{run_id}",
         "file_count": len(archived_files),
         "total_bytes": sum(item.size_bytes for item in archived_files),
@@ -391,10 +392,13 @@ def _rewrite_csv_with_new_schema(
     downstream ``csv.DictReader`` consumers.
     """
     old_rows: list[dict[str, str]] = []
-    with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        for row in reader:
-            old_rows.append(dict(row))
+    try:
+        with csv_path.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            for row in reader:
+                old_rows.append(dict(row))
+    except FileNotFoundError:
+        old_rows = []
 
     temporary_path = csv_path.with_suffix(csv_path.suffix + ".tmp")
     with temporary_path.open("w", encoding="utf-8", newline="") as handle:
@@ -631,6 +635,7 @@ def archive_run_outputs(
         run_id=resolved_run_id,
         archived_files=archived_files,
         workflow_metadata=workflow_metadata,
+        archived_at=timestamp_utc,
     )
     _append_csv_index(archive_root, manifest_payload)
 

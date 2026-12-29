@@ -26,6 +26,7 @@ references and GitHub hyperlinks.
 
 import csv
 import argparse
+import hashlib
 import html as _html_module
 import json
 import logging
@@ -37,7 +38,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import (
     Any,
     Dict,
@@ -94,7 +95,20 @@ DEFAULT_LIVE_RECORDS_JSON = (
 )
 CUMULATIVE_QMBD_RECORDS_FILENAME = "cumulative_qmbd_records.json"
 REPO_GITHUB_BASE = "https://github.com/robertbartlomiejski/morskamary/blob/main"
+_REDACTED_OUT_OF_TREE_PATH = "[redacted-out-of-tree-path]"
 _AXIS_CLASSIFIER = AxisClassifier()
+
+# Whitelist of uncertainty typology values produced by AxisClassifier.classify_context().
+# Only these values are allowed in the UNCLASSIFIED_REVIEW_REQUIRED__{typology} label.
+# Any unknown typology is silently collapsed to the base UNCLASSIFIED_REVIEW_REQUIRED label.
+_KNOWN_UNCERTAINTY_TYPOLOGIES: frozenset[str] = frozenset(
+    {
+        "no_signal",
+        "ambiguous_context",
+        "cross_axis_mediator",
+        "boundary_threshold",
+    }
+)
 
 # 12 blue economy sectors (canonical names matching the CSV headers)
 SECTORS: List[str] = [
@@ -184,12 +198,39 @@ class CompetenceSource:
     year: str = ""
     paper_title: str = ""
     doi: str = ""
+    # Original untruncated field used by the lexical coverage screen.
+    source_text: str = ""
+    source_text_scope: str = ""
+    record_locator: Dict[str, Any] = field(default_factory=dict)
+    physical_line: int = 0
 
     @property
     def github_url(self) -> str:
-        """Return GitHub hyperlink to the source file/row"""
-        encoded = self.file.replace(" ", "%20")
-        return f"{REPO_GITHUB_BASE}/{encoded}#L{self.row}"
+        """Link to the file unless a physical line was explicitly established."""
+        if not self.file or self.file == _REDACTED_OUT_OF_TREE_PATH:
+            return ""
+        encoded = quote(self.file, safe="/")
+        anchor = (
+            f"#L{self.physical_line}"
+            if type(self.physical_line) is int and self.physical_line > 0 else ""
+        )
+        return f"{REPO_GITHUB_BASE}/{encoded}{anchor}"
+
+
+def _repo_relative_posix_or_redacted(path_like: str | Path) -> str:
+    """Return a repository-relative POSIX path or redact out-of-tree locations."""
+    raw_path = str(path_like).strip()
+    path = Path(raw_path)
+    if PureWindowsPath(raw_path).is_absolute() and not path.is_absolute():
+        return _REDACTED_OUT_OF_TREE_PATH
+    try:
+        resolved = path.resolve(strict=False)
+    except OSError:
+        return _REDACTED_OUT_OF_TREE_PATH
+    try:
+        return resolved.relative_to(REPO_ROOT.resolve()).as_posix()
+    except ValueError:
+        return _REDACTED_OUT_OF_TREE_PATH
 
 
 @dataclass
@@ -222,6 +263,9 @@ class Competence:
                 "year": self.source.year,
                 "paper_title": self.source.paper_title,
                 "doi": self.source.doi,
+                "source_text": self.source.source_text,
+                "source_text_scope": self.source.source_text_scope,
+                "record_locator": self.source.record_locator,
                 "github_url": self.source.github_url,
             },
         }
@@ -313,6 +357,15 @@ def _classify_sentence_contexts(
             if axis_name in TMBDAxis.__members__ and has_supported_evidence
             else "UNCLASSIFIED_REVIEW_REQUIRED"
         )
+        typology = str(axis_payload.get("uncertainty_typology", "")).strip()
+        if (
+            classification_name == "UNCLASSIFIED_REVIEW_REQUIRED"
+            and typology in _KNOWN_UNCERTAINTY_TYPOLOGIES
+        ):
+            classification_name = (
+                "UNCLASSIFIED_REVIEW_REQUIRED"
+                f"__{typology.upper()}"
+            )
         classifications.append(
             {
                 "classification": classification_name,
@@ -331,6 +384,8 @@ def _classify_sentence_contexts(
 
 def _sentence_classification_counts_as_evidence(item: Dict[str, Any]) -> bool:
     """Return True when a sentence-level classification contains positive axis evidence."""
+    if str(item.get("manual_review_status", "")).strip() == "review_required":
+        return False
     matched_keywords = item.get("matched_keywords", [])
     if isinstance(matched_keywords, list) and any(
         isinstance(keyword, str) and keyword.strip() for keyword in matched_keywords
@@ -507,6 +562,10 @@ def _build_cumulative_run_metadata(
 ) -> Dict[str, Any]:
     """Build explicit metadata for cumulative ledger provenance and recovery state."""
     static_recovery_reason = os.getenv(_STATIC_RECOVERY_REASON_ENV, "").strip()
+    if static_recovery_enabled and not static_recovery_reason:
+        raise ValueError(
+            "STATIC_RECOVERY_REASON must be set when ALLOW_STATIC_RECOVERY_MODE=true"
+        )
     warning_message = (
         "STATIC recovery mode active: deterministic recovery artifacts only; "
         "not cumulative live evidence."
@@ -522,6 +581,7 @@ def _build_cumulative_run_metadata(
         "allow_static_recovery_mode_env": _ALLOW_STATIC_RECOVERY_ENV,
         "provider_set": os.getenv("REQUESTED_PROVIDERS", "").strip(),
         "github_run_id": os.getenv("GITHUB_RUN_ID", "").strip(),
+        "github_run_attempt": os.getenv("GITHUB_RUN_ATTEMPT", "").strip(),
         "commit_sha": os.getenv("GITHUB_SHA", "").strip() or _get_git_head_sha(),
         "timestamp_utc": _now_utc_iso(),
         "warnings": [warning_message] if static_recovery_enabled else [],
@@ -531,6 +591,32 @@ def _build_cumulative_run_metadata(
             "Static recovery mode explicitly enabled; no reason supplied."
         )
     return metadata
+
+
+def _default_non_publication_run_id(analysis_mode: str) -> str:
+    """Return an explicit non-publication fallback run identifier."""
+    normalized_mode = str(analysis_mode or "").strip().lower()
+    if normalized_mode == "static":
+        return "local-static-recovery"
+    if normalized_mode == "live-enriched":
+        return "local-live-unpublished"
+    return "local-unpublished"
+
+
+def _canonical_public_run_id(
+    *,
+    analysis_mode: str,
+    github_run_id: str,
+    github_run_attempt: str,
+) -> str:
+    """Return the publication-grade run identifier for generated artifacts."""
+    normalized_run_id = str(github_run_id).strip()
+    normalized_attempt = str(github_run_attempt).strip()
+    if normalized_run_id and normalized_attempt:
+        return f"{normalized_run_id}-{normalized_attempt}"
+    if normalized_run_id:
+        return normalized_run_id
+    return _default_non_publication_run_id(analysis_mode)
 
 
 def _serialize_subject_terms(subject_terms: Any) -> str:
@@ -636,6 +722,12 @@ def load_baseline_competences() -> List[Competence]:
             source = CompetenceSource(
                 file=rel_path,
                 row=row_num,
+                source_text=comp_name,
+                source_text_scope="baseline_name",
+                record_locator={
+                    "kind": "csv_record", "record_number": row_num,
+                    "column_number": 3,
+                },
             )
             safe_id = re.sub(r"[^a-z0-9]", "_", comp_id.lower())
             competences.append(
@@ -993,6 +1085,38 @@ def _infer_live_record_sectors(text: str, axis: TMBDAxis) -> List[str]:
     return list(selected_sectors)
 
 
+def _select_literature_theme_for_axis(
+    text: str,
+    *,
+    detected_axis: TMBDAxis,
+    axis_themes: Sequence[tuple[str, str]],
+) -> tuple[str, str] | None:
+    """Choose the closest literature theme without leaking across axis pools.
+
+    If the detected axis has no theme pool or no token-overlap match, return None so
+    the caller can preserve cross-sector scope instead of forcing an arbitrary
+    narrow theme assignment from another axis.
+    """
+    axis_local_themes = [(ax, nm) for ax, nm in axis_themes if ax == detected_axis.name]
+    if not axis_local_themes:
+        return None
+
+    text_tokens = set(_TOKEN_PATTERN.findall(text.lower()))
+    best_theme: tuple[str, str] | None = None
+    best_score = 0
+    for axis_name, theme_name in axis_local_themes:
+        theme_tokens = set(_TOKEN_PATTERN.findall(theme_name.lower()))
+        score = len(text_tokens & theme_tokens)
+        if score > best_score:
+            best_score = score
+            best_theme = (axis_name, theme_name)
+
+    if best_theme is not None:
+        return best_theme
+
+    return None
+
+
 def _extract_live_sentence_classifications(
     row: Dict[str, object],
 ) -> List[Dict[str, object]]:
@@ -1154,15 +1278,18 @@ def extract_literature_competences() -> List[Competence]:
                     sentence_analysis, default_axis=default_axis
                 )
 
-                # Pick the closest theme cluster from the pool for this axis
-                candidate_themes = [
-                    (ax, nm) for ax, nm in axis_themes if ax == detected_axis.name
-                ]
-                if not candidate_themes:
-                    candidate_themes = axis_themes  # fallback: any theme
-
-                # Assign theme deterministically using row index as cycle offset
-                ax_name, theme_name = candidate_themes[row_idx % len(candidate_themes)]
+                theme_selection = _select_literature_theme_for_axis(
+                    combined_text,
+                    detected_axis=detected_axis,
+                    axis_themes=axis_themes,
+                )
+                if theme_selection is None:
+                    ax_name = detected_axis.name
+                    theme_name = f"{detected_axis.name.title()} literature context"
+                    sectors = SECTORS
+                else:
+                    ax_name, theme_name = theme_selection
+                    sectors = _THEME_SECTORS.get(theme_name, SECTORS)
                 axis = _axis_from_name(ax_name, default_axis=detected_axis)
 
                 # Competence name: theme cluster + paper title excerpt (unique per paper)
@@ -1176,6 +1303,12 @@ def extract_literature_competences() -> List[Competence]:
                     year=year,
                     paper_title=title[:120],
                     doi=doi,
+                    source_text=title,
+                    source_text_scope="title",
+                    record_locator={
+                        "kind": "csv_record", "record_number": row_idx,
+                        "field": "Paper Title",
+                    },
                 )
 
                 # ID is unique per paper (theme_key + row index)
@@ -1199,7 +1332,7 @@ def extract_literature_competences() -> List[Competence]:
                             "literature",
                             theme_name[:30],
                         ],
-                        sectors=_THEME_SECTORS.get(theme_name, SECTORS),
+                        sectors=sectors,
                     )
                 )
                 file_count += 1
@@ -1250,11 +1383,7 @@ def extract_live_records_competences(
 
     seen_titles: Set[str] = set(known_titles or set())
     competences: List[Competence] = []
-    try:
-        rel_path = live_records_path.relative_to(REPO_ROOT).as_posix()
-    except ValueError:
-        # Custom paths may live outside REPO_ROOT; keep source metadata usable.
-        rel_path = live_records_path.resolve().as_posix()
+    rel_path = _repo_relative_posix_or_redacted(live_records_path)
 
     canonical_by_norm = {
         re.sub(r"[^a-z0-9]+", " ", sec.lower()).strip(): sec for sec in SECTORS
@@ -1321,6 +1450,12 @@ def extract_live_records_competences(
             year=year,
             paper_title=title[:120],
             doi=doi,
+            source_text=title,
+            source_text_scope="title",
+            record_locator={
+                "kind": "json_array_item", "array_index": idx - 2,
+                "field": "title",
+            },
         )
         comp_id = f"lit_live_{_slugify(provider)}_{idx:05d}"
         confidence_text = (
@@ -1494,8 +1629,11 @@ def _competence_to_gap_evidence(
     src = comp.source
     year = getattr(src, "year", "") or ""
     doi = getattr(src, "doi", "") or ""
+    # Kept for display compatibility only; matching uses explicit source_text.
     paper_title = getattr(src, "paper_title", "") or comp.name
     source_file = getattr(src, "file", "") or ""
+    if source_file and Path(source_file).is_absolute():
+        source_file = _repo_relative_posix_or_redacted(source_file)
     source_row = getattr(src, "row", 0) or 0
 
     # Attempt to parse confidence_score from description text
@@ -1535,6 +1673,13 @@ def _competence_to_gap_evidence(
         confidence_score=effective_cs,
         overlap_status="demand_only",  # updated later by compute_gap_model
         supporting_providers=supporting,
+        source_text=src.source_text,
+        source_text_scope=src.source_text_scope,
+        source_record_locator=dict(src.record_locator),
+        source_text_sha256=(
+            hashlib.sha256(src.source_text.encode("utf-8")).hexdigest()
+            if src.source_text else ""
+        ),
     )
 
 
@@ -1564,9 +1709,9 @@ def _collect_supply_from_credentials_db(
     except Exception:
         return supply
     source_file = (
-        db_path.relative_to(REPO_ROOT).as_posix()
-        if db_path.is_absolute() and db_path.is_relative_to(REPO_ROOT)
-        else str(db_path)
+        _repo_relative_posix_or_redacted(db_path)
+        if db_path.is_absolute()
+        else str(db_path).replace("\\", "/")
     )
     for cred in data.get("credentials", []):
         sector = cred.get("sector", "")
@@ -1655,9 +1800,9 @@ def _collect_supply_from_microcredentials_csv(
         import csv as csv_mod
 
         source_file = (
-            csv_path.relative_to(REPO_ROOT).as_posix()
-            if csv_path.is_absolute() and csv_path.is_relative_to(REPO_ROOT)
-            else str(csv_path)
+            _repo_relative_posix_or_redacted(csv_path)
+            if csv_path.is_absolute()
+            else str(csv_path).replace("\\", "/")
         )
         with open(csv_path, newline="", encoding="utf-8-sig") as fh:
             reader = csv_mod.reader(fh)
@@ -1730,6 +1875,15 @@ def _collect_supply_from_microcredentials_csv(
                         confidence_score=0.85,
                         overlap_status="supply_only",
                         supporting_providers=[],
+                        source_text=part,
+                        source_text_scope="parsed_curriculum_fragment",
+                        source_text_sha256=hashlib.sha256(part.encode("utf-8")).hexdigest(),
+                        source_column=col_idx + 1,
+                        source_fragment_index=part_idx,
+                        source_record_locator={
+                            "kind": "csv_record_fragment", "record_number": row_idx,
+                            "column_number": col_idx + 1, "fragment_index": part_idx,
+                        },
                     )
                     supply.setdefault(sector, []).append(evidence)
     except Exception as exc:
@@ -1925,6 +2079,8 @@ def export_gaps_detailed_json(
         "metadata": {
             "total_clusters": len(result.all_clusters),
             "missing_clusters": len(result.missing_clusters),
+            "coverage_evidence_contract": "retained-source-field-v1",
+            "coverage_interpretation": "lexical_screening_only",
             "sectors": SECTORS,
             "qmbd_axes": ["MARINE", "MARITIME", "OCEANIC", "HYDRONIZATION"],
         },
@@ -2173,6 +2329,7 @@ def _build_eqf_learning_outcomes(
 ) -> List[str]:
     """Build sector- and evidence-specific learning outcomes."""
     axis_text = ", ".join(axes) if axes else "QMBD axes"
+    normalized_sector = sector.rstrip(".")
     del missing_names
     focus = {
         "MARINE": "ecosystem stewardship and biophysical risk management",
@@ -2184,24 +2341,24 @@ def _build_eqf_learning_outcomes(
     )
     if level == 4:
         return [
-            f"Identify foundational {axis_text} competences required in {sector}.",
-            f"Describe evidence-backed {sector} gaps with focus on {focus_text}.",
+            f"Identify foundational {axis_text} competences required in {normalized_sector}.",
+            f"Describe evidence-backed {normalized_sector} gaps with focus on {focus_text}.",
             "Recognize verified supply evidence versus audit-only generated supply in supervised assessment contexts.",
         ]
     if level == 5:
         return [
-            f"Apply operational procedures to address {axis_text} gaps in {sector}.",
+            f"Apply operational procedures to address {axis_text} gaps in {normalized_sector}.",
             f"Implement supervised interventions targeting {focus_text}.",
             "Monitor decisions and delivery outcomes against evidence-backed missing clusters.",
         ]
     if level == 6:
         return [
-            f"Analyze and design independent responses to {axis_text} gaps in {sector}.",
+            f"Analyze and design independent responses to {axis_text} gaps in {normalized_sector}.",
             f"Evaluate strategic alternatives for {focus_text}.",
             "Integrate sector evidence and provenance into project-level decisions.",
         ]
     return [
-        f"Lead strategic governance and transformation responses for {sector} ({axis_text}).",
+        f"Lead strategic governance and transformation responses for {normalized_sector} ({axis_text}).",
         f"Synthesize multi-source evidence to prioritize {focus_text}.",
         "Design system-level interventions with traceable provenance and review controls.",
     ]
@@ -2918,8 +3075,27 @@ def compute_sector_pathways(
 def export_gaps_summary_csv(
     gaps: Dict[str, GapAnalysis],
     output_path: Path,
+    *,
+    generated_at: str = "",
+    analysis_mode: str = "",
+    run_id: str = "",
 ) -> None:
-    """Export gaps_summary.csv with gap percentages by sector."""
+    """Export gaps_summary.csv with gap percentages by sector.
+
+    Columns follow the canonical four-axis QMBD contract (MARINE, MARITIME,
+    OCEANIC, HYDRONIZATION).  Provenance fields (Generated_at, Analysis_mode,
+    Run_id, Schema_version) are written to every row so the CSV is
+    self-describing and publication-grade.
+
+    Gap_pct = Missing / Required * 100, rounded to one decimal place.
+
+    ``Run_id`` falls back to an explicit non-publication identifier when empty.
+    ``Generated_at`` falls back to the current UTC timestamp when not supplied.
+    ``Schema_version`` is fixed to ``"2"`` and can be used by consumers to
+    detect the schema version without inspecting column names.
+    """
+    ts = generated_at or _now_utc_iso()
+    effective_run_id = run_id or _default_non_publication_run_id(analysis_mode)
     with open(output_path, "w", newline="", encoding="utf-8") as fh:
         writer = csv.writer(fh)
         writer.writerow(
@@ -2928,10 +3104,15 @@ def export_gaps_summary_csv(
                 "Required",
                 "Available",
                 "Missing",
-                "Gap %",
-                "Missing MARINE",
-                "Missing MARITIME",
-                "Missing OCEANIC",
+                "Gap_pct",
+                "Missing_MARINE",
+                "Missing_MARITIME",
+                "Missing_OCEANIC",
+                "Missing_HYDRONIZATION",
+                "Generated_at",
+                "Analysis_mode",
+                "Run_id",
+                "Schema_version",
             ]
         )
         for sector in SECTORS:
@@ -2946,6 +3127,11 @@ def export_gaps_summary_csv(
                     len(g.by_axis.get("MARINE", [])),
                     len(g.by_axis.get("MARITIME", [])),
                     len(g.by_axis.get("OCEANIC", [])),
+                    len(g.by_axis.get("HYDRONIZATION", [])),
+                    ts,
+                    analysis_mode,
+                    effective_run_id,
+                    "2",
                 ]
             )
     log.info("  Exported: %s", output_path)
@@ -3123,6 +3309,19 @@ _HTML_FOOT = """\
 </html>
 """
 
+_GAP_EVIDENCE_NOTICE = """\
+<section class="card" aria-label="Evidence limits">
+  <h2>Exploratory gap model — evidence limits</h2>
+  <p>Available counts describe reference inputs; they do not establish
+  independently validated educational supply. The accompanying dynamic model
+  in <a href="gaps_detailed.json">gaps_detailed.json</a> uses lexical screening
+  from retained original source fields, with explicit text scope and checksum
+  (retained-source-field-v1). These matches require independent content and
+  supply validation before use as H2 evidence. Generated credentials remain
+  proposals for review.</p>
+</section>
+"""
+
 
 def _axis_badge(axis: TMBDAxis) -> str:
     cls = {
@@ -3144,10 +3343,29 @@ def generate_report_index(
     analysis_input_mode: str = "static",
     static_literature_count: Optional[int] = None,
     live_enrichment_count: Optional[int] = None,
+    review_required: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
     """Generate master report index HTML."""
+    review_required = review_required if review_required is not None else []
     total_comps = len(baseline) + len(literature)
     avg_gap = sum(g.gap_pct for g in gaps.values()) / max(1, len(gaps))
+    credential_sectors = {c.sector for c in credentials}
+    credential_eqf_levels = sorted({c.eqf_level.value for c in credentials})
+    full_stack_sectors = sum(
+        1
+        for sector in credential_sectors
+        if {c.eqf_level.value for c in credentials if c.sector == sector}
+        == {4, 5, 6, 7}
+    )
+    if credential_eqf_levels:
+        eqf_summary = (
+            f"{len(credential_sectors)} sectors, EQF levels "
+            f"{min(credential_eqf_levels)}-{max(credential_eqf_levels)} generated "
+            f"({full_stack_sectors} with the full EQF4-EQF7 stack; "
+            "remaining gaps listed under review_required)"
+        )
+    else:
+        eqf_summary = "No credentials generated"
     static_count = (
         int(static_literature_count)
         if static_literature_count is not None
@@ -3175,6 +3393,7 @@ def generate_report_index(
         title="Blue Economy Analysis — Master Report Index",
         subtitle="Competence Gap Analysis & Micro-Credential Design | morskamary",
     )
+    html += _GAP_EVIDENCE_NOTICE
     competence_breakdown = (
         f"{len(baseline)} baseline + {len(literature)} literature-derived"
     )
@@ -3183,13 +3402,36 @@ def generate_report_index(
             f"{len(baseline)} baseline + {static_count} static literature + "
             f"{live_count} live-enriched"
         )
+    generated_sector_levels: Dict[str, Set[int]] = defaultdict(set)
+    for credential in credentials:
+        sector = str(credential.sector).strip()
+        eqf_level = credential.eqf_level.value
+        if sector and isinstance(eqf_level, int):
+            generated_sector_levels[sector].add(eqf_level)
+    covered_sectors = len(generated_sector_levels)
+    covered_levels = sorted({level for levels in generated_sector_levels.values() for level in levels})
+    review_required_sectors = sorted(
+        {
+            str(item.get("sector", "")).strip()
+            for item in review_required
+            if str(item.get("sector", "")).strip()
+        }
+    )
+    generated_coverage_summary = (
+        f"{covered_sectors} sectors with generated "
+        f"{', '.join(f'EQF{level}' for level in covered_levels)} coverage"
+        if covered_levels
+        else "0 sectors with generated EQF coverage"
+    )
     html += f"""
 <h2>Summary Dashboard</h2>
 <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:1rem;margin-bottom:1.5rem">
   <div class="card"><h3>📋 Competences</h3><p style="font-size:2rem;margin:0">{total_comps}</p>
     <p>{competence_breakdown}</p></div>
   <div class="card"><h3>🎓 Credentials</h3><p style="font-size:2rem;margin:0">{len(credentials)}</p>
-    <p>{len(SECTORS)} sectors × 4 EQF levels</p></div>
+    <p>{generated_coverage_summary}</p>
+    <p>{eqf_summary}</p>
+    <p>{len(review_required_sectors)} sectors have review-required EQF gaps</p></div>
   <div class="card"><h3>🏭 Sectors</h3><p style="font-size:2rem;margin:0">{len(SECTORS)}</p>
     <p>EU Blue Economy sectors analysed</p></div>
   <div class="card"><h3>⚠️ Avg Gap</h3><p style="font-size:2rem;margin:0">{avg_gap:.1f}%</p>
@@ -3272,6 +3514,7 @@ def generate_gaps_html(
         title="Competence Gap Analysis by Sector",
         subtitle="Required vs Available vs Missing — TMBD Axis Breakdown",
     )
+    html += _GAP_EVIDENCE_NOTICE
 
     for sector in SECTORS:
         g = gaps[sector]
@@ -3690,7 +3933,19 @@ def main(
         learning_pathways, OUTPUTS_DIR / "sector_qmbd_learning_pathways.json"
     )
     export_pathways_json(pathways, OUTPUTS_DIR / "sector_pathways.json")
-    export_gaps_summary_csv(gaps, OUTPUTS_DIR / "gaps_summary.csv")
+    export_gaps_summary_csv(
+        gaps,
+        OUTPUTS_DIR / "gaps_summary.csv",
+        generated_at=cumulative_run_metadata.get("timestamp_utc", ""),
+        analysis_mode=cumulative_run_metadata.get("analysis_input_mode", ""),
+        run_id=_canonical_public_run_id(
+            analysis_mode=str(cumulative_run_metadata.get("analysis_input_mode", "")),
+            github_run_id=str(cumulative_run_metadata.get("github_run_id", "")),
+            github_run_attempt=str(
+                cumulative_run_metadata.get("github_run_attempt", "")
+            ),
+        ),
+    )
     export_gaps_detailed_json(gap_model_result, OUTPUTS_DIR / "gaps_detailed.json")
     export_gaps_by_sector_axis_csv(
         gap_model_result, OUTPUTS_DIR / "gaps_by_sector_axis.csv"
@@ -3716,6 +3971,7 @@ def main(
         analysis_input_mode=analysis_input_mode,
         static_literature_count=len(static_literature),
         live_enrichment_count=len(live_competences),
+        review_required=generation_rationale.get("review_required", []),
     )
     generate_gaps_html(gaps, all_comps, OUTPUTS_DIR / "gaps_by_sector.html")
     generate_credentials_html(credentials, OUTPUTS_DIR / "credentials_matrix.html")

@@ -24,6 +24,7 @@ supply_file_unparsed          — supply file detected but not yet parsed into e
 
 from __future__ import annotations
 
+import hashlib
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence
@@ -63,9 +64,9 @@ class GapEvidence:
         matched_supply_origin: Origin of the matched supply item.  Same
             population rules as ``matched_supply_id``.
         match_method: How this demand item was matched: ``'exact_id'`` |
-            ``'name_similarity'``.  ``None`` for supply-side items and unmatched
+            ``'source_text_similarity'``.  ``None`` for supply-side items and unmatched
             demand items.
-        match_score: Jaccard similarity score for ``'name_similarity'`` matches
+        match_score: Jaccard similarity score for ``'source_text_similarity'`` matches
             (0–1); ``1.0`` for ``'exact_id'`` matches; ``None`` for supply-side
             items and unmatched demand items.
     """
@@ -90,8 +91,18 @@ class GapEvidence:
     # demand items that remain 'demand_only'.
     matched_supply_id: Optional[str] = field(default=None)
     matched_supply_origin: Optional[str] = field(default=None)
-    match_method: Optional[str] = field(default=None)  # 'exact_id' | 'name_similarity'
-    match_score: Optional[float] = field(default=None)  # Jaccard score for name_similarity
+    match_method: Optional[str] = field(default=None)  # 'exact_id' | 'source_text_similarity'
+    match_score: Optional[float] = field(default=None)  # Jaccard score for source_text_similarity
+    # Original, untruncated source field supplied by the ingestion adapter.
+    # Display names/descriptions and generated credentials are never a fallback.
+    source_text: str = ""
+    source_text_scope: str = ""
+    source_text_sha256: str = ""
+    source_record_locator: Dict[str, Any] = field(default_factory=dict)
+    # Parsed curriculum fragments additionally identify their CSV cell and
+    # zero-based fragment position within that cell's deterministic split.
+    source_column: int = 0
+    source_fragment_index: int = -1
 
     def to_dict(self) -> Dict[str, Any]:
         """Serialize to plain dictionary."""
@@ -115,6 +126,12 @@ class GapEvidence:
             "matched_supply_origin": self.matched_supply_origin,
             "match_method": self.match_method,
             "match_score": self.match_score,
+            "source_text": self.source_text,
+            "source_text_scope": self.source_text_scope,
+            "source_text_sha256": self.source_text_sha256,
+            "source_record_locator": self.source_record_locator,
+            "source_column": self.source_column,
+            "source_fragment_index": self.source_fragment_index,
         }
 
 
@@ -135,7 +152,7 @@ class GapCluster:
         missing_items: Demand items NOT covered by any supply item.
         priority_score: Composite priority score in [0.0, 1.0].
         coverage_method: How covered items were matched.
-            Values: 'exact_id' | 'name_similarity' | 'mixed' | 'uncovered' | 'no_demand'
+            Values: 'exact_id' | 'source_text_similarity' | 'mixed' | 'uncovered' | 'no_demand'
     """
 
     sector: str
@@ -485,6 +502,36 @@ def _jaccard(a: frozenset, b: frozenset) -> float:
     return len(a & b) / len(union)
 
 
+def _retained_source_text(item: GapEvidence) -> str:
+    """Return the original matching field only when its lineage is complete.
+
+    This verifies the local adapter contract, not external supply validation or
+    the truth of a publication. The text checksum detects corruption; it does
+    not replace the retained source or independent review. Legacy objects lack
+    these fields and remain unmatched until re-ingested from retained sources.
+    """
+    if (
+        item.origin == "generated_credential_previous_run"
+        or not item.source_file.strip()
+        or item.source_file.startswith("[redacted")
+        or type(item.source_row) is not int
+        or item.source_row < 1
+        or item.source_text_scope not in {"title", "baseline_name", "parsed_curriculum_fragment"}
+        or not item.source_text.strip()
+        or hashlib.sha256(item.source_text.encode("utf-8")).hexdigest()
+        != item.source_text_sha256
+    ):
+        return ""
+    if item.source_text_scope == "parsed_curriculum_fragment" and (
+        type(item.source_column) is not int
+        or item.source_column < 1
+        or type(item.source_fragment_index) is not int
+        or item.source_fragment_index < 0
+    ):
+        return ""
+    return item.source_text
+
+
 def compute_gap_model(
     demand_evidence: Dict[str, List[GapEvidence]],
     supply_evidence: Dict[str, List[GapEvidence]],
@@ -496,9 +543,12 @@ def compute_gap_model(
     Coverage rule (axis-sensitive):
       A demand item is considered *covered* if, within the **same sector × axis**:
 
-      1. **Exact ID match** — supply contains an item with the same competence_id.
-      2. **Name similarity** — at least one supply item's name tokens overlap with
-         the demand item's name tokens with a Jaccard similarity ≥
+      Both sides must carry a retained original source field and its provenance.
+      Generated display labels and descriptions never contribute evidence.
+
+      1. **Exact ID match** — IDs and normalized original source text agree.
+      2. **Source-text similarity** — original source field tokens overlap with
+         a Jaccard similarity ≥
          ``_NAME_SIM_THRESHOLD`` (default 0.30) after stopword removal.
 
     Cross-axis coverage is intentionally **not** applied: a supply item on the
@@ -530,21 +580,16 @@ def compute_gap_model(
         for axis in qmbd_axes:
             d_axis = [i for i in d_items if i.qmbd_axis == axis]
             s_axis = [i for i in s_items if i.qmbd_axis == axis]
-            supply_axis_ids = {i.competence_id for i in s_axis}
-
-            # Pre-compute token sets for axis-scoped supply items only
+            # Pre-compute original-source tokens for axis-scoped supply only.
+            supply_texts = [_retained_source_text(si) for si in s_axis]
             supply_token_sets: List[frozenset] = [
-                _name_tokens(si.name) for si in s_axis
+                _name_tokens(text) for text in supply_texts
             ]
-            supply_id_to_item: Dict[str, GapEvidence] = {
-                si.competence_id: si for si in s_axis
-            }
 
             missing: List[GapEvidence] = []
             exact_covered = 0
             sim_covered = 0
-            # Track indices of supply items used for name-similarity coverage
-            sim_covered_supply_indices: set = set()
+            covered_supply_indices: set = set()
             for item in d_axis:
                 # Clear any stale match provenance from a previous compute pass
                 # so reused GapEvidence objects cannot retain stale data.
@@ -552,27 +597,42 @@ def compute_gap_model(
                 item.matched_supply_origin = None
                 item.match_method = None
                 item.match_score = None
-                if item.competence_id in supply_axis_ids:
-                    # Rule 1: exact ID match within same sector × axis
+                source_text = _retained_source_text(item)
+                item_tokens = _name_tokens(source_text)
+                if not source_text:
+                    missing.append(item)
+                    continue
+                exact_index = next(
+                    (
+                        index for index, si in enumerate(s_axis)
+                        if si.competence_id == item.competence_id
+                        and supply_texts[index]
+                        and " ".join(supply_texts[index].casefold().split())
+                        == " ".join(source_text.casefold().split())
+                    ),
+                    None,
+                )
+                if exact_index is not None:
+                    # ID equality cannot bypass original-source evidence.
                     exact_covered += 1
-                    matched_si = supply_id_to_item[item.competence_id]
+                    covered_supply_indices.add(exact_index)
+                    matched_si = s_axis[exact_index]
                     item.matched_supply_id = matched_si.competence_id
                     item.matched_supply_origin = matched_si.origin
                     item.match_method = "exact_id"
                     item.match_score = 1.0
                 else:
-                    # Rule 2: name-similarity match within same sector × axis
-                    item_tokens = _name_tokens(item.name)
+                    # Rule 2: original-source similarity in the same sector × axis.
                     matched = False
                     for s_idx, st in enumerate(supply_token_sets):
                         if st and _name_similarity_covers(item_tokens, st):
                             sim_covered += 1
-                            sim_covered_supply_indices.add(s_idx)
+                            covered_supply_indices.add(s_idx)
                             matched = True
                             score = _jaccard(item_tokens, st)
                             item.matched_supply_id = s_axis[s_idx].competence_id
                             item.matched_supply_origin = s_axis[s_idx].origin
-                            item.match_method = "name_similarity"
+                            item.match_method = "source_text_similarity"
                             item.match_score = round(score, 4)
                             break
                     if not matched:
@@ -586,7 +646,7 @@ def compute_gap_model(
             elif exact_covered > 0:
                 coverage_method = "exact_id"
             elif sim_covered > 0:
-                coverage_method = "name_similarity"
+                coverage_method = "source_text_similarity"
             else:
                 coverage_method = "uncovered"
 
@@ -599,9 +659,8 @@ def compute_gap_model(
                 coverage_method=coverage_method,
             )
             # Annotate overlap_status on supply items while indices are available
-            d_ids = {i.competence_id for i in d_axis}
             for s_idx, item in enumerate(s_axis):
-                if item.competence_id in d_ids or s_idx in sim_covered_supply_indices:
+                if s_idx in covered_supply_indices:
                     item.overlap_status = "covered"
                 else:
                     item.overlap_status = "supply_only"
@@ -609,9 +668,11 @@ def compute_gap_model(
 
     # Update overlap_status on demand items
     for cluster in all_clusters:
-        missing_ids = {i.competence_id for i in cluster.missing_items}
+        # A competence ID can occur in multiple evidence records. One missing
+        # record must not erase a different record's successful match.
+        missing_objects = {id(i) for i in cluster.missing_items}
         for item in cluster.demand_items:
-            if item.competence_id in missing_ids:
+            if id(item) in missing_objects:
                 item.overlap_status = "demand_only"
             else:
                 item.overlap_status = "covered"

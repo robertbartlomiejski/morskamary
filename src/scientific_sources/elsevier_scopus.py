@@ -30,7 +30,10 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, cast
 
-from src.scientific_sources.base import BaseProvider
+from src.scientific_sources.retrieval_trace import record_page
+
+from src.scientific_sources.attempt_budget import AttemptBudgetError, governed_urlopen
+from src.scientific_sources.base import BaseProvider, retain_provider_partial
 from src.scientific_sources.models import (
     LiteratureRecord,
     ProviderResult,
@@ -102,7 +105,7 @@ class ElsevierScopusProvider(BaseProvider):
         req = urllib.request.Request(
             url, headers={"X-ELS-APIKey": self._api_key, "Accept": "application/json"}
         )
-        with urllib.request.urlopen(req, timeout=12) as resp:
+        with governed_urlopen(req, timeout=12, provider="scopus") as resp:
             payload = json.loads(resp.read().decode())
         return cast(Dict[str, Any], payload)
 
@@ -437,7 +440,12 @@ class ElsevierScopusProvider(BaseProvider):
         }
 
     @staticmethod
-    def _http_error_result(action: str, exc: urllib.error.HTTPError) -> ProviderResult:
+    def _http_error_result(
+        action: str,
+        exc: urllib.error.HTTPError,
+        *,
+        physical_request_count: int = 0,
+    ) -> ProviderResult:
         body_snippet = ""
         try:
             body_snippet = exc.read(240).decode("utf-8", errors="ignore").strip()
@@ -448,13 +456,38 @@ class ElsevierScopusProvider(BaseProvider):
             return ProviderResult(
                 warnings=[f"Scopus {action} rate limited (HTTP 429).{snippet}"],
                 rate_limit_status="rate-limited",
+                physical_request_count=physical_request_count,
             )
         if exc.code in (401, 403):
             return ProviderResult(
-                errors=[f"Scopus {action} unauthorized (HTTP {exc.code}).{snippet}"]
+                errors=[f"Scopus {action} unauthorized (HTTP {exc.code}).{snippet}"],
+                physical_request_count=physical_request_count,
             )
         return ProviderResult(
-            errors=[f"Scopus {action} failed (HTTP {exc.code}).{snippet}"]
+            errors=[f"Scopus {action} failed (HTTP {exc.code}).{snippet}"],
+            physical_request_count=physical_request_count,
+        )
+
+    @staticmethod
+    def _pre_network_rejected_result(query: str, error: str) -> ProviderResult:
+        """Return a machine-readable zero-attempt result for rejected input."""
+        return ProviderResult(
+            errors=[error],
+            physical_request_count=0,
+            page_diagnostics=[
+                {
+                    "provider": "scopus",
+                    "query": query,
+                    "logical_page": 0,
+                    "physical_request_index": 0,
+                    "cursor_or_offset": "",
+                    "requested_rows": 0,
+                    "returned_rows": 0,
+                    "normalized_rows": 0,
+                    "pagination_status": "skipped",
+                    "errors": error,
+                }
+            ],
         )
 
     # ------------------------------------------------------------------
@@ -467,11 +500,12 @@ class ElsevierScopusProvider(BaseProvider):
             return self._not_configured_result()
         projected_query = self._project_protocol_query(query)
         if projected_query is None:
-            return ProviderResult(
-                errors=[
-                    f"Scopus query projection failed: no searchable tokens in query {query!r}. "
-                    "Query rejected to prevent provenance contamination."
-                ]
+            return self._pre_network_rejected_result(
+                query,
+                (
+                    "Scopus query projection failed: no searchable tokens in "
+                    f"query {query!r}. Query rejected to prevent provenance contamination."
+                ),
             )
         requested_count = int(max_results)
         applied_count = self._scopus_count(requested_count)
@@ -480,7 +514,9 @@ class ElsevierScopusProvider(BaseProvider):
             f"{self._api_base}?query={encoded_query}&count={applied_count}&view=STANDARD"
             f"&field={urllib.parse.quote(_SCOPUS_FIELDS)}"
         )
+        physical_request_count = 0
         try:
+            physical_request_count += 1
             payload = self._request_json(url)
             items = payload.get("search-results", {}).get("entry", [])
             if not isinstance(items, list):
@@ -497,16 +533,20 @@ class ElsevierScopusProvider(BaseProvider):
                 warnings=warnings,
                 provenance=self._make_evidence(query, "scopus/search", records),
                 raw_payload=self._safe_payload_envelope(payload),
+                physical_request_count=physical_request_count,
             )
         except urllib.error.HTTPError as exc:
             return self._http_error_result(
-                f"search projected_query={projected_query!r}", exc
+                f"search projected_query={projected_query!r}",
+                exc,
+                physical_request_count=physical_request_count,
             )
         except Exception as exc:
             return ProviderResult(
                 errors=[
                     f"Scopus search error: {exc} (projected_query={projected_query!r})"
-                ]
+                ],
+                physical_request_count=physical_request_count,
             )
 
     def search_paginated(
@@ -526,11 +566,12 @@ class ElsevierScopusProvider(BaseProvider):
             return (result, result.page_diagnostics) if legacy_api else result
         projected_query = self._project_protocol_query(query)
         if projected_query is None:
-            result = ProviderResult(
-                errors=[
-                    f"Scopus query projection failed: no searchable tokens in query {query!r}. "
-                    "Query rejected to prevent provenance contamination."
-                ]
+            result = self._pre_network_rejected_result(
+                query,
+                (
+                    "Scopus query projection failed: no searchable tokens in "
+                    f"query {query!r}. Query rejected to prevent provenance contamination."
+                ),
             )
             return (result, result.page_diagnostics) if legacy_api else result
         if time_window:
@@ -566,6 +607,7 @@ class ElsevierScopusProvider(BaseProvider):
         page_diagnostics: List[Dict[str, Any]] = []
         raw_pages: List[Dict[str, Any]] = []
         physical_request_index = 0
+        physical_request_count = 0
 
         for logical_page in range(1, safe_pages + 1):
             logical_offset = (logical_page - 1) * safe_rows
@@ -583,15 +625,35 @@ class ElsevierScopusProvider(BaseProvider):
                     f"&view=STANDARD&field={field_param}{sort_clause}"
                 )
                 try:
+                    physical_request_count += 1
                     payload = self._request_json(url)
-                except urllib.error.HTTPError as exc:
-                    result = self._http_error_result(
-                        f"search projected_query={projected_query!r}", exc
-                    )
-                    _pag_status = (
-                        "rate_limited"
-                        if result.rate_limit_status == "rate-limited"
-                        else "failed"
+                except AttemptBudgetError as exc:
+                    retain_provider_partial(exc, ProviderResult(
+                        records=records,
+                        provenance=provenance,
+                        warnings=warnings,
+                        raw_payload={
+                            "payload_kind": _SCOPUS_PAYLOAD_KIND,
+                            "physical_requests": raw_pages,
+                        } if raw_pages else None,
+                        page_diagnostics=page_diagnostics,
+                        # The governor rejected this request before dispatch.
+                        physical_request_count=physical_request_count - 1,
+                    ))
+                    raise
+                except Exception as exc:
+                    if isinstance(exc, urllib.error.HTTPError):
+                        result = self._http_error_result(
+                            f"search projected_query={projected_query!r}", exc,
+                            physical_request_count=physical_request_count,
+                        )
+                    else:
+                        result = ProviderResult(
+                            errors=[f"Scopus search error: {exc} (projected_query={projected_query!r})"],
+                            physical_request_count=physical_request_count,
+                        )
+                    failure_status = (
+                        "rate_limited" if result.rate_limit_status == "rate-limited" else "failed"
                     )
                     page_diagnostics.append(
                         {
@@ -603,7 +665,7 @@ class ElsevierScopusProvider(BaseProvider):
                             "requested_rows": count,
                             "returned_rows": 0,
                             "normalized_rows": 0,
-                            "pagination_status": _pag_status,
+                            "pagination_status": failure_status,
                             "rate_limit_status": result.rate_limit_status,
                             "errors": "|".join(result.errors),
                             "warnings": "|".join(result.warnings),
@@ -626,29 +688,7 @@ class ElsevierScopusProvider(BaseProvider):
                             page_diagnostics, safe_pages, safe_rows
                         )
                     return result
-                except Exception as exc:
-                    result = ProviderResult(
-                        records=records,
-                        errors=[
-                            f"Scopus search error: {exc} (projected_query={projected_query!r})"
-                        ],
-                        warnings=warnings,
-                        provenance=provenance,
-                        raw_payload=(
-                            {
-                                "payload_kind": _SCOPUS_PAYLOAD_KIND,
-                                "physical_requests": raw_pages,
-                            }
-                            if raw_pages
-                            else None
-                        ),
-                        page_diagnostics=page_diagnostics,
-                    )
-                    if legacy_api:
-                        return result, self._legacy_page_diagnostics(
-                            page_diagnostics, safe_pages, safe_rows
-                        )
-                    return result
+                record_page("scopus", logical_page, chunk_index, count, start, payload)
                 items = payload.get("search-results", {}).get("entry", [])
                 if not isinstance(items, list):
                     items = []
@@ -707,6 +747,7 @@ class ElsevierScopusProvider(BaseProvider):
                 "physical_requests": raw_pages,
             },
             page_diagnostics=page_diagnostics,
+            physical_request_count=physical_request_count,
         )
         if legacy_api:
             return result, self._legacy_page_diagnostics(
@@ -727,6 +768,10 @@ class ElsevierScopusProvider(BaseProvider):
             if not entries:
                 continue
             first = dict(entries[0])
+            terminal = entries[-1]
+            if terminal["pagination_status"] in {"failed", "rate_limited"}:
+                for field in ("pagination_status", "rate_limit_status", "errors", "warnings"):
+                    first[field] = terminal[field]
             first["physical_requests"] = len(entries)
             first["returned_rows"] = sum(
                 int(row.get("returned_rows", 0) or 0) for row in entries
@@ -747,7 +792,9 @@ class ElsevierScopusProvider(BaseProvider):
         query = f'DOI("{doi}")'
         encoded_query = urllib.parse.quote(query)
         url = f"{self._api_base}?query={encoded_query}&count=1&view=STANDARD"
+        physical_request_count = 0
         try:
+            physical_request_count += 1
             payload = self._request_json(url)
             items = payload.get("search-results", {}).get("entry", [])
             if not isinstance(items, list):
@@ -759,8 +806,16 @@ class ElsevierScopusProvider(BaseProvider):
                 records=records,
                 provenance=self._make_evidence(doi, "scopus/search?query=DOI", records),
                 raw_payload=self._safe_payload_envelope(payload),
+                physical_request_count=physical_request_count,
             )
         except urllib.error.HTTPError as exc:
-            return self._http_error_result("DOI verification", exc)
+            return self._http_error_result(
+                "DOI verification",
+                exc,
+                physical_request_count=physical_request_count,
+            )
         except Exception as exc:
-            return ProviderResult(errors=[f"Scopus DOI verification error: {exc}"])
+            return ProviderResult(
+                errors=[f"Scopus DOI verification error: {exc}"],
+                physical_request_count=physical_request_count,
+            )

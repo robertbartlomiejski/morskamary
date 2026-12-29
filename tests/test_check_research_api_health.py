@@ -5,6 +5,7 @@ import sys
 import urllib.error
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from urllib.parse import urlparse
 
 import pytest
 
@@ -173,23 +174,19 @@ def test_probe_scopus_missing_and_configured_paths(monkeypatch) -> None:
     mocked_request.assert_called_once()
 
 
-def test_probe_wos_openalex_and_scival_missing_keys(monkeypatch) -> None:
-    """WoS, OpenAlex and SciVal report missing without provider credentials."""
+def test_probe_openalex_and_scival_missing_keys(monkeypatch) -> None:
+    """OpenAlex and SciVal report missing without provider credentials."""
     import check_research_api_health
 
     monkeypatch.delenv("SCIVAL_API_KEY", raising=False)
     monkeypatch.delenv("OPENALEX_API_KEY", raising=False)
-    monkeypatch.delenv("WOS_API_KEY", raising=False)
 
     with patch("check_research_api_health._request") as mocked_request:
         openalex_result = check_research_api_health.probe_openalex()
-        wos_result = check_research_api_health.probe_wos()
     scival_result = check_research_api_health.probe_scival()
 
     assert openalex_result.status == "missing"
     assert openalex_result.provider == "openalex"
-    assert wos_result.status == "missing"
-    assert wos_result.provider == "wos"
     mocked_request.assert_not_called()
     assert scival_result.status == "missing"
     assert scival_result.provider == "scival"
@@ -212,6 +209,7 @@ def test_probe_openalex_uses_api_key_query_parameter(monkeypatch) -> None:
         result = check_research_api_health.probe_openalex()
 
     assert result.provider == "openalex"
+    assert urlparse(captured_url).hostname == "api.openalex.org"
     assert "api_key=secret-key" in captured_url
     assert "Authorization" not in captured_headers
 
@@ -251,6 +249,22 @@ def test_probe_google_drive_missing_and_configured_paths(
     assert configured_result.provider == "google_drive"
 
 
+def test_probe_openalex_missing_without_key(monkeypatch) -> None:
+    """probe_openalex must report missing and make no network calls when
+    OPENALEX_API_KEY is absent; live acquisition requires an authenticated key."""
+    import check_research_api_health
+
+    monkeypatch.delenv("OPENALEX_API_KEY", raising=False)
+
+    with patch("check_research_api_health._request") as mocked_request:
+        result = check_research_api_health.probe_openalex()
+
+    assert result.status == "missing"
+    assert result.provider == "openalex"
+    assert "OPENALEX_API_KEY" in result.detail
+    mocked_request.assert_not_called()
+
+
 def test_main_require_valid_fails_when_invalid_provider(tmp_path: Path) -> None:
     """main should return non-zero with --require-valid when invalid provider exists."""
     import check_research_api_health
@@ -263,7 +277,6 @@ def test_main_require_valid_fails_when_invalid_provider(tmp_path: Path) -> None:
         ),
         check_research_api_health.ProbeResult("openalex", "missing", "missing", None),
         check_research_api_health.ProbeResult("scival", "missing", "missing", None),
-        check_research_api_health.ProbeResult("wos", "missing", "missing", None),
         check_research_api_health.ProbeResult(
             "microsoft_graph", "missing", "missing", None
         ),
@@ -285,14 +298,13 @@ def test_main_require_valid_fails_when_invalid_provider(tmp_path: Path) -> None:
         patch("check_research_api_health.probe_crossref", return_value=fake_results[0]),
         patch("check_research_api_health.probe_scopus", return_value=fake_results[1]),
         patch("check_research_api_health.probe_openalex", return_value=fake_results[2]),
-        patch("check_research_api_health.probe_scival", return_value=fake_results[3]),
-        patch("check_research_api_health.probe_wos", return_value=fake_results[4]),
         patch(
             "check_research_api_health.probe_microsoft_graph",
-            return_value=fake_results[5],
+            return_value=fake_results[4],
         ),
+        patch("check_research_api_health.probe_scival", return_value=fake_results[3]),
         patch(
-            "check_research_api_health.probe_google_drive", return_value=fake_results[6]
+            "check_research_api_health.probe_google_drive", return_value=fake_results[5]
         ),
     ):
         exit_code = check_research_api_health.main()
@@ -318,7 +330,6 @@ def test_main_without_require_valid_returns_zero(tmp_path: Path) -> None:
         patch("check_research_api_health.probe_scopus", return_value=ok_result),
         patch("check_research_api_health.probe_openalex", return_value=ok_result),
         patch("check_research_api_health.probe_scival", return_value=ok_result),
-        patch("check_research_api_health.probe_wos", return_value=ok_result),
         patch(
             "check_research_api_health.probe_microsoft_graph", return_value=ok_result
         ),
@@ -328,7 +339,7 @@ def test_main_without_require_valid_returns_zero(tmp_path: Path) -> None:
 
     payload = json.loads(output_file.read_text(encoding="utf-8"))
     assert exit_code == 0
-    assert payload["summary"]["ok"] == 7
+    assert payload["summary"]["ok"] == 6
 
 
 def test_main_require_configured_rejects_missing_requested_provider(
@@ -406,7 +417,7 @@ def test_main_filters_to_requested_providers(tmp_path: Path) -> None:
 
     output_file = tmp_path / "health" / "results.json"
     crossref_ok = check_research_api_health.ProbeResult("crossref", "ok", "ok", 200)
-    openalex_ok = check_research_api_health.ProbeResult("openalex", "ok", "ok", 200)
+    scopus_ok = check_research_api_health.ProbeResult("scopus", "ok", "ok", 200)
 
     with (
         patch(
@@ -416,14 +427,13 @@ def test_main_filters_to_requested_providers(tmp_path: Path) -> None:
                 "--output",
                 str(output_file),
                 "--providers",
-                "crossref,openalex",
+                "crossref,scopus",
             ],
         ),
         patch("check_research_api_health.probe_crossref", return_value=crossref_ok),
-        patch("check_research_api_health.probe_openalex", return_value=openalex_ok),
-        patch("check_research_api_health.probe_scopus") as probe_scopus,
+        patch("check_research_api_health.probe_scopus", return_value=scopus_ok),
+        patch("check_research_api_health.probe_openalex") as probe_openalex,
         patch("check_research_api_health.probe_scival") as probe_scival,
-        patch("check_research_api_health.probe_wos") as probe_wos,
         patch(
             "check_research_api_health.probe_microsoft_graph"
         ) as probe_microsoft_graph,
@@ -434,13 +444,9 @@ def test_main_filters_to_requested_providers(tmp_path: Path) -> None:
     payload = json.loads(output_file.read_text(encoding="utf-8"))
     assert exit_code == 0
     assert payload["summary"]["ok"] == 2
-    assert [item["provider"] for item in payload["statuses"]] == [
-        "crossref",
-        "openalex",
-    ]
-    probe_scopus.assert_not_called()
+    assert [item["provider"] for item in payload["statuses"]] == ["crossref", "scopus"]
+    probe_openalex.assert_not_called()
     probe_scival.assert_not_called()
-    probe_wos.assert_not_called()
     probe_microsoft_graph.assert_not_called()
     probe_google_drive.assert_not_called()
 
@@ -502,7 +508,6 @@ def test_main_require_valid_fails_on_transient_network_error(
         patch("check_research_api_health.probe_scopus", return_value=transient_result),
         patch("check_research_api_health.probe_openalex", return_value=ok_result),
         patch("check_research_api_health.probe_scival", return_value=ok_result),
-        patch("check_research_api_health.probe_wos", return_value=ok_result),
         patch(
             "check_research_api_health.probe_microsoft_graph", return_value=ok_result
         ),

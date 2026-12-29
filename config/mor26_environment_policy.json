@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "repository": "robertbartlomiejski/morskamary",
+  "environment": {
+    "name": "mor26-acceptance",
+    "id": 27991155705,
+    "review_model": "owner_approval",
+    "reviewers": [
+      {
+        "type": "User",
+        "id": 222437107,
+        "login": "robertbartlomiejski"
+      }
+    ],
+    "prevent_self_review": false,
+    "can_admins_bypass": false,
+    "deployment_branch_policy": {
+      "protected_branches": false,
+      "custom_branch_policies": true
+    },
+    "allowed_refs": [
+      {
+        "type": "branch",
+        "name": "main"
+      }
+    ]
+  },
+  "main_branch": {
+    "name": "main",
+    "required_status_checks": [
+      "conflict-marker-check",
+      "governance-and-repro",
+      "quick-mode-gate",
+      "static-quality",
+      "schema-v2-bundle-preflight",
+      "test-suite (3.10)",
+      "test-suite (3.11)",
+      "test-suite (3.12)"
+    ]
+  },
+  "controller": {
+    "workflow_path": ".github/workflows/mor26-runner-acceptance.yml",
+    "canary_workflow_path": ".github/workflows/mor26-gate-canary.yml",
+    "ref": "refs/heads/main",
+    "allowed_actors": ["robertbartlomiejski"],
+    "allowed_pr_authors": ["robertbartlomiejski"],
+    "run_attempt": 1,
+    "required_workflows": [
+      ".github/workflows/ci.yml",
+      ".github/workflows/mor26-route-audit.yml",
+      ".github/workflows/mor25-pilot-rehearsal.yml"
+    ]
+  },
+  "credential_names": [
+    "MOR26_ACCEPTANCE_AUTH_DSN",
+    "MOR26_ACCEPTANCE_RUNTIME_DSN"
+  ]
+}

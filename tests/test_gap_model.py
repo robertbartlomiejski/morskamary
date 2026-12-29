@@ -12,6 +12,7 @@ Test scope:
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 from pathlib import Path
 from typing import Dict, List
@@ -69,6 +70,9 @@ def _make_evidence(
         confidence_score=confidence_score,
         overlap_status="demand_only",
         supporting_providers=supporting_providers or [],
+        source_text=f"Competence {competence_id}",
+        source_text_scope="title",
+        source_text_sha256=hashlib.sha256(f"Competence {competence_id}".encode()).hexdigest(),
     )
 
 
@@ -84,7 +88,10 @@ def _make_competence(
         description="Test",
         axis=axis,
         dimension=dimension,
-        source=CompetenceSource(file="data/derived/x.csv", row=1, year="2022"),
+        source=CompetenceSource(
+            file="data/derived/x.csv", row=1, year="2022",
+            source_text=f"Competence {comp_id}", source_text_scope="title",
+        ),
         keywords=["test"],
         sectors=sectors,
     )
@@ -128,6 +135,12 @@ class TestGapEvidence:
             "matched_supply_origin",
             "match_method",
             "match_score",
+            "source_text",
+            "source_text_scope",
+            "source_text_sha256",
+            "source_record_locator",
+            "source_column",
+            "source_fragment_index",
         }
         assert expected_keys == set(d.keys())
 
@@ -506,6 +519,8 @@ class TestExportFunctions:
         assert "all_clusters" in data
         assert "missing_clusters" in data
         assert data["metadata"]["total_clusters"] == 1
+        assert data["metadata"]["coverage_evidence_contract"] == "retained-source-field-v1"
+        assert data["metadata"]["coverage_interpretation"] == "lexical_screening_only"
 
     def test_export_gaps_by_sector_axis_csv(self, tmp_path: Path) -> None:
         result = self._make_result()
@@ -544,9 +559,20 @@ class TestExportFunctions:
         out = tmp_path / "gaps_summary.csv"
         export_gaps_summary_csv(gaps, out)
         assert out.exists()
-        rows = list(csv.reader(out.open(encoding="utf-8")))
-        assert rows[0][0] == "Sector"
-        assert len(rows) == len(SECTORS) + 1  # header + 12 sectors
+        rows = list(csv.DictReader(out.open(encoding="utf-8")))
+        header = list(csv.reader(out.open(encoding="utf-8")))[0]
+        assert header[0] == "Sector"
+        assert "Gap_pct" in header
+        assert "Missing_HYDRONIZATION" in header
+        assert "Generated_at" in header
+        assert "Analysis_mode" in header
+        assert "Run_id" in header
+        assert "Schema_version" in header
+        # Run_id must be non-blank and explicitly non-publication when omitted
+        for row in rows:
+            assert row["Run_id"] == "local-unpublished"
+            assert row["Schema_version"] == "2", "Schema_version must be '2'"
+        assert len(rows) == len(SECTORS)
 
     def test_export_gaps_detailed_json_is_valid_json(self, tmp_path: Path) -> None:
         result = self._make_result()
@@ -769,10 +795,18 @@ class TestFalsePositiveOverlapPrevention:
         # "blue ocean" — all tokens are in _COVERAGE_STOPWORDS
         demand_item = _make_evidence("d_stopword", "Blue Biotech", "MARINE")
         demand_item.name = "blue ocean"
+        demand_item.source_text = demand_item.name
+        demand_item.source_text_sha256 = hashlib.sha256(
+            demand_item.source_text.encode()
+        ).hexdigest()
         supply_item = _make_evidence(
             "s_other", "Blue Biotech", "MARINE", origin="static_baseline"
         )
         supply_item.name = "marine water"
+        supply_item.source_text = supply_item.name
+        supply_item.source_text_sha256 = hashlib.sha256(
+            supply_item.source_text.encode()
+        ).hexdigest()
         demand = {"Blue Biotech": [demand_item]}
         supply = {"Blue Biotech": [supply_item]}
         result = compute_gap_model(demand, supply, sectors=["Blue Biotech"])
@@ -789,10 +823,18 @@ class TestFalsePositiveOverlapPrevention:
         """Items with low name similarity (< threshold) must NOT be covered."""
         demand_item = _make_evidence("d_unrelated", "Blue Biotech", "MARINE")
         demand_item.name = "coastal erosion monitoring sediment transport"
+        demand_item.source_text = demand_item.name
+        demand_item.source_text_sha256 = hashlib.sha256(
+            demand_item.source_text.encode()
+        ).hexdigest()
         supply_item = _make_evidence(
             "s_unrelated", "Blue Biotech", "MARINE", origin="static_baseline"
         )
         supply_item.name = "digital twin vessel navigation autopilot control"
+        supply_item.source_text = supply_item.name
+        supply_item.source_text_sha256 = hashlib.sha256(
+            supply_item.source_text.encode()
+        ).hexdigest()
         demand = {"Blue Biotech": [demand_item]}
         supply = {"Blue Biotech": [supply_item]}
         result = compute_gap_model(demand, supply, sectors=["Blue Biotech"])
@@ -809,10 +851,18 @@ class TestFalsePositiveOverlapPrevention:
         """Items with high name similarity (> threshold) SHOULD be covered."""
         demand_item = _make_evidence("d_similar", "Blue Biotech", "MARINE")
         demand_item.name = "bioprospecting marine organisms pharmaceutical applications"
+        demand_item.source_text = demand_item.name
+        demand_item.source_text_sha256 = hashlib.sha256(
+            demand_item.source_text.encode()
+        ).hexdigest()
         supply_item = _make_evidence(
             "s_similar", "Blue Biotech", "MARINE", origin="static_baseline"
         )
         supply_item.name = "bioprospecting organisms pharmaceutical marine applications"
+        supply_item.source_text = supply_item.name
+        supply_item.source_text_sha256 = hashlib.sha256(
+            supply_item.source_text.encode()
+        ).hexdigest()
         demand = {"Blue Biotech": [demand_item]}
         supply = {"Blue Biotech": [supply_item]}
         result = compute_gap_model(demand, supply, sectors=["Blue Biotech"])
@@ -1260,10 +1310,18 @@ class TestSimilarityMatchedSupplyOverlapStatus:
         """A supply item that name-similarity-covers a demand item must not be 'supply_only'."""
         demand_item = _make_evidence("d_biodiversity", "Blue Biotech", "MARINE")
         demand_item.name = "biodiversity assessment coastal habitats monitoring"
+        demand_item.source_text = demand_item.name
+        demand_item.source_text_sha256 = hashlib.sha256(
+            demand_item.source_text.encode()
+        ).hexdigest()
         supply_item = _make_evidence(
             "s_biodiversity_monitor", "Blue Biotech", "MARINE", origin="static_baseline"
         )
         supply_item.name = "coastal habitats biodiversity monitoring assessment"
+        supply_item.source_text = supply_item.name
+        supply_item.source_text_sha256 = hashlib.sha256(
+            supply_item.source_text.encode()
+        ).hexdigest()
         demand = {"Blue Biotech": [demand_item]}
         supply = {"Blue Biotech": [supply_item]}
         result = compute_gap_model(demand, supply, sectors=["Blue Biotech"])
@@ -1312,11 +1370,19 @@ class TestNameTokenNormalization:
         """Names sharing only one non-stopword token must NOT be covered (min_shared=2)."""
         demand_item = _make_evidence("d_single", "Blue Biotech", "MARITIME")
         demand_item.name = "digital literacy coastal communities"
+        demand_item.source_text = demand_item.name
+        demand_item.source_text_sha256 = hashlib.sha256(
+            demand_item.source_text.encode()
+        ).hexdigest()
         supply_item = _make_evidence(
             "s_single", "Blue Biotech", "MARITIME", origin="static_baseline"
         )
         # Shares "digital" but not "literacy" with demand — only 1 shared meaningful token
         supply_item.name = "digital navigation instruments vessel"
+        supply_item.source_text = supply_item.name
+        supply_item.source_text_sha256 = hashlib.sha256(
+            supply_item.source_text.encode()
+        ).hexdigest()
         demand = {"Blue Biotech": [demand_item]}
         supply = {"Blue Biotech": [supply_item]}
         result = compute_gap_model(demand, supply, sectors=["Blue Biotech"])
@@ -1577,6 +1643,9 @@ class TestItemLevelMatchProvenance:
             provider="crossref",
             doi="",
             title=name,
+            source_text=name,
+            source_text_scope="title",
+            source_text_sha256=hashlib.sha256(name.encode()).hexdigest(),
             year="2023",
             confidence_score=0.9,
             overlap_status="demand_only",
@@ -1595,6 +1664,9 @@ class TestItemLevelMatchProvenance:
             provider="baseline",
             doi="",
             title=name,
+            source_text=name,
+            source_text_scope="title",
+            source_text_sha256=hashlib.sha256(name.encode()).hexdigest(),
             year="2022",
             confidence_score=0.95,
             overlap_status="supply_only",
@@ -1635,7 +1707,7 @@ class TestItemLevelMatchProvenance:
         ]
         assert len(covered) == 1
         item = covered[0]
-        assert item.match_method == "name_similarity"
+        assert item.match_method == "source_text_similarity"
         assert item.match_score is not None and 0.0 < item.match_score <= 1.0
         assert item.matched_supply_id == "s1"
         assert item.matched_supply_origin == "static_baseline"
@@ -1786,6 +1858,9 @@ class TestJaccardMorphologicalCoverage:
             provider="crossref",
             doi="10.1234/test",
             title="Test paper",
+            source_text=name,
+            source_text_scope="title",
+            source_text_sha256=hashlib.sha256(name.encode()).hexdigest(),
             year="2023",
             confidence_score=0.8,
             overlap_status="demand_only",

@@ -29,7 +29,8 @@ from datetime import datetime, timezone
 import time
 from typing import Any, Dict, List, Optional, cast
 
-from src.scientific_sources.base import BaseProvider
+from src.scientific_sources.attempt_budget import AttemptBudgetError, governed_urlopen
+from src.scientific_sources.base import BaseProvider, retain_provider_partial
 from src.scientific_sources.models import (
     LiteratureRecord,
     ProviderResult,
@@ -88,7 +89,7 @@ class WebOfScienceProvider(BaseProvider):
         req = urllib.request.Request(
             url, headers={"X-ApiKey": self._api_key, "Accept": "application/json"}
         )
-        with urllib.request.urlopen(req, timeout=12) as resp:
+        with governed_urlopen(req, timeout=12, provider="wos") as resp:
             payload = json.loads(resp.read().decode())
         return cast(Dict[str, Any], payload)
 
@@ -317,18 +318,26 @@ class WebOfScienceProvider(BaseProvider):
         return evidence
 
     @staticmethod
-    def _http_error_result(action: str, exc: urllib.error.HTTPError) -> ProviderResult:
+    def _http_error_result(
+        action: str,
+        exc: urllib.error.HTTPError,
+        *,
+        physical_request_count: int = 0,
+    ) -> ProviderResult:
         if exc.code == 429:
             return ProviderResult(
                 warnings=[f"Web of Science {action} rate limited (HTTP 429)."],
                 rate_limit_status="rate-limited",
+                physical_request_count=physical_request_count,
             )
         if exc.code in (401, 403):
             return ProviderResult(
-                errors=[f"Web of Science {action} unauthorized (HTTP {exc.code})."]
+                errors=[f"Web of Science {action} unauthorized (HTTP {exc.code})."],
+                physical_request_count=physical_request_count,
             )
         return ProviderResult(
-            errors=[f"Web of Science {action} failed (HTTP {exc.code})."]
+            errors=[f"Web of Science {action} failed (HTTP {exc.code})."],
+            physical_request_count=physical_request_count,
         )
 
     # ------------------------------------------------------------------
@@ -341,7 +350,9 @@ class WebOfScienceProvider(BaseProvider):
             return self._not_configured_result()
         wos_query = urllib.parse.quote(f"TS=({query})")
         url = f"{self._api_base}?q={wos_query}&limit={max_results}&page=1"
+        physical_request_count = 0
         try:
+            physical_request_count += 1
             payload = self._request_json(url)
             items = payload.get("hits", [])
             if not isinstance(items, list):
@@ -351,11 +362,17 @@ class WebOfScienceProvider(BaseProvider):
                 records=records,
                 provenance=self._make_evidence(query, "wos/documents", records),
                 raw_payload=payload,
+                physical_request_count=physical_request_count,
             )
         except urllib.error.HTTPError as exc:
-            return self._http_error_result("search", exc)
+            return self._http_error_result(
+                "search", exc, physical_request_count=physical_request_count
+            )
         except Exception as exc:
-            return ProviderResult(errors=[f"Web of Science search error: {exc}"])
+            return ProviderResult(
+                errors=[f"Web of Science search error: {exc}"],
+                physical_request_count=physical_request_count,
+            )
 
     def search_paginated(
         self,
@@ -404,10 +421,12 @@ class WebOfScienceProvider(BaseProvider):
         all_errors: List[str] = []
         all_provenance: List[SourceEvidence] = []
         page_diagnostics: List[Dict[str, Any]] = []
+        retained_pages: List[Dict[str, Any]] = []
 
         wos_query = urllib.parse.quote(f"TS=({query})")
         # Global physical page counter across all logical pages
         physical_page = 1
+        physical_request_count = 0
 
         for logical_page_idx in range(safe_pages):
             rows_remaining = safe_rows
@@ -424,6 +443,7 @@ class WebOfScienceProvider(BaseProvider):
                 # outcome (success, HTTP error, timeout, malformed JSON) is
                 # accounted for exactly once.
                 physical_requests += 1
+                physical_request_count += 1
                 try:
                     payload = self._request_json(url)
                     items = payload.get("hits", [])
@@ -431,11 +451,48 @@ class WebOfScienceProvider(BaseProvider):
                         items = []
                     records = self._parse_items(items, query)
                     page_records.extend(records)
+                    # Retain only the permitted metadata projection, never raw
+                    # licensed bulk responses, abstracts or citation analytics.
+                    retained_pages.append({
+                        "logical_page": logical_page_idx + 1,
+                        "physical_page": physical_page,
+                        "records": [record.to_dict() for record in records],
+                    })
                     physical_page += 1
                     rows_remaining -= chunk_size
                     # Early stop if fewer results than requested
                     if len(records) < chunk_size:
                         rows_remaining = 0
+                except AttemptBudgetError as exc:
+                    retained_diagnostics = list(page_diagnostics)
+                    if physical_requests > 1:
+                        retained_diagnostics.append({
+                            "provider": "wos", "query": query,
+                            "logical_page": logical_page_idx + 1,
+                            "physical_request_index": physical_requests - 1,
+                            "physical_requests": physical_requests - 1,
+                            "cursor_or_offset": f"page:{physical_page - physical_requests + 1}",
+                            "requested_rows": safe_rows,
+                            "returned_rows": len(page_records),
+                            "normalized_rows": len(page_records),
+                            "pagination_method": "wos_starter_page",
+                            "pagination_status": "budget_stopped",
+                        })
+                    retain_provider_partial(exc, ProviderResult(
+                        records=all_records + page_records,
+                        provenance=all_provenance + self._make_evidence(
+                            query, f"wos/documents?page={logical_page_idx + 1}", page_records,
+                        ),
+                        warnings=all_warnings,
+                        errors=list(all_errors),
+                        raw_payload={
+                            "payload_kind": "wos_normalized_bibliographic_metadata_v1",
+                            "pages": retained_pages,
+                        } if retained_pages else None,
+                        page_diagnostics=retained_diagnostics,
+                        physical_request_count=physical_request_count - 1,
+                    ))
+                    raise
                 except urllib.error.HTTPError as exc:
                     if exc.code == 429:
                         all_warnings.append(
@@ -559,6 +616,7 @@ class WebOfScienceProvider(BaseProvider):
             provenance=all_provenance,
             rate_limit_status=rate_limit_status,
             page_diagnostics=page_diagnostics,
+            physical_request_count=physical_request_count,
         )
         return (result, page_diagnostics) if legacy_api else result
 
@@ -568,7 +626,9 @@ class WebOfScienceProvider(BaseProvider):
             return self._not_configured_result()
         wos_query = urllib.parse.quote(f"DO=({doi})")
         url = f"{self._api_base}?q={wos_query}&limit=1&page=1"
+        physical_request_count = 0
         try:
+            physical_request_count += 1
             payload = self._request_json(url)
             items = payload.get("hits", [])
             if not isinstance(items, list):
@@ -580,10 +640,14 @@ class WebOfScienceProvider(BaseProvider):
                 records=records,
                 provenance=self._make_evidence(doi, "wos/documents?doi", records),
                 raw_payload=payload,
+                physical_request_count=physical_request_count,
             )
         except urllib.error.HTTPError as exc:
-            return self._http_error_result("DOI verification", exc)
+            return self._http_error_result(
+                "DOI verification", exc, physical_request_count=physical_request_count
+            )
         except Exception as exc:
             return ProviderResult(
-                errors=[f"Web of Science DOI verification error: {exc}"]
+                errors=[f"Web of Science DOI verification error: {exc}"],
+                physical_request_count=physical_request_count,
             )
