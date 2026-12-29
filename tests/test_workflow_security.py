@@ -577,21 +577,31 @@ def test_live_readiness_runbook_preserves_current_full_live_freeze(
 
     doc_path = WORKFLOWS_DIR.parents[1] / "docs" / "COPILOT_CLOUD_AGENT_SETUP.md"
     doc = doc_path.read_text(encoding="utf-8")
-    gate = doc.split("### 7. Controlled live validation gate", 1)[1].split(
+    normalized_doc = " ".join(doc.split())
+    credentials = normalized_doc.split("## Secrets and variables", 1)[1].split(
+        "## Actions and branch protection", 1
+    )[0]
+    assert "`OPENALEX_API_KEY`" in credentials
+    assert "`LIVE_ATTEMPT_LEDGER_RUNTIME_DSN` (database credential)" in credentials
+
+    gate = normalized_doc.split("### 7. Controlled live validation gate", 1)[1].split(
         "### 8. Publication-path gate", 1
     )[0]
     assert "Do not dispatch a general live run" in gate
     assert "unconditionally before" in gate
     assert "administrator" in gate
-    assert "fresh passing hosted MOR-26 acceptance run" in gate
-    assert "exact same candidate commit SHA" in gate
-    assert "older revision is not evidence for the" in gate
+    assert "fresh passing hosted MOR-26 acceptance evidence" in gate
+    assert "exact `github.sha` that the full-live workflow will dispatch" in gate
+    assert "open PR head (`candidate_sha`)" in gate
+    assert "`live-analysis` runs from `main`" in gate
+    assert "keep the G2 freeze in place and do not authorize live dispatch" in gate
+    assert "evidence for an older or different SHA is not evidence" in gate
     assert (
         "independently reviews" in gate
         and "artifact and request before approving the" in gate
     )
     assert "Dispatch Run 1" not in gate
-    publication = doc.split("### 8. Publication-path gate", 1)[1].split(
+    publication = normalized_doc.split("### 8. Publication-path gate", 1)[1].split(
         "### 9.", 1
     )[0]
     publication_gate = next(

@@ -43,10 +43,12 @@ Actions environment, not repository-level Actions secrets or **Agents**:
 - `CROSSREF_MAILTO`
 - `ELSEVIER_API_KEY` / `SCOPUS_API_KEY` as required by the adapter
 - `WOS_API_KEY`
+- `OPENALEX_API_KEY`
 - `SCIVAL_API_KEY`
 - `MICROSOFT_TENANT_ID`
 - `MICROSOFT_CLIENT_ID`
 - `MICROSOFT_CLIENT_SECRET`
+- `LIVE_ATTEMPT_LEDGER_RUNTIME_DSN` (database credential)
 
 Never paste secret values into issues, PRs, prompts, logs, screenshots, committed files or Playwright storage state.
 
@@ -171,11 +173,16 @@ Before any future human-approved general live run:
 - [ ] An administrator verifies credential scopes and locations without
   exposing values, including that production credentials are not available
   to the coding agent or an unprotected workflow.
-- [ ] Require passing CI and a fresh passing hosted MOR-26 acceptance run for
-  the exact same candidate commit SHA. The hosted evidence must cover the same
-  durable transactional ledger, atomic reservation contention and recorded
-  denials; an acceptance run from an older revision is not evidence for the
-  candidate. Fixture-only transport is not live-provider validation.
+- [ ] Require passing CI and fresh passing hosted MOR-26 acceptance evidence
+  for the exact `github.sha` that the full-live workflow will dispatch. The
+  hosted evidence must cover the same durable transactional ledger, atomic
+  reservation contention and recorded denials; evidence for an older or
+  different SHA is not evidence for the dispatched revision. The current
+  acceptance guard validates an open PR head (`candidate_sha`), while
+  `live-analysis` runs from `main`. Until a separately reviewed acceptance
+  path validates and records evidence for the actual dispatched `github.sha`,
+  keep the G2 freeze in place and do not authorize live dispatch. Fixture-only
+  transport is not live-provider validation.
 - [ ] For each authorized run, an authorized reviewer independently reviews
   that run's `live-preflight` artifact and request before approving the
   dependent `live-analysis` job. Approval of `live-preflight` does not replace
