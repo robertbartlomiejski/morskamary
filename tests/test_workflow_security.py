@@ -590,6 +590,38 @@ def test_live_readiness_runbook_preserves_current_full_live_freeze(
     assert not novelty_step.get("continue-on-error", False)
     assert "if" not in steps[archive_index]
 
+    stub = 'python() { printf "%s\\n" "$@" > "$ARG_LOG"; return "$STUB_EXIT"; }\n'
+    arg_log = tmp_path / "novelty-args.txt"
+    for execution_mode in (
+        "exploratory_live",
+        "controlled_replication",
+        "publication_candidate",
+    ):
+        for stub_exit in (0, 23):
+            arg_log.unlink(missing_ok=True)
+            result = subprocess.run(
+                ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c",
+                 stub + novelty_step["run"]],
+                cwd=tmp_path,
+                env={
+                    "PATH": os.environ.get("PATH", ""),
+                    "EXECUTION_MODE": execution_mode,
+                    "ARG_LOG": str(arg_log),
+                    "STUB_EXIT": str(stub_exit),
+                },
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert arg_log.is_file()
+            args = arg_log.read_text(encoding="utf-8").splitlines()
+            assert args[0] == "scripts/compute_live_novelty_metrics.py"
+            assert "--strict" in args
+            assert ("--allow-minimum-provider-contribution" in args) == (
+                execution_mode == "exploratory_live"
+            )
+            assert result.returncode == stub_exit
+
     doc_path = WORKFLOWS_DIR.parents[1] / "docs" / "COPILOT_CLOUD_AGENT_SETUP.md"
     doc = doc_path.read_text(encoding="utf-8")
     normalized_doc = " ".join(doc.split())
