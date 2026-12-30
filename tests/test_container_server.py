@@ -924,6 +924,18 @@ def test_compose_manifest_excludes_untracked_files(tmp_path: Path) -> None:
     assert conflicted.returncode != 0
     assert "Resolve and stage merge conflicts" in conflicted.stderr
     assert (tmp_path / "MANIFEST_SOURCES.csv").read_bytes() == before
+    (tmp_path / "tracked.txt").write_text("resolved\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", "tracked.txt"],
+        check=True,
+    )
+    resolved = subprocess.run(
+        ["docker", "compose", "-f", str(tmp_path / "compose.yaml"), "run", "--rm",
+         "--no-deps", "morskamary"],
+        check=False, capture_output=True, text=True,
+    )
+    assert resolved.returncode == 0, resolved.stderr
+    assert (tmp_path / "MANIFEST_SOURCES.csv").read_bytes() == before
     shutil.rmtree(tmp_path / ".git")
     failed = subprocess.run(
         ["docker", "compose", "-f", str(tmp_path / "compose.yaml"), "run", "--rm",
