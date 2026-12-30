@@ -855,7 +855,10 @@ def test_compose_keeps_manifest_batch_command() -> None:
     assert service["image"] == "python:3.12"
     assert service["volumes"] == [".:/app"]
     assert service["command"] == [
-        "sh", "-c", "git ls-files -z >/dev/null && exec python scripts/generate_manifest.py"
+        "sh", "-c", "unmerged=$(git ls-files --unmerged) && "
+        "if [ -n \"$$unmerged\" ]; then echo '[ERROR] Resolve and stage merge conflicts "
+        "before generating the manifest' >&2; exit 1; fi && "
+        "exec python scripts/generate_manifest.py"
     ]
     assert service["environment"] == {
         "GIT_CONFIG_COUNT": "1",
@@ -899,6 +902,28 @@ def test_compose_manifest_excludes_untracked_files(tmp_path: Path) -> None:
     assert "untracked.txt" not in names
     assert "ignored.txt" not in names
     before = (tmp_path / "MANIFEST_SOURCES.csv").read_bytes()
+    blob = subprocess.run(
+        ["git", "-C", str(tmp_path), "hash-object", "-w", "--stdin"],
+        input="conflict\n", check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "update-index", "--force-remove", "tracked.txt"],
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "update-index", "--index-info"],
+        input=f"100644 {blob} 1\ttracked.txt\n100644 {blob} 2\ttracked.txt\n"
+              f"100644 {blob} 3\ttracked.txt\n",
+        check=True, text=True,
+    )
+    conflicted = subprocess.run(
+        ["docker", "compose", "-f", str(tmp_path / "compose.yaml"), "run", "--rm",
+         "--no-deps", "morskamary"],
+        check=False, capture_output=True, text=True,
+    )
+    assert conflicted.returncode != 0
+    assert "Resolve and stage merge conflicts" in conflicted.stderr
+    assert (tmp_path / "MANIFEST_SOURCES.csv").read_bytes() == before
     shutil.rmtree(tmp_path / ".git")
     failed = subprocess.run(
         ["docker", "compose", "-f", str(tmp_path / "compose.yaml"), "run", "--rm",
