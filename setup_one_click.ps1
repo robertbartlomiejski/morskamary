@@ -30,7 +30,7 @@ Invoke-Step '[3/7] Running real-data workflow...' { python main_real_data.py }
 Invoke-Step '[4/7] Running workspace instructions demo...' { python demo_workspace_instructions.py }
 
 # Mandatory comprehensive validation step: keeps AI-instruction workflows
-# continuously verified (literature extraction, TMBD mapping, advanced credentials).
+# continuously verified (literature extraction, canonical QMBD mapping, advanced credentials).
 Invoke-Step '[5/7] Running additional tasks demo (mandatory comprehensive validation)...' { python demo_additional_tasks.py }
 
 Write-Host '[6/7] Running diagnostics (editor-visible errors)...'

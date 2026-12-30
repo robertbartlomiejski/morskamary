@@ -1,3 +1,14 @@
+2026-12-27
+Change type documentation
+Scope README and developer runbook/guardrail instructions
+Files affected README.md docs/ONE_CLICK_RESEARCH_RUNBOOK.md docs/AGENT_WORKING_AGREEMENT.md .github/repository-guardrails.instructions.md setup_one_click.ps1 CHANGELOG.txt
+Summary Align the documented Python prerequisite and canonical analytical axis terminology with pyproject.toml and the repository's QMBD implementation.
+Reason README and developer documentation claimed Python 3.9 support and described the framework only through legacy TMBD terminology even though pyproject.toml requires Python 3.10 and the code exposes the canonical four-axis QMBD contract.
+Impact Contributors now have a consistent minimum-Python instruction and are directed to separate canonical axis names/codes while preserving TMBD only as historical context.
+Provenance Repository inspection of pyproject.toml, src/core.py, README.md, docs/ONE_CLICK_RESEARCH_RUNBOOK.md, and .github/copilot-instructions.md. No provider acquisition or scientific evidence changed.
+Quality checks Documentation-only; verify with the focused repository text checks and affected documentation review.
+Reviewer Maintainer review remains required for publication-facing documentation.
+
 2026-12-17
 Change type security
 Scope MOR-26 preapproval controller isolation

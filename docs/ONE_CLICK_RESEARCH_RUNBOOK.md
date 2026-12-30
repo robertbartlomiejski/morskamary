@@ -25,7 +25,7 @@ First-time setup (once)        Everyday use (one command)
 
 ## Prerequisites
 
-- Python ≥ 3.9
+- Python ≥ 3.10
 - Git
 - (Optional) `gcloud` CLI for Google Cloud mirror
 - (Optional) `gh` CLI for GitHub Actions secrets
