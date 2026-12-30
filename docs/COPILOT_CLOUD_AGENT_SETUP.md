@@ -197,10 +197,14 @@ independently review the run-specific preflight artifact and its request before
 approving `live-analysis`, as described in
 `docs/LIVE_REPLICATION_INFRASTRUCTURE.md`.
 
-After a reviewed gate change and separate authorization, any recurrence
-comparison must account for prior-archive handoff, fixed analysis timestamps
-and the strict novelty gate. Do not bypass publication gates; distinguish a
-zero-novelty observation from publication readiness.
+Changing the G2 gate alone does not support a recurrence comparison. The
+workflow has no input for a prior archive or a fixed analysis timestamp; each
+dispatch captures a new timestamp and uses the archive in its checkout. Its
+strict novelty Gate B fails when both new DOI and semantic new signal counts
+are zero, stopping the normal run before immutable archival. A separately
+reviewed handoff and comparison path is required before attempting that
+comparison. Do not bypass publication gates; distinguish a zero-novelty
+observation from publication readiness.
 
 ### 8. Publication-path gate
 

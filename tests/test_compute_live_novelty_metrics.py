@@ -179,6 +179,14 @@ def test_gate_b_warn_on_zero_novelty() -> None:
     assert b["status"] == "warn"
 
 
+def test_gate_b_fails_first_zero_novelty_run_in_strict_mode() -> None:
+    m = _base_metrics(new_unique_doi_count=0, semantic_new_signal_count=0)
+    r = evaluate_gates(metrics=m, strict=True)
+    b = next(g for g in r["gates"] if g["gate_id"] == "B")
+    assert b["status"] == "fail"
+    assert r["overall_status"] == "fail"
+
+
 def test_gate_b_fail_after_two_consecutive_zero_runs() -> None:
     m = _base_metrics(new_unique_doi_count=0, semantic_new_signal_count=0)
     prev = {"new_unique_doi_count": 0, "semantic_new_signal_count": 0}

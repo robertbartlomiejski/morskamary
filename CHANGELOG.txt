@@ -1,3 +1,7 @@
+2026-12-30 — Live recurrence handoff clarification
+- Document missing prior-archive and fixed-timestamp inputs and strict novelty archival blocking.
+- Require a separately reviewed handoff and comparison path without bypassing publication gates.
+
 2026-12-29 — Live-readiness review corrections
 - List the OpenAlex key and runtime-ledger DSN with the protected environment credentials.
 - Keep G2 frozen until hosted acceptance evidence validates the exact dispatched SHA.

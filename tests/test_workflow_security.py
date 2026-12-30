@@ -575,6 +575,21 @@ def test_live_readiness_runbook_preserves_current_full_live_freeze(
         )
         assert freeze_result.returncode != 0
 
+    novelty_index = next(
+        index for index, step in enumerate(steps)
+        if step.get("name") == "Evaluate live novelty gates"
+    )
+    archive_index = next(
+        index for index, step in enumerate(steps)
+        if step.get("name") == "Archive immutable current-run outputs"
+    )
+    novelty_step = steps[novelty_index]
+    assert novelty_index < archive_index
+    assert "--strict" in novelty_step["run"]
+    assert "if" not in novelty_step
+    assert not novelty_step.get("continue-on-error", False)
+    assert "if" not in steps[archive_index]
+
     doc_path = WORKFLOWS_DIR.parents[1] / "docs" / "COPILOT_CLOUD_AGENT_SETUP.md"
     doc = doc_path.read_text(encoding="utf-8")
     normalized_doc = " ".join(doc.split())
@@ -600,6 +615,10 @@ def test_live_readiness_runbook_preserves_current_full_live_freeze(
         "independently reviews" in gate
         and "artifact and request before approving the" in gate
     )
+    assert "no input for a prior archive or a fixed analysis timestamp" in gate
+    assert "both new DOI and semantic new signal counts are zero" in gate
+    assert "before immutable archival" in gate
+    assert "separately reviewed handoff and comparison path" in gate
     assert "Dispatch Run 1" not in gate
     publication = normalized_doc.split("### 8. Publication-path gate", 1)[1].split(
         "### 9.", 1
