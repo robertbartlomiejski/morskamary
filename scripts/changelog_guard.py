@@ -109,13 +109,21 @@ def diff_changed_files(
                 f"{_git_stderr(shallow_check, 'invalid shallow repository status')}"
             )
         if shallow_check.stdout.strip() == "true":
+            head_completed = _run_git(["git", "rev-parse", "--verify", f"{head_ref}^{{commit}}"])
+            head_oid = head_completed.stdout.strip()
+            if head_completed.returncode != 0 or not head_oid:
+                raise RuntimeError(
+                    f"git rev-parse --verify {head_ref}^{{commit}} failed: "
+                    f"{_git_stderr(head_completed, 'empty head commit')}"
+                )
             # Bound recovery to 200 commits so a shallow clone can deepen without unshallowing.
+            base_refspec = f"+refs/heads/{base_ref}:refs/remotes/origin/{base_ref}"
             deepen_completed = _run_git(
-                ["git", "fetch", "--no-tags", "--deepen=200", "origin", base_ref]
+                ["git", "fetch", "--no-tags", "--deepen=200", "origin", head_oid, base_refspec]
             )
             if deepen_completed.returncode != 0:
                 raise RuntimeError(
-                    f"git fetch --no-tags --deepen=200 origin {base_ref} failed: "
+                    f"git fetch --no-tags --deepen=200 origin {head_oid} {base_refspec} failed: "
                     f"{_git_stderr(deepen_completed, 'git fetch failed')}"
                 )
             merge_base_completed = _run_git(["git", "merge-base", origin_base_ref, head_ref])
