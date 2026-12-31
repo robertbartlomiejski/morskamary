@@ -1,3 +1,12 @@
+2026-12-31
+Change type fix
+Scope Manifest generation in linked worktrees
+Files affected scripts/generate_manifest.py tests/test_generate_manifest.py CHANGELOG.txt
+Summary Reject unmerged Git index entries before writing a manifest on the host.
+Reason Conflict stages otherwise create duplicate rows when the Compose guard is bypassed.
+Impact Existing manifests are preserved until conflicts are resolved and staged.
+Quality checks Linked-worktree regression and focused validation are reported separately.
+
 2026-12-29
 Change type fix
 Scope IBM deployment secret guidance and image smoke diagnostics
