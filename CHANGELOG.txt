@@ -19,6 +19,16 @@ Entries
 Unreleased
 Use this section for changes in progress that are not yet merged into the main branch. Move items to dated entries when merged.
 
+- 2026-12-31 (fix: record static recovery output regeneration)
+  Change type fix
+  Scope dataset governance
+  Files affected CHANGELOG.txt outputs/credentials_dynamic_database.json outputs/credentials_generation_rationale.json outputs/cumulative_qmbd_records.json outputs/gaps_detailed.json
+  Summary Records the regeneration of committed static-recovery outputs, including credential supply audit counts, sector summaries, rationale data, and recovery provenance.
+  Reason Align the committed artifacts with the Full Analysis static-recovery reproducibility check rather than retaining live Crossref evidence in the static baseline.
+  Impact Generated supply audit counts and their sector summaries change; these are not externally validated credential coverage. No axis or scientific logic changes.
+  Provenance PR #333; .github/workflows/full-analysis.yml; scripts/compare_generated_outputs.py.
+  Quality checks git diff --check and the changelog guard passed for this documentation update. The PR description records the original static analysis, generated-output validation, and committed-output comparison; those pipeline checks were not rerun here.
+
 - 2026-08-09 (fix: add openalex sort contract to protocol and remove silent fallback)
   Change type fix update
   Scope scripts config tests

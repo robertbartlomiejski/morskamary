@@ -2,12 +2,12 @@
     "metadata": {
         "analysis_input_mode": "static",
         "is_static_recovery_mode": true,
-        "static_recovery_reason": "CI check",
+        "static_recovery_reason": "Full Analysis CI reproducibility check",
         "allow_static_recovery_mode_env": "ALLOW_STATIC_RECOVERY_MODE",
         "provider_set": "",
-        "github_run_id": "31309788293",
-        "commit_sha": "5edd4b11d46e4c2598b65a71d47d7ea8be383f83",
-        "timestamp_utc": "2026-08-09T11:04:01+00:00",
+        "github_run_id": "",
+        "commit_sha": "75465d717429e598d755345a8fb352f6a623e1bb",
+        "timestamp_utc": "2026-12-30T10:28:53+00:00",
         "warnings": [
             "STATIC recovery mode active: deterministic recovery artifacts only; not cumulative live evidence."
         ]
