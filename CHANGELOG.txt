@@ -1,3 +1,9 @@
+2027-01-01 — Preserve validated H2 supply evidence in run archives
+- Archive the evidence-backed supply map, Layer 4/5 outputs, manifests and
+  statistics before cross-run stability reporting.
+- Add producer-to-Layer-5 fixture coverage and archive checksum regressions.
+- Validation: focused H2/workflow/archive suite — 108 passed.
+
 2027-01-01 — Fail closed on unknown stability query universes
 - Exclude archived runs without query-ID identity from saturation comparisons.
 - Add regression coverage proving two unknown universes are not compared.
