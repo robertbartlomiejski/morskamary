@@ -364,6 +364,8 @@ def test_ibm_preflight_rejects_unsafe_deployment_configuration(
         "FAKE_MAIN_SHA": "a" * 40,
         "IKS_CLUSTER": cluster,
         "IKS_ALLOWED_CIDRS_JSON": cidrs,
+        "IKS_NODEPORT_POLICY_NAME": "fixture-nodeport-guard",
+        "IKS_NODEPORT_POLICY_SPEC_SHA256": "a" * 64,
         "CALL_LOG": str(calls),
     }
     result = subprocess.run(
