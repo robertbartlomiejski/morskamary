@@ -7,6 +7,15 @@ Reason Mutable installers and an unverified Classic worker NodePort policy could
 Impact Live deployment remains disabled pending IBM CLI/plugin digests and an approved Calico policy hash; per-client connections are capped and pending deployments are retained.
 Quality checks Targeted workflow and connection-limit regressions plus prescribed validation are reported separately.
 
+2027-01-01
+Change type fix
+Scope Disabled IBM deployment preflight and NodePort policy tests
+Files affected .github/workflows/ibm.yml tests/test_container_server.py tests/test_workflow_security.py CHANGELOG.txt
+Summary Skip deployment preflight while deployment is disabled and test rejection of invalid NodePort policies.
+Reason Deployment variables should not fail a preflight when the deployment cannot run, and the policy guard needs negative regression coverage.
+Impact No IBM deployment is enabled; source event and repository checks remain in place for re-enablement.
+Quality checks Targeted workflow and NodePort regressions are reported separately.
+
 2026-12-31
 Change type fix
 Scope Manifest generation in linked worktrees

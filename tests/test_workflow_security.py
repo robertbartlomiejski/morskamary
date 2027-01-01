@@ -295,6 +295,7 @@ def test_ibm_workflow_fails_closed_without_verified_cli_toolchain() -> None:
     workflow = _load_workflows()["ibm"]
     job = workflow["jobs"]["setup-build-publish-deploy"]
     assert job["if"] is False
+    assert workflow["jobs"]["verify-main"]["if"].strip().startswith("false &&")
     text = (WORKFLOWS_DIR / "ibm.yml").read_text(encoding="utf-8")
     assert "curl -fsSL https://clis.cloud.ibm.com/install/linux | sh" not in text
     assert "ibmcloud plugin install" not in text

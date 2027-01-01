@@ -931,6 +931,31 @@ def test_nodeport_guard_policy_fails_closed_and_accepts_verified_policy(
     )
     assert verified.returncode == 0, verified.stderr
 
+    for mutation in ("hash", "allowlist", "deny", "prednat", "forward", "name"):
+        changed = json.loads(json.dumps(policy))
+        if mutation == "allowlist":
+            changed["spec"]["ingress"][0]["source"]["nets"] = ["198.51.100.0/24"]
+        elif mutation == "deny":
+            changed["spec"]["ingress"][1]["action"] = "Allow"
+        elif mutation == "prednat":
+            changed["spec"]["preDNAT"] = False
+        elif mutation == "forward":
+            changed["spec"]["applyOnForward"] = False
+        elif mutation == "name":
+            changed["metadata"]["name"] = "other-policy"
+        (tmp_path / "policy.json").write_text(json.dumps(changed), encoding="utf-8")
+        env["IKS_NODEPORT_POLICY_SPEC_SHA256"] = hashlib.sha256(
+            json.dumps(changed["spec"], sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        if mutation == "hash":
+            env["IKS_NODEPORT_POLICY_SPEC_SHA256"] = "0" * 64
+        rejected = subprocess.run(
+            ["bash", "-c", policy_check], env=env, capture_output=True, text=True, check=False,
+        )
+        assert rejected.returncode != 0, mutation
+        expected = "does not match" if mutation == "hash" else "not the approved"
+        assert expected in rejected.stdout, mutation
+
 
 def test_sigterm_stops_service() -> None:
     with socket.socket() as reservation:
