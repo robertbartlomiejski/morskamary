@@ -1,12 +1,6 @@
 services:
   morskamary:
-    image: python:3.12
-    working_dir: /app
-    environment:
-      GIT_CONFIG_COUNT: "1"
-      GIT_CONFIG_KEY_0: safe.directory
-      GIT_CONFIG_VALUE_0: /app
-      REQUIRE_TRACKED_MANIFEST: "true"
-    volumes:
-      - .:/app
-    command: ["sh", "-c", "unmerged=$(git ls-files --unmerged) && if [ -n \"$$unmerged\" ]; then echo '[ERROR] Resolve and stage merge conflicts before generating the manifest' >&2; exit 1; fi && exec python scripts/generate_manifest.py"]
+    image: morskamary
+    build:
+      context: .
+      dockerfile: ./Dockerfile

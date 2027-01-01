@@ -405,16 +405,6 @@ def test_image_smoke_is_bounded_and_preserves_logs(
             assert recorded.index(f"logs {container}") < recorded.index(f"rm -f {container}")
 
 
-def test_ci_runs_compose_integration_explicitly() -> None:
-    workflow = _load_workflows()["ci"]
-    steps = workflow["jobs"]["test-suite"]["steps"]
-    step = next(step for step in steps if step.get("name") == "Test Compose manifest integration")
-    assert step["if"] == "matrix.python-version == '3.11'"
-    assert step["env"]["RUN_COMPOSE_INTEGRATION"] == "true"
-    assert "docker pull python:3.12" in step["run"]
-    assert "tests/test_container_server.py::test_compose_manifest_excludes_untracked_files" in step["run"]
-
-
 # ---------------------------------------------------------------------------
 # Test 2 — jobs with provider secrets declare live-research environment
 # ---------------------------------------------------------------------------

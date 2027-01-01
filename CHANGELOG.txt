@@ -1,4 +1,13 @@
 2027-01-01
+Change type chore
+Scope PR scope and container server disconnect tests
+Files affected compose.yaml scripts/generate_manifest.py tests/test_generate_manifest.py .github/workflows/ci.yml README.md tests/test_container_server.py tests/test_workflow_security.py CHANGELOG.txt
+Summary Revert Compose and manifest-generator changes to main for a separate PR, and make disconnect tests wait for the worker and assert no handle_error call.
+Reason Keep this PR scoped to the IKS workflow and container server; disconnect tests previously relied on a fixed sleep.
+Impact Compose again builds the Dockerfile image; tracked-manifest and Compose integration guards move to a separate change. IKS deployment stays disabled.
+Quality checks python -m pytest tests/test_container_server.py tests/test_ci_workflow.py tests/test_workflow_security.py tests/test_generate_manifest.py -q: 188 passed; flake8 and mypy on touched files passed.
+
+2027-01-01
 Change type fix
 Scope IKS deployment evidence
 Files affected README.md CHANGELOG.txt

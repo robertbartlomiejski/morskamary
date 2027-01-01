@@ -1,10 +1,6 @@
 """Tests for scripts.generate_manifest module."""
 
 import csv
-import os
-import shutil
-import subprocess
-import sys
 import pytest
 from scripts.generate_manifest import (
     classify,
@@ -287,69 +283,6 @@ class TestScanFiles:
 
 class TestMainFunction:
     """Tests for main() and CLI execution paths"""
-
-    @pytest.mark.parametrize("require_tracked", ["true", "false"])
-    def test_host_worktree_conflict_preserves_manifest(self, tmp_path, require_tracked):
-        repository = tmp_path / "repository"
-        repository.mkdir()
-        (repository / "scripts").mkdir()
-        shutil.copyfile(REPO_ROOT / "scripts" / "generate_manifest.py",
-                        repository / "scripts" / "generate_manifest.py")
-        (repository / "tracked.txt").write_text("tracked\n", encoding="utf-8")
-        subprocess.run(["git", "init", "-q", str(repository)], check=True)
-        subprocess.run(["git", "-C", str(repository), "add", "."], check=True)
-        subprocess.run(
-            ["git", "-C", str(repository), "-c", "user.name=Test", "-c",
-             "user.email=test@example.invalid", "commit", "-qm", "Initial"],
-            check=True,
-        )
-        worktree = tmp_path / "worktree"
-        subprocess.run(
-            ["git", "-C", str(repository), "worktree", "add", "--detach", str(worktree)],
-            check=True, capture_output=True,
-        )
-        manifest = worktree / "MANIFEST_SOURCES.csv"
-        manifest.write_text("unchanged\n", encoding="utf-8")
-        blob = subprocess.run(
-            ["git", "-C", str(worktree), "hash-object", "-w", "--stdin"],
-            input="conflict\n", text=True, capture_output=True, check=True,
-        ).stdout.strip()
-        subprocess.run(
-            ["git", "-C", str(worktree), "update-index", "--force-remove", "tracked.txt"],
-            check=True,
-        )
-        subprocess.run(
-            ["git", "-C", str(worktree), "update-index", "--index-info"],
-            input=f"100644 {blob} 1\ttracked.txt\n100644 {blob} 2\ttracked.txt\n"
-                  f"100644 {blob} 3\ttracked.txt\n",
-            text=True, check=True,
-        )
-        env = dict(os.environ, REQUIRE_TRACKED_MANIFEST=require_tracked)
-        command = [sys.executable, str(worktree / "scripts" / "generate_manifest.py")]
-        failed = subprocess.run(command, cwd=worktree, env=env, capture_output=True, text=True)
-        assert failed.returncode != 0
-        assert "Resolve and stage merge conflicts" in failed.stderr
-        assert manifest.read_text(encoding="utf-8") == "unchanged\n"
-
-        subprocess.run(["git", "-C", str(worktree), "add", "tracked.txt"], check=True)
-        subprocess.run(command, cwd=worktree, env=env, capture_output=True, text=True, check=True)
-        with manifest.open(encoding="utf-8", newline="") as stream:
-            names = [row["file_name"] for row in csv.DictReader(stream)]
-        assert names.count("tracked.txt") == 1
-
-    def test_required_git_failure_preserves_existing_manifest(self, tmp_path, monkeypatch):
-        import scripts.generate_manifest as gm
-
-        manifest_path = tmp_path / "MANIFEST_SOURCES.csv"
-        manifest_path.write_text("unchanged\n", encoding="utf-8")
-        (tmp_path / "untracked.txt").touch()
-        monkeypatch.setattr(gm, "REPO_ROOT", tmp_path)
-        monkeypatch.setattr(gm, "MANIFEST_PATH", manifest_path)
-        monkeypatch.setattr(gm, "_git_tracked_files", lambda: None)
-        monkeypatch.setenv("REQUIRE_TRACKED_MANIFEST", "true")
-        with pytest.raises(RuntimeError, match="Cannot list tracked files"):
-            gm.main()
-        assert manifest_path.read_text(encoding="utf-8") == "unchanged\n"
 
     def test_main_runs_in_an_isolated_workspace(self, tmp_path, monkeypatch, capsys):
         """Calling main must not rewrite the repository manifest."""

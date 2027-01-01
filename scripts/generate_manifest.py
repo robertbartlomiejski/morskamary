@@ -149,35 +149,24 @@ def _git_tracked_files() -> "List[str] | None":
 
     try:
         result = subprocess.run(
-            ["git", "ls-files", "--stage", "-z"],
+            ["git", "ls-files", "-z"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=False,
             timeout=30,
         )
+        if result.returncode != 0:
+            return None
+        # Decode as UTF-8, split on NUL, filter empty strings
+        stdout = result.stdout.decode("utf-8", errors="replace")
+        return [p for p in stdout.split("\0") if p]
     except Exception:
         return None
-    if result.returncode != 0:
-        return None
-    paths = []
-    for entry in result.stdout.split(b"\0"):
-        if not entry:
-            continue
-        metadata, separator, path = entry.partition(b"\t")
-        fields = metadata.split()
-        if not separator or len(fields) != 3 or fields[2] not in {b"0", b"1", b"2", b"3"}:
-            raise RuntimeError("Cannot parse Git index for manifest generation")
-        if fields[2] != b"0":
-            raise RuntimeError("Resolve and stage merge conflicts before generating the manifest")
-        paths.append(path.decode("utf-8", errors="replace"))
-    return paths
 
 
 def scan_files() -> List[pathlib.Path]:
     # Prefer git ls-files so untracked local files never cause manifest drift.
     tracked = _git_tracked_files()
-    if tracked is None and os.environ.get("REQUIRE_TRACKED_MANIFEST") == "true":
-        raise RuntimeError("Cannot list tracked files for manifest generation")
     if tracked is not None:
         files: List[pathlib.Path] = []
         for rel_posix in tracked:
