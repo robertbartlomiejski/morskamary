@@ -189,6 +189,7 @@ def test_ibm_deployment_rejects_stale_ci(
         assert "PORT" not in workflow["env"]
         service = json.loads((tmp_path / "service.json").read_text(encoding="utf-8"))
         assert service["spec"]["loadBalancerSourceRanges"] == json.loads(cidrs)
+        assert service["spec"]["externalTrafficPolicy"] == "Local"
 
 
 @pytest.mark.parametrize("group", ["", "default", "research group"])
@@ -1084,3 +1085,39 @@ def test_compose_manifest_excludes_untracked_files(tmp_path: Path) -> None:
     )
     assert failed.returncode != 0
     assert (tmp_path / "MANIFEST_SOURCES.csv").read_bytes() == before
+
+
+def test_default_per_client_limit_rejects_fifth_connection_and_reuses_slots() -> None:
+    assert HealthServer.per_client_connection_limit == 4
+    assert HealthServer.connection_limit == 32
+    server = HealthServer(("127.0.0.1", 0))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    address = ("127.0.0.1", server.server_port)
+
+    def wait_for_slots(expected: int) -> None:
+        deadline = time.monotonic() + 5
+        while server._client_slots.get("127.0.0.1", 0) != expected:
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+
+    try:
+        idle = [socket.create_connection(address, timeout=2) for _ in range(4)]
+        try:
+            for conn in idle:
+                conn.sendall(b"GET /health HTTP/1.1\r\n")
+            wait_for_slots(4)
+            with socket.create_connection(address, timeout=2) as fifth:
+                fifth.settimeout(2)
+                assert fifth.recv(1) == b""
+        finally:
+            for conn in idle:
+                conn.close()
+        wait_for_slots(0)
+        with closing(HTTPConnection(*address, timeout=2)) as reused:
+            reused.request("GET", "/health")
+            assert reused.getresponse().status == 200
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()

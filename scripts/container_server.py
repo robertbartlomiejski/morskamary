@@ -91,6 +91,8 @@ class HealthHandler(BaseHTTPRequestHandler):
 
 class HealthServer(ThreadingHTTPServer):
     connection_limit = 32
+    # Keyed by the socket peer; relies on source-IP preservation
+    # (Service externalTrafficPolicy: Local). X-Forwarded-For is not trusted.
     per_client_connection_limit = 4
 
     def __init__(self, server_address: tuple[str, int]) -> None:

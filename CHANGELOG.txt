@@ -1,5 +1,14 @@
 2027-01-01
 Change type security
+Scope IKS Service source-IP preservation for per-peer connection limits
+Files affected .github/workflows/ibm.yml scripts/container_server.py tests/test_container_server.py tests/test_workflow_security.py CHANGELOG.txt
+Summary Render the LoadBalancer Service with externalTrafficPolicy Local and keep the four-connection per-peer cap under the 32-connection global cap.
+Reason Source-NATing load balancers would make unrelated clients share one peer address for the allowlist and per-peer cap; X-Forwarded-For is not trusted.
+Impact Deployment stays disabled until live IKS evidence verifies Classic NLB source-IP preservation and healthCheckNodePort local routing.
+Quality checks Targeted Service manifest, fail-closed and per-peer limit regressions are reported separately.
+
+2027-01-01
+Change type security
 Scope IBM deployment prerequisites and HTTP connection limits
 Files affected .github/workflows/ibm.yml scripts/container_server.py tests/test_container_server.py tests/test_workflow_security.py README.md CHANGELOG.txt
 Summary Disable deployment until the IBM toolchain has immutable verified artifacts and require a hash-pinned NodePort guard.
