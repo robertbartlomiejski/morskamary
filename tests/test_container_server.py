@@ -364,6 +364,8 @@ def test_ibm_preflight_rejects_unsafe_deployment_configuration(
         "FAKE_MAIN_SHA": "a" * 40,
         "IKS_CLUSTER": cluster,
         "IKS_ALLOWED_CIDRS_JSON": cidrs,
+        "IKS_NODEPORT_POLICY_NAME": "fixture-nodeport-guard",
+        "IKS_NODEPORT_POLICY_SPEC_SHA256": "a" * 64,
         "CALL_LOG": str(calls),
     }
     result = subprocess.run(
@@ -375,6 +377,12 @@ def test_ibm_preflight_rejects_unsafe_deployment_configuration(
         check=False,
     )
     assert result.returncode != 0
+    if not cluster or cluster.startswith("example-"):
+        assert "IKS_CLUSTER repository variable is missing or is a placeholder" in result.stdout
+    elif not cidrs:
+        assert "IKS_ALLOWED_CIDRS_JSON repository variable is missing" in result.stdout
+    else:
+        assert "[ERROR] IKS_ALLOWED_CIDRS_JSON" in result.stderr
     assert not calls.exists()
 
 
