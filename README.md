@@ -23,6 +23,30 @@ python main_real_data.py
 python demo_workspace_instructions.py
 ```
 
+Compose manifest generation requires Git metadata accessible inside the mounted
+checkout. Linked worktrees whose Git directory is outside the mount can instead
+run `python scripts/generate_manifest.py` on the host.
+The Compose integration test requires Git, Docker with Compose, a running daemon,
+and access to `python:3.12`. Run it explicitly with
+`RUN_COMPOSE_INTEGRATION=true python -m pytest tests/test_container_server.py::test_compose_manifest_excludes_untracked_files -v`.
+
+The IKS deployment workflow accepts an optional `IBM_CLOUD_RESOURCE_GROUP`
+repository variable. Set it to `default` if login must target that group;
+leave it unset to omit the resource-group login argument.
+Deployment is currently disabled until IBM Cloud CLI/plugin artifacts have
+approved immutable versions and verified SHA-256 hashes. Before re-enabling it,
+configure `IKS_NODEPORT_POLICY_NAME` and
+`IKS_NODEPORT_POLICY_SPEC_SHA256` with the name and canonical `.spec` SHA-256
+of the approved Calico pre-DNAT guard. Its allowlist must include approved
+client and load-balancer health-check ranges.
+The Service uses `externalTrafficPolicy: Local` so the server's per-client
+connection limit sees real client IPs; enablement evidence must show source-IP
+preservation and `healthCheckNodePort` node-local routing.
+The deployment rejects VPC and unverified infrastructure types because IKS
+VPC load balancers do not support `loadBalancerSourceRanges`. This guard does
+not restrict direct Classic worker NodePort access; that requires an approved
+worker firewall or pre-DNAT policy and separate enforcement verification.
+
 ## PR-190 live cumulative pipeline scope
 
 PR-190 / Stage A-C now wires a live cumulative scientific pipeline scaffold:
