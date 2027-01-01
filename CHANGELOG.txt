@@ -1,4 +1,13 @@
 2027-01-01
+Change type fix
+Scope IKS deployment evidence
+Files affected README.md CHANGELOG.txt
+Summary Document the disabled deployment prerequisites and correct the NodePort impact statement.
+Reason Deployment evidence must distinguish load-balancer ingress from direct NodePort enforcement.
+Impact No production behavior changes; live Classic source-IP, local routing and NodePort enforcement remain unverified.
+Quality checks Documentation-only change; python scripts/changelog_guard.py --changed-file README.md --changed-file CHANGELOG.txt passed.
+
+2027-01-01
 Change type security
 Scope IKS Service source-IP preservation for per-peer connection limits
 Files affected .github/workflows/ibm.yml scripts/container_server.py tests/test_container_server.py tests/test_workflow_security.py CHANGELOG.txt
@@ -121,7 +130,7 @@ Scope IBM deployment target validation and service availability
 Files affected .github/workflows/ibm.yml tests/test_container_server.py
 Summary Validate the cluster and source CIDRs before deployment setup, fix the service target to port 5001, add an HTTP readiness probe, and bound rollout duration.
 Reason Invalid targets must not publish images, external traffic must be restricted, and Kubernetes must not route traffic before health checks pass or hold deployment serialization indefinitely.
-Impact Deployment requires valid IKS_CLUSTER and IKS_ALLOWED_CIDRS_JSON repository variables; the service is exposed only to configured non-default CIDR ranges. Scientific data and outputs are unchanged.
+Impact Deployment requires valid IKS_CLUSTER and IKS_ALLOWED_CIDRS_JSON repository variables; configured CIDR ranges restrict load-balancer ingress, while enforcement against direct Classic worker NodePort access remains unverified. Scientific data and outputs are unchanged.
 Quality checks Targeted workflow regressions and repository validation are reported separately.
 
 2026-12-25
