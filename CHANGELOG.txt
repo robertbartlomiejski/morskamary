@@ -1,11 +1,20 @@
 2027-01-01
+Change type fix
+Scope IKS enablement and validation documentation
+Files affected README.md CHANGELOG.txt
+Summary Require verified installation of the IBM Cloud CLI and cr and ks plugins before enabling either job, and correct Compose and validation records.
+Reason Deployment must not rely on an uninstalled toolchain, and documented behavior and checks must match the available evidence.
+Impact Documentation only; Compose continues to generate the manifest and IKS deployment remains disabled.
+Quality checks Documentation and changelog validation are reported separately.
+
+2027-01-01
 Change type chore
 Scope container server disconnect regression tests
 Files affected tests/test_container_server.py CHANGELOG.txt
 Summary Make disconnect tests wait for the worker and assert no handle_error call.
 Reason Disconnect tests previously relied on a fixed sleep and did not verify worker error handling.
 Impact No production behavior changes; IKS deployment stays disabled.
-Quality checks python -m pytest tests/test_container_server.py tests/test_ci_workflow.py tests/test_workflow_security.py tests/test_generate_manifest.py -q: 188 passed; flake8 and mypy on touched files passed.
+Quality checks At 52b6501, python -m pytest tests/test_container_server.py tests/test_ci_workflow.py tests/test_workflow_security.py tests/test_generate_manifest.py -q: 188 passed; exact earlier flake8 and mypy commands were not recorded. At 6c6fdbd, python -m flake8 tests/test_container_server.py tests/test_ci_workflow.py tests/test_workflow_security.py tests/test_generate_manifest.py: passed; python -m mypy tests/test_container_server.py tests/test_ci_workflow.py tests/test_workflow_security.py tests/test_generate_manifest.py: failed with 16 errors in 2 files, including missing PyYAML stubs.
 
 2027-01-01
 Change type fix
@@ -126,11 +135,11 @@ Quality checks Targeted workflow regressions and validation are reported separat
 
 2026-12-25
 Change type fix
-Scope Compose image build and manifest governance
+Scope Compose manifest generation
 Files affected compose.yaml scripts/generate_manifest.py tests/test_container_server.py tests/test_generate_manifest.py README.md
-Summary Compose builds the Dockerfile image, whose command starts the health server; manifest generation is no longer run by Compose and remains a separate tracked-file governance step.
-Reason Keep repository manifest governance separate from starting the container health service.
-Impact Compose runs the health server; manifest generation remains a separate repository check, and scientific analysis remains unchanged.
+Summary Run the manifest batch with Git available and fail before writing if tracked files cannot be listed.
+Reason Compose must not include ignored or untracked working-tree files in the manifest.
+Impact Compose requires an accessible Git checkout; the production image and scientific analysis remain unchanged.
 Quality checks Targeted Compose regression and repository validation are reported separately.
 
 2026-12-25
@@ -164,18 +173,18 @@ Quality checks Targeted regression and repository validation are reported separa
 Change type fix
 Scope IBM deployment review follow-up
 Files affected .github/workflows/ibm.yml scripts/container_server.py compose.yaml tests/test_container_server.py tests/test_workflow_security.py
-Summary Validate main before deployment concurrency and immediately before applying, use unique image tags, build the Compose service from the Dockerfile whose command starts the health server, and handle idle connections and SIGTERM.
+Summary Validate main before deployment concurrency and immediately before applying, use unique image tags, restore the Compose batch command, and handle idle connections and SIGTERM.
 Reason Prevent stale or failed CI runs interrupting deployment, ensure reruns update the workload, and preserve container availability and Compose behavior.
-Impact No scientific inputs or outputs change; Compose runs the health service, while hosted IBM deployment remains unverified and disabled.
+Impact No scientific inputs or outputs change; Compose runs manifest generation, while hosted IBM deployment remains unverified and disabled.
 Quality checks Targeted regression and repository checks are reported separately.
 
 2026-12-25
 Change type fix
 Scope IBM IKS deployment workflow and container service
 Files affected .github/workflows/ibm.yml Dockerfile .dockerignore compose.yaml scripts/container_server.py MANIFEST_SOURCES.csv tests/test_workflow_security.py tests/test_container_server.py
-Summary Gate IKS deployment on successful CI for the exact workflow-run SHA, recheck current main before publishing and deployment, serialize superseded deployments, limit the IBM API key to login, require a configured IKS cluster variable, serve a long-running container health endpoint, restrict the production image to runtime files, and configure Compose to build the Dockerfile image whose command starts the health server; manifest generation remains separate.
+Summary Gate IKS deployment on successful CI for the exact workflow-run SHA, recheck current main before publishing and deployment, serialize superseded deployments, limit the IBM API key to login, require a configured IKS cluster variable, serve a long-running container health endpoint, restrict the production image to runtime files, and preserve local manifest generation through Compose.
 Reason The initial workflow could publish independently of CI, expose production credentials to every step, deploy a placeholder cluster, race concurrent releases, and build a batch manifest process with no LoadBalancer listener. The production image does not need archived research outputs or repository secrets.
-Impact IKS deployment remains disabled pending required approvals and infrastructure evidence; any future deployment is gated on successful CI for the exact head SHA. Compose builds the health service and does not generate manifests; production image builds include only the server. Real IKS deployment still requires maintainer-provided ICR namespace and cluster variables/secrets.
+Impact IKS deployment remains disabled pending required approvals and infrastructure evidence; any future deployment is gated on successful CI for the exact head SHA. Compose runs manifest generation from the mounted source tree; production image builds include only the server. Real IKS deployment still requires maintainer-provided ICR namespace and cluster variables/secrets.
 Provenance Copilot review findings for PR 329 and repository CI/Docker configuration.
 Quality checks Targeted workflow/container/Docker regressions and repository governance validation are reported for the published PR head.
 Reviewer Maintainer review and hosted IKS deployment validation remain required.

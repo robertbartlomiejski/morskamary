@@ -33,9 +33,11 @@ and access to `python:3.12`. Run it explicitly with
 The IKS deployment workflow accepts an optional `IBM_CLOUD_RESOURCE_GROUP`
 repository variable. Set it to `default` if login must target that group;
 leave it unset to omit the resource-group login argument.
-Both workflow jobs must remain disabled until IBM Cloud CLI/plugin artifacts have
-approved immutable versions and verified SHA-256 hashes, and operators record
-live evidence on the target Classic cluster that client source IPs are preserved
+Both workflow jobs must remain disabled until the workflow verifies the SHA-256
+hash of each approved, immutable IBM Cloud CLI and `cr` and `ks` plugin artifact
+before installation, fails on any verification error, and installs all three.
+Operators must also record live evidence on
+the target Classic cluster that client source IPs are preserved
 end-to-end without SNAT (so `loadBalancerSourceRanges` and the per-peer limit
 see real client IPs), and that `healthCheckNodePort` health checks and
 `externalTrafficPolicy: Local` routing exclude nodes without ready pods.
