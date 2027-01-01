@@ -1,3 +1,8 @@
+2027-01-01 — CI coverage report path validation
+- Reject empty or malformed coverage reports, Windows drive-relative paths, and
+  parent-directory traversal before publishing the Python 3.11 coverage artifact.
+- Add regression coverage for unsafe paths and the configured source scope.
+
 2026-12-28 — MOR-21 publication review safeguards
 - Apply canonical-label guards and require schema-v2 axis display codes.
 - Forward the report protocol fallback while preserving retained precedence.

@@ -338,14 +338,31 @@ jobs:
           import xml.etree.ElementTree as ET
 
           root = ET.parse("coverage.xml").getroot()
-          paths = [element.text or "" for element in root.findall(".//source")]
-          paths.extend(element.get("filename", "") for element in root.findall(".//class"))
-          if any(
-              PurePosixPath(path.strip()).is_absolute()
-              or PureWindowsPath(path.strip()).root
-              for path in paths
-          ):
-              raise SystemExit("[ERROR] Coverage XML contains an absolute path")
+          sources = [
+              element.text.strip()
+              for element in root.findall(".//source")
+              if (element.text or "").strip()
+          ]
+          classes = [
+              element.get("filename", "").strip()
+              for element in root.findall(".//class")
+          ]
+          if not classes or any(not filename for filename in classes):
+              raise SystemExit(
+                  "[ERROR] Coverage XML has missing or empty class filenames"
+              )
+          for path in sources + classes:
+              posix_path = PurePosixPath(path)
+              windows_path = PureWindowsPath(path)
+              if (
+                  posix_path.is_absolute()
+                  or windows_path.is_absolute()
+                  or bool(windows_path.drive)
+                  or bool(windows_path.root)
+                  or ".." in posix_path.parts
+                  or ".." in windows_path.parts
+              ):
+                  raise SystemExit("[ERROR] Coverage XML contains an unsafe path")
           print("[OK] Coverage XML paths are relative")
           PY
 
