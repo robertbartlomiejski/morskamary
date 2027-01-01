@@ -279,6 +279,132 @@ def test_all_checkouts_set_persist_credentials_false() -> None:
     )
 
 
+def test_ibm_workflow_limits_token_permissions() -> None:
+    workflow = _load_workflows()["ibm"]
+    assert workflow["permissions"] == {"contents": "read"}
+    for job in workflow["jobs"].values():
+        assert job.get("permissions", workflow["permissions"]) == {"contents": "read"}
+    job = workflow["jobs"]["setup-build-publish-deploy"]
+    assert job["environment"] == "production"
+    text = (WORKFLOWS_DIR / "ibm.yml").read_text(encoding="utf-8")
+    assert "Store IBM_CLOUD_API_KEY only in the reviewer-protected production environment" in text
+    assert "remove any repository-level copy" in text
+
+
+def test_ibm_workflow_fails_closed_without_verified_cli_toolchain() -> None:
+    workflow = _load_workflows()["ibm"]
+    job = workflow["jobs"]["setup-build-publish-deploy"]
+    assert job["if"] is False
+    assert workflow["jobs"]["verify-main"]["if"].strip().startswith("false &&")
+    text = (WORKFLOWS_DIR / "ibm.yml").read_text(encoding="utf-8")
+    assert "curl -fsSL https://clis.cloud.ibm.com/install/linux | sh" not in text
+    assert "ibmcloud plugin install" not in text
+
+
+def test_ibm_workflow_is_sha_bound_and_serialized() -> None:
+    workflow = _load_workflows()["ibm"]
+    trigger = workflow.get("on", workflow.get(True, {}))
+    assert trigger["workflow_run"]["workflows"] == ["CI"]
+    assert "concurrency" not in workflow
+    job = workflow["jobs"]["setup-build-publish-deploy"]
+    assert job["needs"] == "verify-main"
+    assert job["concurrency"]["group"] == "ibm-deploy-${{ vars.IKS_CLUSTER }}"
+    assert job["concurrency"]["cancel-in-progress"] is False
+    assert job["concurrency"]["queue"] == "max"
+    assert "${{ github.event.workflow_run.head_sha }}" in str(job)
+    assert "IBM_CLOUD_API_KEY" not in (workflow.get("env") or {})
+
+
+@pytest.mark.parametrize(
+    "workflow_name,step_name,container",
+    [
+        ("ibm", "Smoke test image before publication", "ibm-image-smoke"),
+        ("ci", "Smoke test production Docker image", "morskamary-container-smoke"),
+    ],
+)
+@pytest.mark.parametrize("run_status,health_status", [(0, 0), (0, 1), (1, 0)])
+def test_image_smoke_is_bounded_and_preserves_logs(
+    tmp_path: Path, workflow_name: str, step_name: str, container: str,
+    run_status: int, health_status: int,
+) -> None:
+    workflows = _load_workflows()
+    job = workflows["ibm"]["jobs"]["setup-build-publish-deploy"]
+    steps = job["steps"]
+    names = [step["name"] for step in steps]
+    assert names.index("Build with Docker") < names.index(
+        "Smoke test image before publication"
+    ) < names.index("Push the image to ICR")
+    job_name = "setup-build-publish-deploy" if workflow_name == "ibm" else "test-suite"
+    smoke = next(
+        step["run"] for step in workflows[workflow_name]["jobs"][job_name]["steps"]
+        if step["name"] == step_name
+    )
+    assert smoke.index("trap ") < smoke.index("docker run")
+    assert "--rm" not in smoke
+    assert '"$REGISTRY_HOSTNAME"/"$ICR_NAMESPACE"/"$IMAGE_NAME":"$IMAGE_TAG"' in (
+        next(step["run"] for step in steps if step["name"] == "Build with Docker")
+    )
+    assert '"$REGISTRY_HOSTNAME"/"$ICR_NAMESPACE"/"$IMAGE_NAME":"$IMAGE_TAG"' in (
+        next(step["run"] for step in steps if step["name"] == "Push the image to ICR")
+    )
+    docker = tmp_path / "docker"
+    docker.write_text(
+        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$CALL_LOG"\n'
+        'if [ "$1" = "run" ]; then exit "$RUN_STATUS"; fi\n',
+        encoding="utf-8",
+    )
+    docker.chmod(0o755)
+    curl = tmp_path / "curl"
+    curl.write_text(
+        '#!/bin/sh\nprintf "curl %s\\n" "$*" >> "$CALL_LOG"\n'
+        'exit "$HEALTH_STATUS"\n', encoding="utf-8",
+    )
+    curl.chmod(0o755)
+    sleep = tmp_path / "sleep"
+    sleep.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    sleep.chmod(0o755)
+    calls = tmp_path / "calls"
+    result = subprocess.run(
+        ["bash", "-c", smoke],
+        env={
+            "PATH": f"{tmp_path}:{os.environ['PATH']}",
+            "REGISTRY_HOSTNAME": "registry.example",
+            "ICR_NAMESPACE": "fixture",
+            "IMAGE_NAME": "service",
+            "IMAGE_TAG": "tested",
+            "GITHUB_SHA": "fixture",
+            "RUN_STATUS": str(run_status),
+            "HEALTH_STATUS": str(health_status),
+            "CALL_LOG": str(calls),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode == 0) == (run_status == health_status == 0)
+    recorded = calls.read_text(encoding="utf-8")
+    assert "run --detach --name " + container in recorded
+    if workflow_name == "ibm":
+        assert "registry.example/fixture/service:tested" in recorded
+    else:
+        assert "morskamary-container-smoke:fixture" in recorded
+    assert f"rm -f {container}" in recorded
+    if run_status == 0:
+        assert "curl --fail --silent --show-error --max-time 2 " in recorded
+        if health_status:
+            assert recorded.index(f"logs {container}") < recorded.index(f"rm -f {container}")
+
+
+def test_ci_runs_compose_integration_explicitly() -> None:
+    workflow = _load_workflows()["ci"]
+    steps = workflow["jobs"]["test-suite"]["steps"]
+    step = next(step for step in steps if step.get("name") == "Test Compose manifest integration")
+    assert step["if"] == "matrix.python-version == '3.11'"
+    assert step["env"]["RUN_COMPOSE_INTEGRATION"] == "true"
+    assert "docker pull python:3.12" in step["run"]
+    assert "tests/test_container_server.py::test_compose_manifest_excludes_untracked_files" in step["run"]
+
+
 # ---------------------------------------------------------------------------
 # Test 2 — jobs with provider secrets declare live-research environment
 # ---------------------------------------------------------------------------
