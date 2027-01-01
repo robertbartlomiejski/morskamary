@@ -1,3 +1,12 @@
+2027-01-01
+Change type security
+Scope IBM deployment prerequisites and HTTP connection limits
+Files affected .github/workflows/ibm.yml scripts/container_server.py tests/test_container_server.py tests/test_workflow_security.py README.md CHANGELOG.txt
+Summary Disable deployment until the IBM toolchain has immutable verified artifacts and require a hash-pinned NodePort guard.
+Reason Mutable installers and an unverified Classic worker NodePort policy could expose production credentials or bypass ingress allowlists.
+Impact Live deployment remains disabled pending IBM CLI/plugin digests and an approved Calico policy hash; per-client connections are capped and pending deployments are retained.
+Quality checks Targeted workflow and connection-limit regressions plus prescribed validation are reported separately.
+
 2026-12-31
 Change type fix
 Scope Manifest generation in linked worktrees

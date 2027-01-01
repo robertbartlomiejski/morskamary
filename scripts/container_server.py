@@ -91,26 +91,47 @@ class HealthHandler(BaseHTTPRequestHandler):
 
 class HealthServer(ThreadingHTTPServer):
     connection_limit = 32
+    per_client_connection_limit = 4
 
     def __init__(self, server_address: tuple[str, int]) -> None:
         self._slots = threading.BoundedSemaphore(self.connection_limit)
+        self._client_slots: dict[str, int] = {}
+        self._client_slots_lock = threading.Lock()
         super().__init__(server_address, HealthHandler)
 
     def process_request(self, request: Any, client_address: Any) -> None:
+        client = client_address[0]
+        with self._client_slots_lock:
+            client_slots = self._client_slots.get(client, 0)
+            if client_slots >= self.per_client_connection_limit:
+                self.shutdown_request(request)
+                return
+            self._client_slots[client] = client_slots + 1
         if not self._slots.acquire(blocking=False):
+            self._release_client_slot(client)
             self.shutdown_request(request)
             return
         try:
             super().process_request(request, client_address)
         except BaseException:
             self._slots.release()
+            self._release_client_slot(client)
             raise
+
+    def _release_client_slot(self, client: str) -> None:
+        with self._client_slots_lock:
+            client_slots = self._client_slots[client] - 1
+            if client_slots:
+                self._client_slots[client] = client_slots
+            else:
+                del self._client_slots[client]
 
     def process_request_thread(self, request: Any, client_address: Any) -> None:
         try:
             super().process_request_thread(request, client_address)
         finally:
             self._slots.release()
+            self._release_client_slot(client_address[0])
 
 
 def main(port: int = 5001) -> None:

@@ -291,6 +291,15 @@ def test_ibm_workflow_limits_token_permissions() -> None:
     assert "remove any repository-level copy" in text
 
 
+def test_ibm_workflow_fails_closed_without_verified_cli_toolchain() -> None:
+    workflow = _load_workflows()["ibm"]
+    job = workflow["jobs"]["setup-build-publish-deploy"]
+    assert job["if"] is False
+    text = (WORKFLOWS_DIR / "ibm.yml").read_text(encoding="utf-8")
+    assert "curl -fsSL https://clis.cloud.ibm.com/install/linux | sh" not in text
+    assert "ibmcloud plugin install" not in text
+
+
 def test_ibm_workflow_is_sha_bound_and_serialized() -> None:
     workflow = _load_workflows()["ibm"]
     trigger = workflow.get("on", workflow.get(True, {}))
@@ -300,7 +309,7 @@ def test_ibm_workflow_is_sha_bound_and_serialized() -> None:
     assert job["needs"] == "verify-main"
     assert job["concurrency"]["group"] == "ibm-deploy-${{ vars.IKS_CLUSTER }}"
     assert job["concurrency"]["cancel-in-progress"] is False
-    assert "queue" not in job["concurrency"]
+    assert job["concurrency"]["queue"] == "max"
     assert "${{ github.event.workflow_run.head_sha }}" in str(job)
     assert "IBM_CLOUD_API_KEY" not in (workflow.get("env") or {})
 

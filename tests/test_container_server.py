@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import queue
@@ -77,9 +78,10 @@ def test_ibm_deployment_rejects_stale_ci(
         "github.event.workflow_run.head_repository.full_name == github.repository"
         in preflight["if"]
     )
+    assert job["if"] is False
     steps = job["steps"]
     assert job["concurrency"]["cancel-in-progress"] is False
-    assert "queue" not in job["concurrency"]
+    assert job["concurrency"]["queue"] == "max"
     first = preflight["steps"][0]["run"]
     start_step = steps[0]
     assert start_step["name"] == "Verify current main after queue"
@@ -144,6 +146,8 @@ def test_ibm_deployment_rejects_stale_ci(
         "FAKE_MAIN_SHA": main_sha,
         "IKS_CLUSTER": "fixture",
         "IKS_ALLOWED_CIDRS_JSON": cidrs,
+        "IKS_NODEPORT_POLICY_NAME": "fixture-nodeport-guard",
+        "IKS_NODEPORT_POLICY_SPEC_SHA256": "a" * 64,
         "DEPLOYMENT_NAME": "fixture",
         "REGISTRY_HOSTNAME": "fixture",
         "ICR_NAMESPACE": "fixture",
@@ -815,6 +819,115 @@ def test_server_rejects_connections_over_limit() -> None:
         server.shutdown()
         thread.join(timeout=2)
         server.server_close()
+
+
+def test_server_limits_connections_per_client() -> None:
+    class LimitedServer(HealthServer):
+        connection_limit = 2
+        per_client_connection_limit = 1
+
+        def __init__(self) -> None:
+            self._accepted_connections = 0
+            super().__init__(("127.0.0.1", 0))
+
+        def get_request(self):
+            request, client_address = super().get_request()
+            self._accepted_connections += 1
+            client = "client-a" if self._accepted_connections < 3 else "client-b"
+            return request, (client, client_address[1])
+
+    server = LimitedServer()
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with socket.create_connection(("127.0.0.1", server.server_port), timeout=2) as idle:
+            idle.sendall(b"GET /health HTTP/1.1\r\n")
+            with socket.create_connection(
+                ("127.0.0.1", server.server_port), timeout=2
+            ) as rejected:
+                rejected.settimeout(2)
+                assert rejected.recv(1) == b""
+
+            with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=2)) as other_client:
+                other_client.request("GET", "/health")
+                response = other_client.getresponse()
+                assert response.status == 200
+                assert json.loads(response.read()) == {
+                    "service": "morskamary",
+                    "status": "ok",
+                }
+        assert server._accepted_connections == 3
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
+
+
+@pytest.mark.skipif(not shutil.which("jq"), reason="jq is required for policy validation")
+def test_nodeport_guard_policy_fails_closed_and_accepts_verified_policy(
+    tmp_path: Path,
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/ibm.yml").read_text(encoding="utf-8")
+    )
+    job = workflow["jobs"]["setup-build-publish-deploy"]
+    policy_check = next(
+        step for step in job["steps"] if step["name"] == "Verify NodePort guard policy"
+    )["run"]
+    command = tmp_path / "kubectl"
+    command.write_text(
+        "#!/bin/sh\n"
+        'if [ "$1" = "config" ]; then exit 0; fi\n'
+        'if [ "$1" = "get" ]; then cat "$POLICY_FILE"; exit 0; fi\n'
+        'exit 1\n',
+        encoding="utf-8",
+    )
+    command.chmod(0o755)
+    ibmcloud = tmp_path / "ibmcloud"
+    ibmcloud.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    ibmcloud.chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "IKS_CLUSTER": "fixture",
+        "IKS_ALLOWED_CIDRS_JSON": '["203.0.113.0/24"]',
+        "POLICY_FILE": str(tmp_path / "policy.json"),
+    }
+
+    missing = subprocess.run(
+        ["bash", "-c", policy_check], env=env, capture_output=True, text=True, check=False,
+    )
+    assert missing.returncode != 0
+    assert "NodePort guard policy name and approved spec SHA-256 are required" in missing.stdout
+
+    spec = {
+        "order": 10,
+        "selector": "has(kubernetes-host)",
+        "preDNAT": True,
+        "applyOnForward": True,
+        "types": ["Ingress"],
+        "ingress": [
+            {"action": "Allow", "source": {"nets": ["203.0.113.0/24"]}},
+            {"action": "Deny"},
+        ],
+    }
+    policy = {
+        "apiVersion": "projectcalico.org/v3",
+        "kind": "GlobalNetworkPolicy",
+        "metadata": {"name": "fixture-nodeport-guard"},
+        "spec": spec,
+    }
+    (tmp_path / "policy.json").write_text(json.dumps(policy), encoding="utf-8")
+    env.update(
+        IKS_NODEPORT_POLICY_NAME="fixture-nodeport-guard",
+        IKS_NODEPORT_POLICY_SPEC_SHA256=hashlib.sha256(
+            json.dumps(spec, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest(),
+    )
+    verified = subprocess.run(
+        ["bash", "-c", policy_check], env=env, capture_output=True, text=True, check=False,
+    )
+    assert verified.returncode == 0, verified.stderr
 
 
 def test_sigterm_stops_service() -> None:

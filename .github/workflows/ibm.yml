@@ -41,6 +41,8 @@ jobs:
         CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         IKS_CLUSTER: ${{ vars.IKS_CLUSTER }}
         IKS_ALLOWED_CIDRS_JSON: ${{ vars.IKS_ALLOWED_CIDRS_JSON }}
+        IKS_NODEPORT_POLICY_NAME: ${{ vars.IKS_NODEPORT_POLICY_NAME }}
+        IKS_NODEPORT_POLICY_SPEC_SHA256: ${{ vars.IKS_NODEPORT_POLICY_SPEC_SHA256 }}
       run: |
         set -euo pipefail
         if [[ -z "$IKS_CLUSTER" || "$IKS_CLUSTER" == example-* ]]; then
@@ -49,6 +51,14 @@ jobs:
         fi
         if [[ -z "$IKS_ALLOWED_CIDRS_JSON" ]]; then
           echo "IKS_ALLOWED_CIDRS_JSON repository variable is missing"
+          exit 1
+        fi
+        if [[ -z "${IKS_NODEPORT_POLICY_NAME:-}" || -z "${IKS_NODEPORT_POLICY_SPEC_SHA256:-}" ]]; then
+          echo "[ERROR] Approved IKS NodePort guard policy name and spec SHA-256 are required"
+          exit 1
+        fi
+        if [[ ! "${IKS_NODEPORT_POLICY_SPEC_SHA256:-}" =~ ^[[:xdigit:]]{64}$ ]]; then
+          echo "[ERROR] IKS_NODEPORT_POLICY_SPEC_SHA256 must contain exactly 64 hexadecimal characters"
           exit 1
         fi
         python -c '
@@ -93,11 +103,14 @@ jobs:
   setup-build-publish-deploy:
     name: Setup, Build, Publish, and Deploy
     needs: verify-main
+    # Disabled until IBM supplies approved immutable CLI and plugin artifacts with verified hashes.
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
     concurrency:
       group: ibm-deploy-${{ vars.IKS_CLUSTER }}
+      queue: max
       cancel-in-progress: false
     env:
       IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -117,15 +130,6 @@ jobs:
         ref: ${{ github.event.workflow_run.head_sha }}
         persist-credentials: false
 
-    # Download and Install IBM Cloud CLI
-    - name: Install IBM Cloud CLI
-      run: |
-        curl -fsSL https://clis.cloud.ibm.com/install/linux | sh
-        ibmcloud --version
-        ibmcloud config --check-version=false
-        ibmcloud plugin install -f kubernetes-service
-        ibmcloud plugin install -f container-registry
-
     # Authenticate with IBM Cloud CLI
     - name: Authenticate with IBM Cloud CLI
       env:
@@ -140,6 +144,51 @@ jobs:
         ibmcloud login --apikey "${IBM_CLOUD_API_KEY}" -r "${IBM_CLOUD_REGION}" "${group_args[@]}"
         ibmcloud cr region-set "${IBM_CLOUD_REGION}"
         ibmcloud cr login
+
+    - name: Verify NodePort guard policy
+      env:
+        IKS_CLUSTER: ${{ vars.IKS_CLUSTER }}
+        IKS_ALLOWED_CIDRS_JSON: ${{ vars.IKS_ALLOWED_CIDRS_JSON }}
+        IKS_NODEPORT_POLICY_NAME: ${{ vars.IKS_NODEPORT_POLICY_NAME }}
+        IKS_NODEPORT_POLICY_SPEC_SHA256: ${{ vars.IKS_NODEPORT_POLICY_SPEC_SHA256 }}
+      run: |
+        set -euo pipefail
+        if [[ -z "${IKS_NODEPORT_POLICY_NAME:-}" || -z "${IKS_NODEPORT_POLICY_SPEC_SHA256:-}" ]]; then
+          echo "[ERROR] NodePort guard policy name and approved spec SHA-256 are required"
+          exit 1
+        fi
+        if [[ ! "${IKS_NODEPORT_POLICY_SPEC_SHA256:-}" =~ ^[[:xdigit:]]{64}$ ]]; then
+          echo "[ERROR] NodePort guard policy SHA-256 must contain exactly 64 hexadecimal characters"
+          exit 1
+        fi
+        ibmcloud ks cluster config --cluster "$IKS_CLUSTER"
+        kubectl config current-context
+        policy_json="$(kubectl get globalnetworkpolicy "$IKS_NODEPORT_POLICY_NAME" -o json)"
+        if ! jq -e \
+          --arg name "$IKS_NODEPORT_POLICY_NAME" \
+          --argjson ranges "$IKS_ALLOWED_CIDRS_JSON" \
+          '
+            .kind == "GlobalNetworkPolicy"
+            and .metadata.name == $name
+            and .spec.preDNAT == true
+            and .spec.applyOnForward == true
+            and (.spec.order | type == "number")
+            and (.spec.selector | type == "string" and length > 0)
+            and .spec.types == ["Ingress"]
+            and (.spec.ingress | length == 2)
+            and (.spec.ingress[0] | .action == "Allow" and .source.nets == $ranges
+                 and (keys | sort) == ["action", "source"])
+            and (.spec.ingress[1] | .action == "Deny" and (keys == ["action"]))
+          ' <<< "$policy_json" > /dev/null; then
+          echo "[ERROR] NodePort guard is not the approved pre-DNAT allowlist-and-deny policy"
+          exit 1
+        fi
+        canonical_policy_spec="$(jq -cS '.spec' <<< "$policy_json")"
+        actual_policy_sha256="$(printf '%s' "$canonical_policy_spec" | sha256sum | cut -d ' ' -f 1)"
+        if [[ "$actual_policy_sha256" != "$IKS_NODEPORT_POLICY_SPEC_SHA256" ]]; then
+          echo "[ERROR] Live NodePort guard policy does not match the approved spec SHA-256"
+          exit 1
+        fi
 
     # Build the Docker image
     - name: Build with Docker
