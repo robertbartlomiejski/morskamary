@@ -377,6 +377,12 @@ def test_ibm_preflight_rejects_unsafe_deployment_configuration(
         check=False,
     )
     assert result.returncode != 0
+    if not cluster or cluster.startswith("example-"):
+        assert "IKS_CLUSTER repository variable is missing or is a placeholder" in result.stdout
+    elif not cidrs:
+        assert "IKS_ALLOWED_CIDRS_JSON repository variable is missing" in result.stdout
+    else:
+        assert "[ERROR] IKS_ALLOWED_CIDRS_JSON" in result.stderr
     assert not calls.exists()
 
 
@@ -1047,3 +1053,101 @@ def test_default_per_client_limit_rejects_fifth_connection_and_reuses_slots() ->
         server.shutdown()
         thread.join(timeout=2)
         server.server_close()
+
+
+def test_compose_keeps_manifest_batch_command() -> None:
+    root = Path(__file__).resolve().parents[1]
+    compose = yaml.safe_load((root / "compose.yaml").read_text(encoding="utf-8"))
+    service = compose["services"]["morskamary"]
+    assert service["image"] == "python:3.12"
+    assert service["volumes"] == [".:/app"]
+    assert service["command"] == [
+        "sh", "-c", "unmerged=$(git ls-files --unmerged) && "
+        "if [ -n \"$$unmerged\" ]; then echo '[ERROR] Resolve and stage merge conflicts "
+        "before generating the manifest' >&2; exit 1; fi && "
+        "exec python scripts/generate_manifest.py"
+    ]
+    assert service["environment"] == {
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": "safe.directory",
+        "GIT_CONFIG_VALUE_0": "/app",
+        "REQUIRE_TRACKED_MANIFEST": "true",
+    }
+
+
+@pytest.mark.skipif(
+    os.environ.get("RUN_COMPOSE_INTEGRATION") != "true",
+    reason="set RUN_COMPOSE_INTEGRATION=true to run the Docker Compose integration",
+)
+def test_compose_manifest_excludes_untracked_files(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    shutil.copyfile(root / "compose.yaml", tmp_path / "compose.yaml")
+    (tmp_path / "scripts").mkdir()
+    shutil.copyfile(
+        root / "scripts/generate_manifest.py", tmp_path / "scripts/generate_manifest.py"
+    )
+    (tmp_path / ".gitignore").write_text("ignored.txt\n", encoding="utf-8")
+    (tmp_path / "tracked.txt").write_text("tracked\n", encoding="utf-8")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", "compose.yaml", "scripts", ".gitignore",
+         "tracked.txt"],
+        check=True,
+    )
+    (tmp_path / "untracked.txt").write_text("untracked\n", encoding="utf-8")
+    (tmp_path / "ignored.txt").write_text("ignored\n", encoding="utf-8")
+    subprocess.run(
+        ["docker", "compose", "-f", str(tmp_path / "compose.yaml"), "run", "--rm",
+         "--no-deps", "morskamary"],
+        check=True, capture_output=True, text=True,
+    )
+    import csv
+
+    with (tmp_path / "MANIFEST_SOURCES.csv").open(encoding="utf-8", newline="") as stream:
+        names = {row["file_name"] for row in csv.DictReader(stream)}
+    assert "tracked.txt" in names
+    assert "untracked.txt" not in names
+    assert "ignored.txt" not in names
+    before = (tmp_path / "MANIFEST_SOURCES.csv").read_bytes()
+    blob = subprocess.run(
+        ["git", "-C", str(tmp_path), "hash-object", "-w", "--stdin"],
+        input="conflict\n", check=True, capture_output=True, text=True,
+    ).stdout.strip()
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "update-index", "--force-remove", "tracked.txt"],
+        check=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "update-index", "--index-info"],
+        input=f"100644 {blob} 1\ttracked.txt\n100644 {blob} 2\ttracked.txt\n"
+              f"100644 {blob} 3\ttracked.txt\n",
+        check=True, text=True,
+    )
+    conflicted = subprocess.run(
+        ["docker", "compose", "-f", str(tmp_path / "compose.yaml"), "run", "--rm",
+         "--no-deps", "morskamary"],
+        check=False, capture_output=True, text=True,
+    )
+    assert conflicted.returncode != 0
+    assert "Resolve and stage merge conflicts" in conflicted.stderr
+    assert (tmp_path / "MANIFEST_SOURCES.csv").read_bytes() == before
+    (tmp_path / "tracked.txt").write_text("resolved\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", "tracked.txt"],
+        check=True,
+    )
+    resolved = subprocess.run(
+        ["docker", "compose", "-f", str(tmp_path / "compose.yaml"), "run", "--rm",
+         "--no-deps", "morskamary"],
+        check=False, capture_output=True, text=True,
+    )
+    assert resolved.returncode == 0, resolved.stderr
+    assert (tmp_path / "MANIFEST_SOURCES.csv").read_bytes() == before
+    shutil.rmtree(tmp_path / ".git")
+    failed = subprocess.run(
+        ["docker", "compose", "-f", str(tmp_path / "compose.yaml"), "run", "--rm",
+         "--no-deps", "morskamary"],
+        check=False, capture_output=True, text=True,
+    )
+    assert failed.returncode != 0
+    assert (tmp_path / "MANIFEST_SOURCES.csv").read_bytes() == before
