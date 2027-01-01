@@ -104,6 +104,46 @@ class TestFingerprintQueryIdHash:
         ).hexdigest()
         assert result["query_id_hash"] == expected_hash
 
+    def test_runs_without_query_ids_are_skipped_not_compared(
+        self, tmp_path: Path
+    ) -> None:
+        mod = _load_script("build_run_stability_report")
+        archive_root = tmp_path / "archive"
+        references = []
+        for index, run_id in enumerate(("unknown-a", "unknown-b"), start=1):
+            run_dir = archive_root / "runs" / run_id
+            _write_json(run_dir / "manifest.json", {"run_id": run_id})
+            _write_json(run_dir / mod.CONSTRAINTS_REL, {"queries": []})
+            references.append(
+                {
+                    "run_id": run_id,
+                    "run_path": f"runs/{run_id}",
+                    "timestamp_utc": f"2026-01-0{index}T00:00:00+00:00",
+                }
+            )
+
+        index_path = archive_root / mod.RUNS_INDEX_REL
+        index_path.parent.mkdir(parents=True, exist_ok=True)
+        index_path.write_text(
+            "".join(json.dumps(row) + "\n" for row in references),
+            encoding="utf-8",
+        )
+        report = mod.build_run_stability_report(
+            archive_root=archive_root,
+            output_path=tmp_path / "stability.json",
+            jaccard_threshold=0.9,
+            new_doi_threshold=0.05,
+            axis_stability_threshold=0.95,
+            provisional_transitions=2,
+        )
+
+        assert report["runs_analyzed"] == 0
+        assert report["run_pairs"] == []
+        assert [row["reason"] for row in report["runs_skipped"]] == [
+            "query_identity_missing",
+            "query_identity_missing",
+        ]
+
 
 # ── 3. static-recovery runs excluded ─────────────────────────────────────────
 

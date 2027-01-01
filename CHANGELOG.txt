@@ -1,3 +1,7 @@
+2027-01-01 — Fail closed on unknown stability query universes
+- Exclude archived runs without query-ID identity from saturation comparisons.
+- Add regression coverage proving two unknown universes are not compared.
+
 2026-12-28 — MOR-21 publication review safeguards
 - Apply canonical-label guards and require schema-v2 axis display codes.
 - Forward the report protocol fallback while preserving retained precedence.
