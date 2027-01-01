@@ -508,6 +508,8 @@ def test_ibm_cidr_validation_reports_errors_with_optimized_python(
         "PYTHONOPTIMIZE": "1",
         "IKS_CLUSTER": "fixture",
         "IKS_ALLOWED_CIDRS_JSON": cidrs,
+        "IKS_NODEPORT_POLICY_NAME": "fixture-nodeport-guard",
+        "IKS_NODEPORT_POLICY_SPEC_SHA256": "a" * 64,
     }
     result = subprocess.run(
         ["bash", "-c", script],
