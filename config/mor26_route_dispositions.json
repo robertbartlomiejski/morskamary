@@ -13,8 +13,8 @@
       "key": "scripts/changelog_guard.py|UNVERIFIED argv",
       "classification": "NON_PROVIDER_SCM_NETWORK",
       "scientific_provider_http_reachable": false,
-      "rationale": "The helper runs git merge-base, rev-parse and diff locally, and a bounded git fetch from origin when recovering shallow SCM history. No scientific-provider client or provider URL is passed to the subprocess helper.",
-      "source_git_blob_sha1": "4d5efa1c091795789fec26b20eb3ff27ab38c3f0"
+      "rationale": "The helper runs git merge-base, rev-parse and diff locally, and bounded git fetches from origin when recovering shallow SCM history. No scientific-provider client or provider URL is passed to the subprocess helper.",
+      "source_git_blob_sha1": "6eaaddbcccd5074596992fa5ef4f7b5800c598d2"
     },
     {
       "key": "scripts/check_research_env.py|UNVERIFIED dynamic import",

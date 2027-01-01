@@ -1,3 +1,7 @@
+2027-01-01 — CHANGELOG guard shallow recovery
+- Deepen the base branch first and fetch the head only if ancestry remains unresolved.
+- Cover published and unpublished heads while preserving fail-closed error handling.
+
 2026-12-28 — MOR-21 publication review safeguards
 - Apply canonical-label guards and require schema-v2 axis display codes.
 - Forward the report protocol fallback while preserving retained precedence.

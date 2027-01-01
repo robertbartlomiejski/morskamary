@@ -85,6 +85,64 @@ class TestEvaluateChangedFiles:
 class TestDiffChangedFiles:
     """Tests for git diff integration."""
 
+    @pytest.mark.parametrize("published", [False, True])
+    def test_deepens_base_before_fetching_head(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, published: bool
+    ) -> None:
+        """A locally available head does not have to be fetchable from origin."""
+        remote = tmp_path / "remote"
+        checkout = tmp_path / "checkout"
+        remote.mkdir()
+        checkout.mkdir()
+
+        def git(repo: Path, *args: str) -> str:
+            return subprocess.run(
+                ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+            ).stdout.strip()
+
+        git(remote, "init", "-q", "--initial-branch=main")
+        git(remote, "config", "user.email", "test@example.invalid")
+        git(remote, "config", "user.name", "Test")
+        (remote / "CHANGELOG.txt").write_text("initial\n")
+        git(remote, "add", ".")
+        git(remote, "commit", "-qm", "initial")
+        git(remote, "commit", "--allow-empty", "-qm", "base tip")
+        git(checkout, "init", "-q")
+        git(checkout, "config", "user.email", "test@example.invalid")
+        git(checkout, "config", "user.name", "Test")
+        git(checkout, "remote", "add", "origin", remote.as_uri())
+        git(checkout, "fetch", "-q", "--depth=1", "origin", "main")
+        git(checkout, "checkout", "-q", "--detach", "FETCH_HEAD")
+        (checkout / "scripts").mkdir()
+        (checkout / "scripts" / "tool.py").write_text("pass\n")
+        git(checkout, "add", ".")
+        git(checkout, "commit", "-qm", "local head")
+        head = git(checkout, "rev-parse", "HEAD")
+        git(remote, "commit", "--allow-empty", "-qm", "new base tip")
+        git(checkout, "fetch", "-q", "--depth=1", "origin", "main")
+        if published:
+            git(remote, "fetch", "-q", checkout.as_uri(), "HEAD:refs/heads/feature")
+        assert git(checkout, "rev-parse", "--is-shallow-repository") == "true"
+
+        real_run = subprocess.run
+        fetches: list[tuple[str, ...]] = []
+
+        def record_fetches(*args, **kwargs):  # type: ignore[no-untyped-def]
+            command = tuple(args[0])
+            if command[:2] == ("git", "fetch"):
+                fetches.append(command)
+            return real_run(*args, **kwargs)
+
+        monkeypatch.setattr(changelog_guard.subprocess, "run", record_fetches)
+        assert changelog_guard.diff_changed_files("main", repo_root=checkout) == (
+            "scripts/tool.py",
+        )
+        assert fetches == [(
+            "git", "fetch", "--no-tags", "--deepen=200", "origin",
+            "+refs/heads/main:refs/remotes/origin/main",
+        )]
+        assert git(checkout, "rev-parse", "HEAD") == head
+
     @pytest.mark.parametrize("base_state", ["missing", "stale"])
     @pytest.mark.parametrize("merge_tip", [False, True])
     def test_recovers_shallow_single_branch_history(
@@ -262,11 +320,9 @@ class TestDiffChangedFiles:
                 return Result(0, "def456\n", "")
             if command == ("git", "rev-parse", "--is-shallow-repository"):
                 return Result(0, "true\n", "")
-            if command == ("git", "rev-parse", "--verify", "HEAD^{commit}"):
-                return Result(0, "abc123\n", "")
             if command == (
                 "git", "fetch", "--no-tags", "--deepen=200", "origin",
-                "abc123", "+refs/heads/main:refs/remotes/origin/main",
+                "+refs/heads/main:refs/remotes/origin/main",
             ):
                 return Result(0, "", "")
             if command == ("git", "diff", "--name-only", "def456..HEAD"):
@@ -282,10 +338,9 @@ class TestDiffChangedFiles:
         assert calls == [
             ("git", "merge-base", "origin/main", "HEAD"),
             ("git", "rev-parse", "--is-shallow-repository"),
-            ("git", "rev-parse", "--verify", "HEAD^{commit}"),
             (
                 "git", "fetch", "--no-tags", "--deepen=200", "origin",
-                "abc123", "+refs/heads/main:refs/remotes/origin/main",
+                "+refs/heads/main:refs/remotes/origin/main",
             ),
             ("git", "merge-base", "origin/main", "HEAD"),
             ("git", "diff", "--name-only", "def456..HEAD"),
@@ -308,11 +363,9 @@ class TestDiffChangedFiles:
                 return Result(1, "", "fatal: no merge base")
             if command == ("git", "rev-parse", "--is-shallow-repository"):
                 return Result(0, "true\n", "")
-            if command == ("git", "rev-parse", "--verify", "HEAD^{commit}"):
-                return Result(0, "abc123\n", "")
             if command == (
                 "git", "fetch", "--no-tags", "--deepen=200", "origin",
-                "abc123", "+refs/heads/main:refs/remotes/origin/main",
+                "+refs/heads/main:refs/remotes/origin/main",
             ):
                 return Result(1, "", "fatal: could not deepen history")
             raise AssertionError(f"unexpected command: {command}")
@@ -322,11 +375,57 @@ class TestDiffChangedFiles:
         with pytest.raises(
             RuntimeError,
             match=(
-                r"git fetch --no-tags --deepen=200 origin abc123 "
+                r"git fetch --no-tags --deepen=200 origin "
                 r"\+refs/heads/main:refs/remotes/origin/main failed: fatal: could not deepen history"
             ),
         ):
             changelog_guard.diff_changed_files("main")
+
+    @pytest.mark.parametrize("head_fetch_status", [0, 1])
+    def test_fetches_head_only_after_base_retry_fails(
+        self, monkeypatch: pytest.MonkeyPatch, head_fetch_status: int
+    ) -> None:
+        calls: list[tuple[str, ...]] = []
+        merge_base = ("git", "merge-base", "origin/main", "HEAD")
+        base_fetch = (
+            "git", "fetch", "--no-tags", "--deepen=200", "origin",
+            "+refs/heads/main:refs/remotes/origin/main",
+        )
+        head_fetch = ("git", "fetch", "--no-tags", "--deepen=200", "origin", "abc123")
+
+        def fake_run(*args, **kwargs):  # type: ignore[no-untyped-def]
+            command = tuple(args[0])
+            calls.append(command)
+            if command == merge_base:
+                status = 0 if calls.count(merge_base) == 3 else 1
+                return subprocess.CompletedProcess(command, status, "def456\n" if status == 0 else "", "")
+            if command == ("git", "rev-parse", "--is-shallow-repository"):
+                return subprocess.CompletedProcess(command, 0, "true\n", "")
+            if command == base_fetch:
+                return subprocess.CompletedProcess(command, 0, "", "")
+            if command == ("git", "rev-parse", "--verify", "HEAD^{commit}"):
+                return subprocess.CompletedProcess(command, 0, "abc123\n", "")
+            if command == head_fetch:
+                return subprocess.CompletedProcess(command, head_fetch_status, "", "head fetch failed")
+            if command == ("git", "diff", "--name-only", "def456..HEAD"):
+                return subprocess.CompletedProcess(command, 0, "scripts/tool.py\n", "")
+            raise AssertionError(f"unexpected command: {command}")
+
+        monkeypatch.setattr(changelog_guard.subprocess, "run", fake_run)
+        if head_fetch_status:
+            with pytest.raises(RuntimeError, match="head fetch failed"):
+                changelog_guard.diff_changed_files("main")
+        else:
+            assert changelog_guard.diff_changed_files("main") == ("scripts/tool.py",)
+        assert calls[:6] == [
+            merge_base,
+            ("git", "rev-parse", "--is-shallow-repository"),
+            base_fetch,
+            merge_base,
+            ("git", "rev-parse", "--verify", "HEAD^{commit}"),
+            head_fetch,
+        ]
+        assert calls.count(merge_base) == (2 if head_fetch_status else 3)
 
     @pytest.mark.parametrize("status,stdout", [(128, ""), (0, "")])
     def test_raises_before_fetch_when_head_cannot_be_resolved(
@@ -338,6 +437,11 @@ class TestDiffChangedFiles:
                 return subprocess.CompletedProcess(command, 1, "", "")
             if command == ("git", "rev-parse", "--is-shallow-repository"):
                 return subprocess.CompletedProcess(command, 0, "true\n", "")
+            if command == (
+                "git", "fetch", "--no-tags", "--deepen=200", "origin",
+                "+refs/heads/main:refs/remotes/origin/main",
+            ):
+                return subprocess.CompletedProcess(command, 0, "", "")
             if command == ("git", "rev-parse", "--verify", "feature^{commit}"):
                 return subprocess.CompletedProcess(command, status, stdout, "")
             raise AssertionError(f"unexpected command: {command}")
@@ -385,7 +489,11 @@ class TestDiffChangedFiles:
                 return subprocess.CompletedProcess(command, 0, "abc123\n", "")
             if command == (
                 "git", "fetch", "--no-tags", "--deepen=200", "origin",
-                "abc123", "+refs/heads/main:refs/remotes/origin/main",
+                "+refs/heads/main:refs/remotes/origin/main",
+            ):
+                return subprocess.CompletedProcess(command, 0, "", "")
+            if command == (
+                "git", "fetch", "--no-tags", "--deepen=200", "origin", "abc123",
             ):
                 return subprocess.CompletedProcess(command, 0, "", "")
             raise AssertionError(f"unexpected command: {command}")
