@@ -5,7 +5,7 @@ Files affected .github/workflows/ibm.yml scripts/container_server.py tests/test_
 Summary Render the LoadBalancer Service with externalTrafficPolicy Local and keep the four-connection per-peer cap under the 32-connection global cap.
 Reason Source-NATing load balancers would make unrelated clients share one peer address for the allowlist and per-peer cap; X-Forwarded-For is not trusted.
 Impact Deployment stays disabled until live IKS evidence verifies Classic NLB source-IP preservation and healthCheckNodePort local routing.
-Quality checks Targeted Service manifest, fail-closed and per-peer limit regressions are reported separately.
+Quality checks At 8e0fafc, python -m pytest tests/test_container_server.py tests/test_workflow_security.py -v: 141 passed, 1 skipped; python -m pytest tests/ -q: 3076 passed, 22 skipped, 69 subtests passed; python scripts/sync_audit.py: passed on the clean checkout. Live IBM IKS source-IP preservation and healthCheckNodePort/routing and live PostgreSQL checks were not run.
 
 2027-01-01
 Change type security
