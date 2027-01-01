@@ -105,6 +105,8 @@ jobs:
     name: Setup, Build, Publish, and Deploy
     needs: verify-main
     # Disabled until IBM supplies approved immutable CLI and plugin artifacts with verified hashes.
+    # Enablement also requires evidence that externalTrafficPolicy=Local preserves client source IPs
+    # and that the allocated healthCheckNodePort routes only to nodes with a ready local pod.
     if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -312,7 +314,7 @@ jobs:
         current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
         [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
         kubectl create service loadbalancer "$DEPLOYMENT_NAME" --tcp=80:5001 --dry-run=client -o json \
-          | jq --argjson ranges "$IKS_ALLOWED_CIDRS_JSON" '.spec.loadBalancerSourceRanges = $ranges' \
+          | jq --argjson ranges "$IKS_ALLOWED_CIDRS_JSON" '.spec.loadBalancerSourceRanges = $ranges | .spec.externalTrafficPolicy = "Local"' \
           > service.json
         kubectl apply -f service.json
         kubectl apply -f deployment.json

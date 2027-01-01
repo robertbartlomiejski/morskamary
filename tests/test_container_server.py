@@ -189,6 +189,7 @@ def test_ibm_deployment_rejects_stale_ci(
         assert "PORT" not in workflow["env"]
         service = json.loads((tmp_path / "service.json").read_text(encoding="utf-8"))
         assert service["spec"]["loadBalancerSourceRanges"] == json.loads(cidrs)
+        assert service["spec"]["externalTrafficPolicy"] == "Local"
 
 
 @pytest.mark.parametrize("group", ["", "default", "research group"])

@@ -1,5 +1,14 @@
 2027-01-01
 Change type security
+Scope IBM Service source-IP preservation
+Files affected .github/workflows/ibm.yml scripts/container_server.py tests/test_container_server.py README.md CHANGELOG.txt
+Summary Set the LoadBalancer externalTrafficPolicy to Local and document source-IP evidence required for enablement.
+Reason Cluster traffic policy source-NATs clients, collapsing them under the per-peer connection limit.
+Impact Per-client limit (4) and global cap (32) unchanged; deployment and preflight remain disabled.
+Quality checks Targeted container-server and workflow-security tests plus flake8.
+
+2027-01-01
+Change type security
 Scope IBM deployment prerequisites and HTTP connection limits
 Files affected .github/workflows/ibm.yml scripts/container_server.py tests/test_container_server.py tests/test_workflow_security.py README.md CHANGELOG.txt
 Summary Disable deployment until the IBM toolchain has immutable verified artifacts and require a hash-pinned NodePort guard.

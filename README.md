@@ -39,6 +39,9 @@ configure `IKS_NODEPORT_POLICY_NAME` and
 `IKS_NODEPORT_POLICY_SPEC_SHA256` with the name and canonical `.spec` SHA-256
 of the approved Calico pre-DNAT guard. Its allowlist must include approved
 client and load-balancer health-check ranges.
+The Service uses `externalTrafficPolicy: Local` so the server's per-client
+connection limit sees real client IPs; enablement evidence must show source-IP
+preservation and `healthCheckNodePort` node-local routing.
 The deployment rejects VPC and unverified infrastructure types because IKS
 VPC load balancers do not support `loadBalancerSourceRanges`. This guard does
 not restrict direct Classic worker NodePort access; that requires an approved
