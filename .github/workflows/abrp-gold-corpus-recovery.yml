@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}")
-          if jq -e '.status == "completed" and .conclusion == "startup_failure" and .run_attempt == 1' <<< "$run" > /dev/null; then
+          if jq -e '.path == ".github/workflows/abrp-gold-corpus-governance.yml" and .status == "completed" and .conclusion == "startup_failure" and .run_attempt == 1' <<< "$run" > /dev/null; then
             gh api \
               --method POST \
               "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/rerun"

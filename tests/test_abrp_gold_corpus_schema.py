@@ -443,6 +443,14 @@ def test_recovery_tool_prerequisites(
         ({"status": "completed", "conclusion": "failure", "run_attempt": 2}, False),
         ({"status": "in_progress", "conclusion": None, "run_attempt": 2}, False),
         ({"status": "completed", "conclusion": "startup_failure", "run_attempt": 2}, False),
+        ({
+            "status": "completed", "conclusion": "startup_failure", "run_attempt": 1,
+            "path": ".github/workflows/ABRP-gold-corpus-governance.yml",
+        }, False),
+        ({
+            "status": "completed", "conclusion": "startup_failure", "run_attempt": 1,
+            "path": None,
+        }, False),
         ({}, False),
     ],
 )
@@ -471,7 +479,9 @@ def test_governance_recovery_rechecks_current_run(
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
         "CALLS": str(calls),
         "FAIL_GET": "0",
-        "RESPONSE": json.dumps(response),
+        "RESPONSE": json.dumps({
+            "path": ".github/workflows/abrp-gold-corpus-governance.yml", **response
+        }),
         "GITHUB_REPOSITORY": "owner/repo",
         "RUN_ID": "123",
     }
