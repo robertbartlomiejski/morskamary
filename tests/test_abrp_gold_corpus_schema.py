@@ -383,6 +383,25 @@ def test_governance_workflow_paginates_and_checks_renames() -> None:
     assert "related_pull_requests[0]" in text
 
 
+def test_governance_startup_recovery_is_bounded_and_scoped() -> None:
+    text = (
+        ROOT / ".github" / "workflows" / "abrp-gold-corpus-recovery.yml"
+    ).read_text(encoding="utf-8")
+    assert 'workflows: ["ABRP Gold Corpus Governance"]' in text
+    assert "github.event.workflow_run.name == 'ABRP Gold Corpus Governance'" in text
+    assert (
+        "github.event.workflow_run.path == "
+        "'.github/workflows/abrp-gold-corpus-governance.yml'"
+    ) in text
+    assert (
+        "github.event.workflow_run.repository.full_name == github.repository"
+    ) in text
+    assert "github.event.workflow_run.conclusion == 'startup_failure'" in text
+    assert "github.event.workflow_run.run_attempt == 1" in text
+    assert "permissions:\n      actions: write" in text
+    assert "actions/runs/${RUN_ID}/rerun" in text
+
+
 def test_governance_requires_complete_paginated_files(monkeypatch: pytest.MonkeyPatch) -> None:
     text = (
         ROOT / ".github" / "workflows" / "abrp-gold-corpus-governance.yml"
