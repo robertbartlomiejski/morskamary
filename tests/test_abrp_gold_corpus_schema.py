@@ -428,7 +428,8 @@ def test_governance_startup_recovery_is_bounded_and_scoped() -> None:
 def test_governance_recovery_rechecks_current_run(
     tmp_path: Path, response: dict, expected_post: bool
 ) -> None:
-    assert shutil.which("jq"), "jq is required to exercise recovery eligibility checks"
+    if not shutil.which("jq"):
+        pytest.skip("jq is required to exercise recovery eligibility checks")
     text = (
         ROOT / ".github" / "workflows" / "abrp-gold-corpus-recovery.yml"
     ).read_text(encoding="utf-8")
