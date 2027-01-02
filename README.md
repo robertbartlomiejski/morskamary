@@ -115,7 +115,7 @@ For optional full-context GitHub Copilot integration with local repositories, Sh
 ```
 
 See [COPILOT_MCP_SETUP.md](COPILOT_MCP_SETUP.md) for complete setup guide, including:
-- Node.js >=18 and Python >=3.9 prerequisites verification
+- Node.js >=18 and Python >=3.10 prerequisites verification
 - MCP server configuration (`.vscode/mcp.json` and user-profile `mcp.json`)
 - Privacy governance and data protection settings
 - Advanced usage with verified DOI citations
@@ -123,8 +123,8 @@ See [COPILOT_MCP_SETUP.md](COPILOT_MCP_SETUP.md) for complete setup guide, inclu
 ## One-Click Setup Graph
 
 The one-click local flow intentionally includes `demo_additional_tasks.py` as a
-mandatory comprehensive validation step for AI workspace instructions, TMBD
-mapping logic, and advanced micro-credential workflows.
+mandatory demonstration of AI workspace instructions, legacy three-axis TMBD
+examples, and micro-credential workflows. It does not validate all four QMBD axes.
 
 ```mermaid
 flowchart TD
@@ -149,7 +149,7 @@ Quote: “TMBD distinguishes Marine dynamics (M)… Maritime dynamics (T)… and
 Blue Economy Maritime Sociology…
 
 
-Reasoning: The core analytical backbone here is the Tripartite Model of Blue Dynamics (TMBD): Marine (biophysical agency), Maritime (techno-economic and institutional mediation), Oceanic (planetary governance and hydrosocial subjectivity). Documents and datasets are curated to support operationalisation, not only conceptual debate.
+Reasoning: The core analytical backbone here is the canonical four-axis Quadripartite Model of Blue Dynamics (QMBD), which preserves the original TMBD logic and adds Hydronization: Marine (M), Maritime (T), Oceanic (O), and Hydronization (H). The implementation stores axis names and display codes separately in `BlueDynamicsAxis`; documents and datasets are curated to support operationalisation, not only conceptual debate.
 
 Quote: “Sustainable Blue Value is the equilibrium region where Re-marinisation… Re-maritimisation… and Re-oceanisation… co-occur…” 
 
@@ -239,8 +239,8 @@ This repository includes specialized instructions for AI coding assistants:
 
 ### Core Instructions
 - [.github/copilot-instructions.md](.github/copilot-instructions.md) — Main workspace instructions for GitHub Copilot
-  - Project overview and TMBD framework
-  - Coding conventions (Python ≥3.9, black, flake8, mypy)
+  - Project overview and canonical four-axis QMBD framework
+  - Coding conventions (Python ≥3.10, black, flake8, mypy)
   - Evidence discipline and citation requirements
   - Architecture patterns and data workflows
 - [docs/AGENT_WORKING_AGREEMENT.md](docs/AGENT_WORKING_AGREEMENT.md) — Shared contribution contract for humans and agents
@@ -257,32 +257,33 @@ This repository includes specialized instructions for AI coding assistants:
 ### Domain-Specific Instructions
 - [.github/competence-domain.instructions.md](.github/competence-domain.instructions.md) — For competence loading scripts
   - CSV validation rules
-  - Dimension → TMBD axis mapping
+  - Dimension → QMBD axis mapping
   - Source management and provenance tracking
   - Testing requirements
 
 ### Workflow Prompts
 - [.github/add-competence.prompt.md](.github/add-competence.prompt.md) — Step-by-step workflow for adding new competences
   - Evidence gathering from repository sources
-  - TMBD axis assignment with justification
+  - QMBD axis assignment with justification
   - Competence level determination
   - Testing and documentation requirements
 
 ### Skills
 - [.github/integrate-literature.skill.md](.github/integrate-literature.skill.md) — Extract competences from literature
   - Search repository literature sources
-  - Map paper themes to TMBD axes
+  - Map paper themes to canonical QMBD axes
   - Create competences with full citations
   - Update provenance records
 
 ## Demonstration Scripts
 
 ### [demo_workspace_instructions.py](demo_workspace_instructions.py)
-Complete demonstration of workspace instructions in action:
-1. **Add coastal resilience competence** with TMBD axis and evidence
+Illustrative workspace instructions demonstration using legacy three-axis examples;
+it does not validate the four-axis QMBD contract:
+1. **Add coastal resilience competence** with an axis and evidence
 2. **Create port sustainability micro-credential** with all required fields (ECTS, EQF, assessment)
 3. **Analyze competence gaps** for offshore renewable energy sector
-4. **Validate type safety** (Python ≥3.9, mypy conventions)
+4. **Describe type-safety conventions** (actual checks run separately)
 
 Run: `python demo_workspace_instructions.py`
 
@@ -326,7 +327,7 @@ Quote: “Connecting Science with Society… ocean literacy and societal transfo
 ocean-climate nexus-KI0722867EN…
 
 
-Reasoning: Recommended workflows include (a) linking sectoral change evidence to societal legitimacy risks and governance needs; (b) mapping competences to sectors and to TMBD axes (M/T/O); (c) producing Europass-style micro-credential records and stackable pathways grounded in EU policy frames and Ocean Decade co-design/data-sharing norms.
+Reasoning: Recommended workflows include (a) linking sectoral change evidence to societal legitimacy risks and governance needs; (b) mapping competences to sectors and to canonical QMBD axes (MARINE/M, MARITIME/T, OCEANIC/O, HYDRONIZATION/H); (c) producing Europass-style micro-credential records and stackable pathways grounded in EU policy frames and Ocean Decade co-design/data-sharing norms.
 
 Suggested citation and provenance practice (repository-level)
 Quote: “Reproduction is authorised provided the source is acknowledged.” 

@@ -215,35 +215,34 @@ def task_3_analyze_renewable_energy_gaps(mapper: CompetenceMapper) -> None:
     print("    • Offshore Wind Farms → strong overlap with maritime transport (T axis)")
     print("    • Coastal Tourism → complementary marine ecosystem knowledge (M axis)")
     print("    • Maritime Defence → shared digital/cybersecurity requirements (T axis)")
-    print("  Rationale: Offshore renewable energy requires integration across all 3 TMBD axes")
+    print("  Legacy example: offshore renewable energy spans Marine, Maritime and Oceanic.")
     print()
 
 
 def task_4_validate_type_safety() -> None:
     """
-    Task 4: Validate type safety (mypy conventions, Python ≥3.9)
+    Task 4: Illustrate type-safety conventions (Python ≥3.10)
     
     Following workspace instructions:
     - Type hints everywhere
-    - No constructs unavailable before Python 3.9
+    - Python 3.10 or newer is required by the repository
     - Dataclasses for models
     - Enums for controlled vocabularies
     """
     
     print("=" * 70)
-    print("TASK 4: Validate Type Safety")
+    print("TASK 4: Illustrate Type-Safety Conventions")
     print("=" * 70)
-    print("✓ VS Code reports: No errors found in src/")
+    print("Illustrative conventions only; run mypy separately to validate.")
     print("✓ Type hints: All functions and classes fully annotated")
-    print("✓ Python version: ≥3.9 constructs only")
+    print("✓ Repository Python requirement: ≥3.10")
     print("✓ Dataclasses: Used for Competence, MicroCredential")
     print("✓ Enums: Used for BlueDynamicsAxis, CompetenceLevel")
     print("✓ Union types: Union[str, Path] accepted where appropriate")
     print()
     print("Code quality checks:")
-    print("  • black formatting: line-length=88 ✓")
-    print("  • flake8 linting: No issues ✓")
-    print("  • mypy type checking: Compatible (not installed in environment)")
+    print("  • black formatting: line-length=88")
+    print("  • flake8 and mypy: run separately")
     print()
 
 
@@ -300,7 +299,7 @@ def main():
     print("Summary:")
     print(f"  • Total competences: {len(mapper.competences)}")
     print(f"  • Total micro-credentials: {len(mapper.credentials)}")
-    print(f"  • TMBD axes validated: MARINE, MARITIME, OCEANIC")
+    print("  • Legacy TMBD examples: MARINE, MARITIME, OCEANIC (not QMBD validation)")
     print(f"  • Evidence citations: Included where available")
     print()
     print("Next Steps:")

@@ -20,7 +20,7 @@ npx at runtime.
 On JSON parse failure of an existing config file, a timestamped backup is created
 and the script aborts. Use -Force to overwrite instead.
 
-This is NOT a core repository dependency. Python >=3.9 is the only required
+This is NOT a core repository dependency. Python >=3.10 is the only required
 dependency for morskamary development.
 
 For standard Python-first development, see CONTRIBUTING.md and use
@@ -58,7 +58,7 @@ If set, overwrite a malformed existing mcp.json instead of aborting.
 
 .NOTES
 Platform:  Windows only (uses %APPDATA% for VS Code profile root).
-Requirements: Node.js >=18 (for npx), Python >=3.9.
+Requirements: Node.js >=18 (for npx), Python >=3.10.
 No Administrator privileges required.
 No global npm packages are installed; npx handles on-demand execution.
 #>
@@ -164,11 +164,12 @@ try {
     exit 1
 }
 
-# ── Prerequisite: Python >=3.9 ───────────────────────────────────────────────
+# ── Prerequisite: Python >=3.10 ──────────────────────────────────────────────
 
-Write-Host "[PREREQUISITE] Verifying Python >=3.9..." -ForegroundColor Yellow
+Write-Host "[PREREQUISITE] Verifying Python >=3.10..." -ForegroundColor Yellow
 $pythonFound = $false
 $pythonCmd = ""
+$unsupportedPython = ""
 
 foreach ($candidate in @("python", "py")) {
     if ($pythonFound) { break }
@@ -179,9 +180,9 @@ foreach ($candidate in @("python", "py")) {
         if (-not $pyMatch.Success) { continue }
         $pyMajor = [int]$pyMatch.Groups[1].Value
         $pyMinor = [int]$pyMatch.Groups[2].Value
-        if (($pyMajor -lt 3) -or ($pyMajor -eq 3 -and $pyMinor -lt 9)) {
-            Write-Host "  Python $($pyMatch.Value) detected via '$candidate', but >=3.9 is required." -ForegroundColor Red
-            exit 1
+        if (($pyMajor -lt 3) -or ($pyMajor -eq 3 -and $pyMinor -lt 10)) {
+            $unsupportedPython = "  Python $($pyMatch.Value) detected via '$candidate', but >=3.10 is required."
+            continue
         }
         $pythonFound = $true
         $pythonCmd = $candidate
@@ -190,8 +191,12 @@ foreach ($candidate in @("python", "py")) {
 }
 
 if (-not $pythonFound) {
-    Write-Host "  Python not found." -ForegroundColor Red
-    Write-Host "  Install Python >=3.9 from https://python.org (check 'Add Python to PATH')." -ForegroundColor Yellow
+    if ($unsupportedPython) {
+        Write-Host $unsupportedPython -ForegroundColor Red
+    } else {
+        Write-Host "  Python not found." -ForegroundColor Red
+    }
+    Write-Host "  Install Python >=3.10 from https://python.org (check 'Add Python to PATH')." -ForegroundColor Yellow
     exit 1
 }
 

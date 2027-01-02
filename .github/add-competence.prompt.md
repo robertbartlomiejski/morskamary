@@ -28,7 +28,7 @@ You are adding a new competence to the Blue Sociology toolkit. Follow these step
    - Mark competence as `PROVISIONAL` in documentation
    - DO NOT proceed with micro-credential design until evidence added
 
-## Step 2: TMBD Axis Assignment
+## Step 2: QMBD Axis Assignment
 
 **Determine primary axis** using framework definitions:
 
@@ -37,19 +37,27 @@ You are adding a new competence to the Blue Sociology toolkit. Follow these step
 | **MARINE** | M | Biophysical & ecological agency | Habitat monitoring, species knowledge, ecosystem management, coastal resilience |
 | **MARITIME** | T | Techno-economic & institutional | Digital tools, governance structures, value chains, port logistics, maritime law |
 | **OCEANIC** | O | Planetary governance & hydrosocial | Ocean literacy, systems thinking, transboundary cooperation, blue citizenship |
+| **HYDRONIZATION** | H | Water-mediated transformation and hydro-social relations | Water governance, water-society relations, and translation between terrestrial and aquatic systems |
 
 **Decision rules:**
 - If competence primarily involves **natural systems** → MARINE
 - If competence primarily involves **human systems/tech** → MARITIME
 - If competence primarily involves **planetary/governance literacy** → OCEANIC
-- If cross-axis, choose the **dominant** dimension (where most learning outcomes focus)
+- If competence primarily involves **water-mediated transformation or hydro-social relations** → HYDRONIZATION
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:113a6f78a9535bbc647493e7b7693bf600f8ec9694a1e00dc8cdd7a27df73b52 -->
+
+- If cross-axis, choose the **dominant** dimension (where most learning outcomes focus) for `axis` and record supported secondary axes in `description` using `Secondary axes: NAME (CODE), ...`. These are descriptive text, not additional structured axis fields.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Justification template:**
 ```
-This competence is assigned to [AXIS] axis because it primarily addresses
-[biophysical/techno-economic/planetary] dynamics. Specifically, it involves
-[concrete skills/knowledge domains] that align with the [M/T/O] dimension
-of the Tripartite Model of Blue Dynamics.
+This competence is assigned to the [AXIS] ([CODE]) axis of the QMBD because it
+primarily addresses [biophysical/techno-economic/planetary/hydro-social]
+dynamics. Specifically, it involves [concrete skills/knowledge domains] that
+align with the [M, T, O, or H] dimension.
 ```
 
 ## Step 3: Competence Level Assignment
@@ -78,9 +86,9 @@ competence = Competence(
         "Clear description of what the competence entails. "
         "Evidence: 'Direct quote from source' "
         "[Source: filename, location]. "
-        "Additional context if needed."
+        "Secondary axes: MARITIME (T)."  # Include only when supported by evidence
     ),
-    axis=BlueDynamicsAxis.[MARINE|MARITIME|OCEANIC],
+    axis=BlueDynamicsAxis.MARINE,  # Example primary axis
     level=CompetenceLevel.[FOUNDATIONAL|INTERMEDIATE|ADVANCED|EXPERT],
     keywords=[
         "keyword1",
@@ -168,7 +176,7 @@ Suggest related sectors for the new competence:
 Before finalizing, verify:
 
 - [ ] Evidence quote included in description with source locator
-- [ ] TMBD axis justified with framework reference
+- [ ] QMBD axis name/code justified with framework reference
 - [ ] Competence level appropriate for complexity
 - [ ] Keywords relevant and discoverable (5-10 terms)
 - [ ] ID follows naming convention (`comp_*` prefix)
@@ -180,7 +188,7 @@ Before finalizing, verify:
 ## Common Pitfalls to Avoid
 
 ❌ **Inventing competences without evidence** → Always cite repository sources first  
-❌ **Misassigning TMBD axis** → Review framework definitions carefully  
+❌ **Misassigning a QMBD axis** → Review all four framework definitions carefully
 ❌ **Vague descriptions** → Be specific about skills/knowledge involved  
 ❌ **Missing keywords** → Add enough terms for semantic search discoverability  
 ❌ **Inconsistent IDs** → Use `comp_` prefix, snake_case, descriptive names  

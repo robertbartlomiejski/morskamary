@@ -1,6 +1,6 @@
 # Repository Guardrails for Coding Agents Working in morskamary
 
-This repository is a Python-first evidence and derived-data project for Blue Sociology, TMBD-informed competence mapping, micro-credential design, and related blue economy analysis. Treat the repository as an evidence base first, not as a generic dev-environment playground.
+This repository is a Python-first evidence and derived-data project for Blue Sociology, canonical four-axis QMBD-informed competence mapping, micro-credential design, and related blue economy analysis. TMBD terminology is retained only for legacy-source and historical-framework context. Treat the repository as an evidence base first, not as a generic dev-environment playground.
 
 ## 1. Core Execution Hierarchy
 
@@ -62,7 +62,7 @@ If a proposed integration does not measurably improve one of those workflows, do
 
 When both a demonstration path and a real-data path exist, always prefer the real-data path for reporting repository outputs.
 
-For this repository, `main_real_data.py` has precedence over `demo_workspace_instructions.py` for substantive reporting because it loads real Blue Social Competences from CSV and produces TMBD distribution, mapping summary, gap analysis, pathway suggestions, and final key statistics.
+For this repository, `main_real_data.py` has precedence over `demo_workspace_instructions.py` for substantive reporting because it loads real Blue Social Competences from CSV and produces canonical QMBD-axis distribution, mapping summary, gap analysis, pathway suggestions, and final key statistics.
 
 ## 9. Reporting Rule
 
@@ -85,7 +85,7 @@ Do not rewrite the baseline merely to force specialization into the original fil
 High-quality output in this repository means:
 - real-data grounded,
 - source-traceable,
-- TMBD-consistent,
+- QMBD-consistent (canonical name/code pairs; TMBD retained only for historical source context),
 - portable across workflows,
 - clear about what is verified versus proposed,
 - and reproducible through the repository's Python-first execution path.
