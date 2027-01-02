@@ -9,6 +9,7 @@ Welcome! This guide explains how to set up the development environment and start
 - **Python ≥ 3.10** (check with `python --version`)
 - **Git**
 - **Node.js ≥ 18** (optional, required only for GitHub Copilot MCP integration)
+- **Bash and jq** (required for recovery eligibility tests; skipped locally if unavailable, required in CI)
 
 ### Verifying Python Installation
 

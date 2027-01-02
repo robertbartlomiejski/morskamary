@@ -1,0 +1,38 @@
+name: ABRP Gold Corpus Startup Recovery
+
+on:
+  workflow_run:
+    workflows: ["ABRP Gold Corpus Governance"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry-runner-startup:
+    if: >-
+      github.event.workflow_run.name == 'ABRP Gold Corpus Governance' &&
+      github.event.workflow_run.path == '.github/workflows/abrp-gold-corpus-governance.yml' &&
+      github.event.workflow_run.repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'startup_failure' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    concurrency:
+      group: abrp-governance-recovery-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    permissions:
+      actions: write
+    steps:
+      - name: Retry governance once after runner startup failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        shell: bash
+        run: |
+          run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}")
+          if jq -e '.path == ".github/workflows/abrp-gold-corpus-governance.yml" and .status == "completed" and .conclusion == "startup_failure" and .run_attempt == 1' <<< "$run" > /dev/null; then
+            gh api \
+              --method POST \
+              "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/rerun"
+          else
+            echo "Governance run is no longer an eligible first-attempt startup failure."
+          fi

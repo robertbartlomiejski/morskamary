@@ -3,6 +3,10 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
+import re
+import shutil
+import subprocess
 import textwrap
 import urllib.parse
 import urllib.request
@@ -10,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from jsonschema import Draft202012Validator
 
 from scripts.validate_abrp_gold_corpus import validate_file, validate_payload
@@ -375,12 +380,126 @@ def test_governance_workflow_paginates_and_checks_renames() -> None:
     assert 'previous_filename = row.get("previous_filename")' in text
     assert '"COMMENTED"' not in text.split("decision_states =", 1)[1].split("\n", 1)[0]
     assert '".github/workflows/abrp-gold-corpus-governance.yml"' in text
+    assert '".github/workflows/abrp-gold-corpus-recovery.yml"' in text
     assert '".github/workflows/abrp-gold-corpus-review-signal.yml"' in text
     assert "statuses: write" in text
     assert 'status_context = "ABRP Gold Corpus Governance"' in text
     assert "statuses/{sha}" in text
     assert "WORKFLOW_RUN_PULL_REQUESTS" in text
     assert "related_pull_requests[0]" in text
+
+
+def test_governance_startup_recovery_is_bounded_and_scoped() -> None:
+    text = (
+        ROOT / ".github" / "workflows" / "abrp-gold-corpus-recovery.yml"
+    ).read_text(encoding="utf-8")
+    workflow = yaml.safe_load(text)
+    events = workflow.get("on", workflow.get(True))
+    job = workflow["jobs"]["retry-runner-startup"]
+    assert events["workflow_run"]["workflows"] == ["ABRP Gold Corpus Governance"]
+    assert events["workflow_run"]["types"] == ["completed"]
+    assert re.sub(r"\s+", " ", job["if"]).strip() == (
+        "github.event.workflow_run.name == 'ABRP Gold Corpus Governance' && "
+        "github.event.workflow_run.path == "
+        "'.github/workflows/abrp-gold-corpus-governance.yml' && "
+        "github.event.workflow_run.repository.full_name == github.repository && "
+        "github.event.workflow_run.conclusion == 'startup_failure' && "
+        "github.event.workflow_run.run_attempt == 1"
+    )
+    assert job["permissions"] == {"actions": "write"}
+    assert workflow["permissions"] == {}
+    assert "group: abrp-governance-recovery-${{ github.event.workflow_run.id }}" in text
+    assert "cancel-in-progress: false" in text
+    assert "actions/runs/${RUN_ID}/rerun" in text
+
+
+def _require_recovery_tools() -> None:
+    missing = [tool for tool in ("bash", "jq") if not shutil.which(tool)]
+    if missing:
+        message = f"Recovery eligibility tests require: {', '.join(missing)}"
+        if os.environ.get("CI", "").lower() == "true":
+            pytest.fail(message)
+        pytest.skip(message)
+
+
+@pytest.mark.parametrize("tool", ["bash", "jq"])
+@pytest.mark.parametrize("ci", [False, True])
+def test_recovery_tool_prerequisites(
+    monkeypatch: pytest.MonkeyPatch, tool: str, ci: bool
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: None if name == tool else "/tool")
+    monkeypatch.setenv("CI", "true" if ci else "false")
+    exception = pytest.fail.Exception if ci else pytest.skip.Exception
+    with pytest.raises(exception, match=tool):
+        _require_recovery_tools()
+
+
+@pytest.mark.parametrize(
+    ("response", "expected_post"),
+    [
+        ({"status": "completed", "conclusion": "startup_failure", "run_attempt": 1}, True),
+        ({"status": "completed", "conclusion": "failure", "run_attempt": 1}, False),
+        ({"status": "in_progress", "conclusion": "startup_failure", "run_attempt": 1}, False),
+        ({"status": "completed", "conclusion": "failure", "run_attempt": 2}, False),
+        ({"status": "in_progress", "conclusion": None, "run_attempt": 2}, False),
+        ({"status": "completed", "conclusion": "startup_failure", "run_attempt": 2}, False),
+        ({
+            "status": "completed", "conclusion": "startup_failure", "run_attempt": 1,
+            "path": ".github/workflows/ABRP-gold-corpus-governance.yml",
+        }, False),
+        ({
+            "status": "completed", "conclusion": "startup_failure", "run_attempt": 1,
+            "path": None,
+        }, False),
+        ({}, False),
+    ],
+)
+def test_governance_recovery_rechecks_current_run(
+    tmp_path: Path, response: dict, expected_post: bool
+) -> None:
+    _require_recovery_tools()
+    text = (
+        ROOT / ".github" / "workflows" / "abrp-gold-corpus-recovery.yml"
+    ).read_text(encoding="utf-8")
+    script = textwrap.dedent(text.split("        run: |\n", 1)[1])
+    gh = tmp_path / "gh"
+    gh.write_text(
+        '#!/bin/bash\n'
+        'printf "%s\\n" "$*" >> "$CALLS"\n'
+        'if [[ "$*" != *"--method POST"* ]]; then\n'
+        '  if [[ "${FAIL_GET:-0}" == 1 ]]; then exit 1; fi\n'
+        '  printf "%s\\n" "$RESPONSE"\n'
+        'fi\n',
+        encoding="utf-8",
+    )
+    gh.chmod(0o755)
+    calls = tmp_path / "calls"
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "CALLS": str(calls),
+        "FAIL_GET": "0",
+        "RESPONSE": json.dumps({
+            "path": ".github/workflows/abrp-gold-corpus-governance.yml", **response
+        }),
+        "GITHUB_REPOSITORY": "owner/repo",
+        "RUN_ID": "123",
+    }
+    subprocess.run(["bash", "-e", "-o", "pipefail", "-c", script], env=env, check=True)
+    lines = calls.read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "api repos/owner/repo/actions/runs/123"
+    assert len(lines) == 1 + expected_post
+    if expected_post:
+        assert lines[1] == "api --method POST repos/owner/repo/actions/runs/123/rerun"
+    calls.unlink()
+    env["FAIL_GET"] = "1"
+    failed = subprocess.run(
+        ["bash", "-e", "-o", "pipefail", "-c", script], env=env, check=False
+    )
+    assert failed.returncode != 0
+    assert calls.read_text(encoding="utf-8").splitlines() == [
+        "api repos/owner/repo/actions/runs/123"
+    ]
 
 
 def test_governance_requires_complete_paginated_files(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -465,14 +584,18 @@ def test_governance_requires_complete_paginated_files(monkeypatch: pytest.Monkey
     monkeypatch.setenv("PR_NUMBER", "1")
 
     original_files = list(files)
-    files[:] = [{"filename": ".github/workflows/abrp-gold-corpus-governance.yml"}]
     reviews.clear()
     responses["/repos/owner/repo/pulls/1"]["changed_files"] = 1
     responses["/repos/owner/repo/pulls/1/files?page=1"] = files
     responses["/repos/owner/repo/pulls/1/reviews?page=1"] = []
-    with pytest.raises(SystemExit, match="requires one non-author"):
-        exec(script, {})
-    assert posted_statuses[-1][1]["state"] == "failure"
+    for path in (
+        ".github/workflows/abrp-gold-corpus-governance.yml",
+        ".github/workflows/abrp-gold-corpus-recovery.yml",
+    ):
+        files[:] = [{"filename": path}]
+        with pytest.raises(SystemExit, match="requires one non-author"):
+            exec(script, {})
+        assert posted_statuses[-1][1]["state"] == "failure"
 
     files[:] = original_files
     reviews[:] = original_reviews
