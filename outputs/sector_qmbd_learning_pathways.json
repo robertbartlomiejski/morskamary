@@ -28,9 +28,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Blue Biotech|MARINE",
-          "priority_score": 0.5514,
+          "priority_score": 0.5499,
           "gap_ratio": 1.0,
-          "missing_count": 45
+          "missing_count": 39
         }
       ],
       "generated_credentials": [
@@ -66,7 +66,6 @@
           "lit_research_gaps_0057",
           "lit_research_gaps_0091",
           "lit_research_gaps_0094",
-          "lit_research_gaps_0096",
           "lit_research_gaps_0098",
           "lit_research_gaps_0104",
           "lit_research_gaps_0106",
@@ -75,7 +74,6 @@
           "lit_research_gaps_0120",
           "lit_research_gaps_0124",
           "lit_research_gaps_0125",
-          "lit_research_gaps_0126",
           "lit_research_gaps_0128",
           "lit_research_gaps_0130",
           "lit_research_gaps_0131",
@@ -86,11 +84,8 @@
           "lit_research_gaps_0143",
           "lit_research_gaps_0146",
           "lit_research_gaps_0148",
-          "lit_research_gaps_0154",
           "lit_research_gaps_0155",
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0133",
           "lit_live_crossref_00053",
@@ -104,7 +99,6 @@
           "lit_live_crossref_00157",
           "lit_live_crossref_00190",
           "lit_live_scopus_02042",
-          "lit_live_scopus_02048",
           "lit_live_scopus_02049"
         ]
       }
@@ -115,7 +109,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Blue Biotech|MARITIME",
-          "priority_score": 0.5514,
+          "priority_score": 0.5517,
           "gap_ratio": 1.0,
           "missing_count": 57
         }
@@ -170,6 +164,7 @@
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -179,7 +174,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0151",
           "lit_labor_justice_0154",
           "lit_labor_justice_0156",
@@ -213,9 +207,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Blue Biotech|OCEANIC",
-          "priority_score": 0.7907,
+          "priority_score": 0.7904,
           "gap_ratio": 1.0,
-          "missing_count": 478
+          "missing_count": 487
         }
       ],
       "generated_credentials": [
@@ -236,8 +230,8 @@
           "sector": "Blue Biotech",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 478,
-          "priority_score": 0.7907,
+          "evidence_count": 487,
+          "priority_score": 0.7904,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         }
       ],
@@ -315,6 +309,7 @@
           "lit_labor_justice_0087",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0099",
           "lit_labor_justice_0100",
@@ -333,6 +328,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -406,12 +402,14 @@
           "lit_research_gaps_0090",
           "lit_research_gaps_0093",
           "lit_research_gaps_0095",
+          "lit_research_gaps_0096",
           "lit_research_gaps_0097",
           "lit_research_gaps_0100",
           "lit_research_gaps_0101",
           "lit_research_gaps_0102",
           "lit_research_gaps_0105",
           "lit_research_gaps_0109",
+          "lit_research_gaps_0110",
           "lit_research_gaps_0112",
           "lit_research_gaps_0114",
           "lit_research_gaps_0115",
@@ -419,6 +417,7 @@
           "lit_research_gaps_0121",
           "lit_research_gaps_0122",
           "lit_research_gaps_0123",
+          "lit_research_gaps_0126",
           "lit_research_gaps_0127",
           "lit_research_gaps_0134",
           "lit_research_gaps_0138",
@@ -427,6 +426,7 @@
           "lit_research_gaps_0144",
           "lit_research_gaps_0145",
           "lit_research_gaps_0147",
+          "lit_research_gaps_0154",
           "lit_research_gaps_0157",
           "lit_blue_sociology_0003",
           "lit_blue_sociology_0007",
@@ -434,6 +434,7 @@
           "lit_blue_sociology_0010",
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -443,6 +444,7 @@
           "lit_blue_sociology_0055",
           "lit_blue_sociology_0084",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -729,6 +731,7 @@
           "lit_live_scopus_02045",
           "lit_live_scopus_02046",
           "lit_live_scopus_02047",
+          "lit_live_scopus_02048",
           "lit_live_scopus_02050",
           "lit_live_scopus_02051",
           "lit_live_scopus_02052",
@@ -742,7 +745,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Blue Biotech|HYDRONIZATION",
-          "priority_score": 0.5276,
+          "priority_score": 0.5285,
           "gap_ratio": 1.0,
           "missing_count": 16
         }
@@ -799,9 +802,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Coastal Tourism|MARINE",
-          "priority_score": 0.5344,
+          "priority_score": 0.5364,
           "gap_ratio": 1.0,
-          "missing_count": 19
+          "missing_count": 16
         }
       ],
       "generated_credentials": [
@@ -828,18 +831,15 @@
         ],
         "demand_evidence_ids": [
           "lit_labor_justice_0092",
-          "lit_labor_justice_0106",
           "lit_labor_justice_0114",
-          "lit_labor_justice_0127",
           "lit_labor_justice_0147",
+          "lit_labor_justice_0148",
           "lit_labor_justice_0153",
           "lit_labor_justice_0163",
           "lit_research_gaps_0077",
           "lit_research_gaps_0141",
           "lit_blue_sociology_0009",
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0133",
           "lit_live_crossref_00157",
@@ -855,7 +855,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Coastal Tourism|MARITIME",
-          "priority_score": 0.5554,
+          "priority_score": 0.5555,
           "gap_ratio": 1.0,
           "missing_count": 73
         }
@@ -911,6 +911,7 @@
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -920,7 +921,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0151",
           "lit_labor_justice_0154",
           "lit_labor_justice_0156",
@@ -965,9 +965,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Coastal Tourism|OCEANIC",
-          "priority_score": 0.762,
+          "priority_score": 0.7599,
           "gap_ratio": 1.0,
-          "missing_count": 422
+          "missing_count": 426
         }
       ],
       "generated_credentials": [
@@ -984,16 +984,16 @@
           "sector": "Coastal Tourism",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 422,
-          "priority_score": 0.762,
+          "evidence_count": 426,
+          "priority_score": 0.7599,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
           "sector": "Coastal Tourism",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
-          "evidence_count": 422,
-          "priority_score": 0.762,
+          "evidence_count": 426,
+          "priority_score": 0.7599,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],
@@ -1058,6 +1058,7 @@
           "lit_labor_justice_0085",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0101",
           "lit_labor_justice_0103",
@@ -1072,6 +1073,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -1120,6 +1122,7 @@
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
           "lit_blue_sociology_0016",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -1135,6 +1138,7 @@
           "lit_blue_sociology_0091",
           "lit_blue_sociology_0098",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -1442,7 +1446,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Coastal Tourism|HYDRONIZATION",
-          "priority_score": 0.5288,
+          "priority_score": 0.5297,
           "gap_ratio": 1.0,
           "missing_count": 17
         }
@@ -1496,13 +1500,13 @@
       "gap_clusters": [
         {
           "cluster_id": "Desalination|MARINE",
-          "priority_score": 0.5315,
+          "priority_score": 0.5369,
           "gap_ratio": 1.0,
-          "missing_count": 8
+          "missing_count": 6
         }
       ],
       "generated_credentials": [
-        "mc_desalination_eqf7"
+        "mc_desalination_eqf6"
       ],
       "stackability_links": [
         {
@@ -1520,17 +1524,15 @@
       ],
       "evidence_provenance_summary": {
         "top_providers": [
-          "unknown",
-          "crossref"
+          "crossref",
+          "unknown"
         ],
         "top_origins": [
-          "static_literature",
-          "live"
+          "live",
+          "static_literature"
         ],
         "demand_evidence_ids": [
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0133",
           "lit_live_crossref_00567",
@@ -1545,9 +1547,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Desalination|MARITIME",
-          "priority_score": 0.5544,
+          "priority_score": 0.5542,
           "gap_ratio": 1.0,
-          "missing_count": 61
+          "missing_count": 60
         }
       ],
       "generated_credentials": [
@@ -1601,6 +1603,7 @@
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -1610,7 +1613,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0151",
           "lit_labor_justice_0154",
           "lit_labor_justice_0156",
@@ -1624,7 +1626,6 @@
           "lit_research_gaps_0040",
           "lit_research_gaps_0063",
           "lit_research_gaps_0083",
-          "lit_research_gaps_0110",
           "lit_blue_sociology_0015",
           "lit_blue_sociology_0029",
           "lit_blue_sociology_0035",
@@ -1648,9 +1649,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Desalination|OCEANIC",
-          "priority_score": 0.7652,
+          "priority_score": 0.763,
           "gap_ratio": 1.0,
-          "missing_count": 424
+          "missing_count": 428
         }
       ],
       "generated_credentials": [
@@ -1671,8 +1672,8 @@
           "sector": "Desalination",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 424,
-          "priority_score": 0.7652,
+          "evidence_count": 428,
+          "priority_score": 0.763,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         }
       ],
@@ -1736,6 +1737,7 @@
           "lit_labor_justice_0085",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0101",
           "lit_labor_justice_0103",
@@ -1750,6 +1752,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -1796,6 +1799,7 @@
           "lit_blue_sociology_0010",
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -1805,6 +1809,7 @@
           "lit_blue_sociology_0055",
           "lit_blue_sociology_0084",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -2123,7 +2128,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Desalination|HYDRONIZATION",
-          "priority_score": 0.5475,
+          "priority_score": 0.5483,
           "gap_ratio": 1.0,
           "missing_count": 31
         }
@@ -2195,20 +2200,15 @@
       "gap_clusters": [
         {
           "cluster_id": "Infra & Robotics|MARINE",
-          "priority_score": 0.5179,
+          "priority_score": 0.5209,
           "gap_ratio": 1.0,
-          "missing_count": 5
+          "missing_count": 3
         }
       ],
       "generated_credentials": [
-        "mc_infra-robotics_eqf7"
+        "mc_infra-robotics_eqf6"
       ],
-      "stackability_links": [
-        {
-          "from": "mc_infra-robotics_eqf6",
-          "to": "mc_infra-robotics_eqf7"
-        }
-      ],
+      "stackability_links": [],
       "review_required_nodes": [],
       "priority_order": [
         "Infra & Robotics|MARINE"
@@ -2222,8 +2222,6 @@
         ],
         "demand_evidence_ids": [
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0133"
         ]
@@ -2235,20 +2233,15 @@
       "gap_clusters": [
         {
           "cluster_id": "Infra & Robotics|MARITIME",
-          "priority_score": 0.5792,
+          "priority_score": 0.5787,
           "gap_ratio": 1.0,
-          "missing_count": 91
+          "missing_count": 90
         }
       ],
       "generated_credentials": [
         "mc_infra-robotics_eqf6"
       ],
-      "stackability_links": [
-        {
-          "from": "mc_infra-robotics_eqf6",
-          "to": "mc_infra-robotics_eqf7"
-        }
-      ],
+      "stackability_links": [],
       "review_required_nodes": [],
       "priority_order": [
         "Infra & Robotics|MARITIME"
@@ -2287,6 +2280,7 @@
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -2296,7 +2290,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0151",
           "lit_labor_justice_0154",
           "lit_labor_justice_0156",
@@ -2310,7 +2303,6 @@
           "lit_research_gaps_0040",
           "lit_research_gaps_0063",
           "lit_research_gaps_0083",
-          "lit_research_gaps_0110",
           "lit_blue_sociology_0015",
           "lit_blue_sociology_0029",
           "lit_blue_sociology_0035",
@@ -2364,36 +2356,39 @@
       "gap_clusters": [
         {
           "cluster_id": "Infra & Robotics|OCEANIC",
-          "priority_score": 0.7593,
+          "priority_score": 0.7572,
           "gap_ratio": 1.0,
-          "missing_count": 415
+          "missing_count": 419
         }
       ],
       "generated_credentials": [
         "mc_infra-robotics_eqf6"
       ],
-      "stackability_links": [
-        {
-          "from": "mc_infra-robotics_eqf6",
-          "to": "mc_infra-robotics_eqf7"
-        }
-      ],
+      "stackability_links": [],
       "review_required_nodes": [
         {
           "sector": "Infra & Robotics",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 415,
-          "priority_score": 0.7593,
+          "evidence_count": 419,
+          "priority_score": 0.7572,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
           "sector": "Infra & Robotics",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
-          "evidence_count": 415,
-          "priority_score": 0.7593,
+          "evidence_count": 419,
+          "priority_score": 0.7572,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
+        },
+        {
+          "sector": "Infra & Robotics",
+          "qmbd_axis": "OCEANIC",
+          "reason": "No evidence-backed cluster classified to EQF7.",
+          "evidence_count": 419,
+          "priority_score": 0.7572,
+          "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF7 credential design is required."
         }
       ],
       "priority_order": [
@@ -2456,6 +2451,7 @@
           "lit_labor_justice_0085",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0101",
           "lit_labor_justice_0103",
@@ -2470,6 +2466,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -2516,6 +2513,7 @@
           "lit_blue_sociology_0010",
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -2525,6 +2523,7 @@
           "lit_blue_sociology_0055",
           "lit_blue_sociology_0084",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -2834,7 +2833,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Infra & Robotics|HYDRONIZATION",
-          "priority_score": 0.5567,
+          "priority_score": 0.5573,
           "gap_ratio": 1.0,
           "missing_count": 41
         }
@@ -2842,12 +2841,7 @@
       "generated_credentials": [
         "mc_infra-robotics_eqf6"
       ],
-      "stackability_links": [
-        {
-          "from": "mc_infra-robotics_eqf6",
-          "to": "mc_infra-robotics_eqf7"
-        }
-      ],
+      "stackability_links": [],
       "review_required_nodes": [],
       "priority_order": [
         "Infra & Robotics|HYDRONIZATION"
@@ -2912,9 +2906,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Living Res.|MARINE",
-          "priority_score": 0.5566,
+          "priority_score": 0.5531,
           "gap_ratio": 1.0,
-          "missing_count": 62
+          "missing_count": 53
         }
       ],
       "generated_credentials": [
@@ -2942,13 +2936,10 @@
         ],
         "demand_evidence_ids": [
           "lit_labor_justice_0092",
-          "lit_labor_justice_0095",
-          "lit_labor_justice_0106",
           "lit_labor_justice_0114",
-          "lit_labor_justice_0123",
           "lit_labor_justice_0126",
-          "lit_labor_justice_0127",
           "lit_labor_justice_0147",
+          "lit_labor_justice_0148",
           "lit_labor_justice_0153",
           "lit_labor_justice_0163",
           "lit_research_gaps_0008",
@@ -2957,7 +2948,6 @@
           "lit_research_gaps_0077",
           "lit_research_gaps_0091",
           "lit_research_gaps_0094",
-          "lit_research_gaps_0096",
           "lit_research_gaps_0098",
           "lit_research_gaps_0104",
           "lit_research_gaps_0106",
@@ -2966,7 +2956,6 @@
           "lit_research_gaps_0120",
           "lit_research_gaps_0124",
           "lit_research_gaps_0125",
-          "lit_research_gaps_0126",
           "lit_research_gaps_0128",
           "lit_research_gaps_0130",
           "lit_research_gaps_0131",
@@ -2978,22 +2967,18 @@
           "lit_research_gaps_0143",
           "lit_research_gaps_0146",
           "lit_research_gaps_0148",
-          "lit_research_gaps_0154",
           "lit_research_gaps_0155",
           "lit_blue_sociology_0002",
           "lit_blue_sociology_0009",
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
           "lit_blue_sociology_0025",
           "lit_blue_sociology_0059",
           "lit_blue_sociology_0067",
           "lit_blue_sociology_0073",
           "lit_blue_sociology_0080",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0089",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0095",
-          "lit_blue_sociology_0101",
           "lit_blue_sociology_0120",
           "lit_blue_sociology_0133",
           "lit_live_crossref_00860",
@@ -3012,7 +2997,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Living Res.|MARITIME",
-          "priority_score": 0.5522,
+          "priority_score": 0.5524,
           "gap_ratio": 1.0,
           "missing_count": 63
         }
@@ -3070,6 +3055,7 @@
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -3079,7 +3065,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0151",
           "lit_labor_justice_0154",
           "lit_labor_justice_0156",
@@ -3113,9 +3098,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Living Res.|OCEANIC",
-          "priority_score": 0.7913,
+          "priority_score": 0.7885,
           "gap_ratio": 1.0,
-          "missing_count": 476
+          "missing_count": 480
         }
       ],
       "generated_credentials": [
@@ -3132,16 +3117,16 @@
           "sector": "Living Res.",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 476,
-          "priority_score": 0.7913,
+          "evidence_count": 480,
+          "priority_score": 0.7885,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
           "sector": "Living Res.",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
-          "evidence_count": 476,
-          "priority_score": 0.7913,
+          "evidence_count": 480,
+          "priority_score": 0.7885,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],
@@ -3220,6 +3205,7 @@
           "lit_labor_justice_0087",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0099",
           "lit_labor_justice_0100",
@@ -3238,6 +3224,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -3290,6 +3277,7 @@
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
           "lit_blue_sociology_0016",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -3305,6 +3293,7 @@
           "lit_blue_sociology_0091",
           "lit_blue_sociology_0098",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -3644,7 +3633,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Living Res.|HYDRONIZATION",
-          "priority_score": 0.5261,
+          "priority_score": 0.527,
           "gap_ratio": 1.0,
           "missing_count": 15
         }
@@ -3694,9 +3683,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Non-living Res.|MARINE",
-          "priority_score": 0.5366,
+          "priority_score": 0.5364,
           "gap_ratio": 1.0,
-          "missing_count": 27
+          "missing_count": 23
         }
       ],
       "generated_credentials": [
@@ -3732,23 +3721,19 @@
           "lit_research_gaps_0091",
           "lit_research_gaps_0104",
           "lit_research_gaps_0108",
-          "lit_research_gaps_0126",
           "lit_research_gaps_0141",
           "lit_research_gaps_0143",
           "lit_research_gaps_0155",
           "lit_blue_sociology_0002",
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
           "lit_blue_sociology_0025",
           "lit_blue_sociology_0059",
           "lit_blue_sociology_0067",
           "lit_blue_sociology_0073",
           "lit_blue_sociology_0080",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0089",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0095",
-          "lit_blue_sociology_0101",
           "lit_blue_sociology_0120",
           "lit_blue_sociology_0133",
           "lit_live_crossref_01043",
@@ -3762,7 +3747,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Non-living Res.|MARITIME",
-          "priority_score": 0.5485,
+          "priority_score": 0.5489,
           "gap_ratio": 1.0,
           "missing_count": 54
         }
@@ -3817,6 +3802,7 @@
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -3826,7 +3812,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0151",
           "lit_labor_justice_0154",
           "lit_labor_justice_0156",
@@ -3857,9 +3842,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Non-living Res.|OCEANIC",
-          "priority_score": 0.7797,
+          "priority_score": 0.7772,
           "gap_ratio": 1.0,
-          "missing_count": 455
+          "missing_count": 459
         }
       ],
       "generated_credentials": [
@@ -3880,8 +3865,8 @@
           "sector": "Non-living Res.",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 455,
-          "priority_score": 0.7797,
+          "evidence_count": 459,
+          "priority_score": 0.7772,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         }
       ],
@@ -3959,6 +3944,7 @@
           "lit_labor_justice_0087",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0099",
           "lit_labor_justice_0100",
@@ -3977,6 +3963,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -4032,6 +4019,7 @@
           "lit_blue_sociology_0010",
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -4041,6 +4029,7 @@
           "lit_blue_sociology_0055",
           "lit_blue_sociology_0084",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -4363,7 +4352,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Non-living Res.|HYDRONIZATION",
-          "priority_score": 0.5261,
+          "priority_score": 0.527,
           "gap_ratio": 1.0,
           "missing_count": 15
         }
@@ -4417,9 +4406,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Renewable Energy|MARINE",
-          "priority_score": 0.5421,
+          "priority_score": 0.5416,
           "gap_ratio": 1.0,
-          "missing_count": 34
+          "missing_count": 29
         }
       ],
       "generated_credentials": [
@@ -4453,7 +4442,6 @@
           "lit_research_gaps_0008",
           "lit_research_gaps_0033",
           "lit_research_gaps_0094",
-          "lit_research_gaps_0096",
           "lit_research_gaps_0098",
           "lit_research_gaps_0106",
           "lit_research_gaps_0108",
@@ -4461,7 +4449,6 @@
           "lit_research_gaps_0120",
           "lit_research_gaps_0124",
           "lit_research_gaps_0125",
-          "lit_research_gaps_0126",
           "lit_research_gaps_0128",
           "lit_research_gaps_0130",
           "lit_research_gaps_0131",
@@ -4472,10 +4459,7 @@
           "lit_research_gaps_0143",
           "lit_research_gaps_0146",
           "lit_research_gaps_0148",
-          "lit_research_gaps_0154",
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0133",
           "lit_live_crossref_01174",
@@ -4493,7 +4477,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Renewable Energy|MARITIME",
-          "priority_score": 0.5487,
+          "priority_score": 0.5491,
           "gap_ratio": 1.0,
           "missing_count": 56
         }
@@ -4542,10 +4526,12 @@
           "lit_labor_justice_0097",
           "lit_labor_justice_0098",
           "lit_labor_justice_0102",
+          "lit_labor_justice_0106",
           "lit_labor_justice_0111",
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -4555,7 +4541,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0151",
           "lit_labor_justice_0154",
           "lit_labor_justice_0156",
@@ -4570,7 +4555,6 @@
           "lit_research_gaps_0040",
           "lit_research_gaps_0063",
           "lit_research_gaps_0083",
-          "lit_research_gaps_0110",
           "lit_blue_sociology_0015",
           "lit_blue_sociology_0029",
           "lit_blue_sociology_0035",
@@ -4588,9 +4572,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Renewable Energy|OCEANIC",
-          "priority_score": 0.778,
+          "priority_score": 0.7756,
           "gap_ratio": 1.0,
-          "missing_count": 450
+          "missing_count": 454
         }
       ],
       "generated_credentials": [
@@ -4611,8 +4595,8 @@
           "sector": "Renewable Energy",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 450,
-          "priority_score": 0.778,
+          "evidence_count": 454,
+          "priority_score": 0.7756,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         }
       ],
@@ -4690,6 +4674,7 @@
           "lit_labor_justice_0087",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0099",
           "lit_labor_justice_0100",
@@ -4708,6 +4693,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -4758,6 +4744,7 @@
           "lit_blue_sociology_0010",
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -4767,6 +4754,7 @@
           "lit_blue_sociology_0055",
           "lit_blue_sociology_0084",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -5089,7 +5077,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Renewable Energy|HYDRONIZATION",
-          "priority_score": 0.5317,
+          "priority_score": 0.5326,
           "gap_ratio": 1.0,
           "missing_count": 17
         }
@@ -5147,13 +5135,13 @@
       "gap_clusters": [
         {
           "cluster_id": "Maritime Defence|MARINE",
-          "priority_score": 0.5179,
+          "priority_score": 0.5209,
           "gap_ratio": 1.0,
-          "missing_count": 5
+          "missing_count": 3
         }
       ],
       "generated_credentials": [
-        "mc_maritime-defence_eqf7"
+        "mc_maritime-defence_eqf6"
       ],
       "stackability_links": [
         {
@@ -5174,8 +5162,6 @@
         ],
         "demand_evidence_ids": [
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0133"
         ]
@@ -5189,7 +5175,7 @@
           "cluster_id": "Maritime Defence|MARITIME",
           "priority_score": 0.5955,
           "gap_ratio": 1.0,
-          "missing_count": 124
+          "missing_count": 125
         }
       ],
       "generated_credentials": [
@@ -5244,10 +5230,12 @@
           "lit_labor_justice_0098",
           "lit_labor_justice_0102",
           "lit_labor_justice_0104",
+          "lit_labor_justice_0106",
           "lit_labor_justice_0111",
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -5260,7 +5248,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0149",
           "lit_labor_justice_0150",
           "lit_labor_justice_0151",
@@ -5349,9 +5336,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Maritime Defence|OCEANIC",
-          "priority_score": 0.7408,
+          "priority_score": 0.7392,
           "gap_ratio": 1.0,
-          "missing_count": 380
+          "missing_count": 384
         }
       ],
       "generated_credentials": [
@@ -5368,16 +5355,16 @@
           "sector": "Maritime Defence",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 380,
-          "priority_score": 0.7408,
+          "evidence_count": 384,
+          "priority_score": 0.7392,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
           "sector": "Maritime Defence",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
-          "evidence_count": 380,
-          "priority_score": 0.7408,
+          "evidence_count": 384,
+          "priority_score": 0.7392,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],
@@ -5441,6 +5428,7 @@
           "lit_labor_justice_0085",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0101",
           "lit_labor_justice_0103",
@@ -5455,6 +5443,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -5501,6 +5490,7 @@
           "lit_blue_sociology_0010",
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -5510,6 +5500,7 @@
           "lit_blue_sociology_0055",
           "lit_blue_sociology_0084",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -5784,7 +5775,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Maritime Defence|HYDRONIZATION",
-          "priority_score": 0.5261,
+          "priority_score": 0.527,
           "gap_ratio": 1.0,
           "missing_count": 15
         }
@@ -5834,13 +5825,13 @@
       "gap_clusters": [
         {
           "cluster_id": "Maritime Transport|MARINE",
-          "priority_score": 0.5179,
+          "priority_score": 0.5209,
           "gap_ratio": 1.0,
-          "missing_count": 5
+          "missing_count": 3
         }
       ],
       "generated_credentials": [
-        "mc_maritime-transport_eqf7"
+        "mc_maritime-transport_eqf6"
       ],
       "stackability_links": [
         {
@@ -5861,8 +5852,6 @@
         ],
         "demand_evidence_ids": [
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0133"
         ]
@@ -5874,9 +5863,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Maritime Transport|MARITIME",
-          "priority_score": 0.6353,
-          "gap_ratio": 1.0,
-          "missing_count": 203
+          "priority_score": 0.6339,
+          "gap_ratio": 0.9951,
+          "missing_count": 204
         }
       ],
       "generated_credentials": [
@@ -5933,10 +5922,12 @@
           "lit_labor_justice_0098",
           "lit_labor_justice_0102",
           "lit_labor_justice_0104",
+          "lit_labor_justice_0106",
           "lit_labor_justice_0111",
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -5949,7 +5940,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0149",
           "lit_labor_justice_0150",
           "lit_labor_justice_0151",
@@ -5996,6 +5986,7 @@
           "lit_blue_sociology_0079",
           "lit_blue_sociology_0081",
           "lit_blue_sociology_0082",
+          "lit_blue_sociology_0083",
           "lit_blue_sociology_0086",
           "lit_blue_sociology_0090",
           "lit_blue_sociology_0093",
@@ -6115,9 +6106,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Maritime Transport|OCEANIC",
-          "priority_score": 0.7566,
+          "priority_score": 0.7547,
           "gap_ratio": 1.0,
-          "missing_count": 409
+          "missing_count": 413
         }
       ],
       "generated_credentials": [
@@ -6134,16 +6125,16 @@
           "sector": "Maritime Transport",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 409,
-          "priority_score": 0.7566,
+          "evidence_count": 413,
+          "priority_score": 0.7547,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
           "sector": "Maritime Transport",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
-          "evidence_count": 409,
-          "priority_score": 0.7566,
+          "evidence_count": 413,
+          "priority_score": 0.7547,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],
@@ -6207,6 +6198,7 @@
           "lit_labor_justice_0085",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0101",
           "lit_labor_justice_0103",
@@ -6221,6 +6213,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -6267,6 +6260,7 @@
           "lit_blue_sociology_0010",
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -6276,6 +6270,7 @@
           "lit_blue_sociology_0055",
           "lit_blue_sociology_0084",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -6579,7 +6574,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Maritime Transport|HYDRONIZATION",
-          "priority_score": 0.5261,
+          "priority_score": 0.527,
           "gap_ratio": 1.0,
           "missing_count": 15
         }
@@ -6629,9 +6624,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Port Activities|MARINE",
-          "priority_score": 0.5343,
+          "priority_score": 0.5396,
           "gap_ratio": 1.0,
-          "missing_count": 9
+          "missing_count": 7
         }
       ],
       "generated_credentials": [
@@ -6649,18 +6644,16 @@
       ],
       "evidence_provenance_summary": {
         "top_providers": [
-          "unknown",
           "crossref",
+          "unknown",
           "scopus"
         ],
         "top_origins": [
-          "static_literature",
-          "live"
+          "live",
+          "static_literature"
         ],
         "demand_evidence_ids": [
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0133",
           "lit_live_crossref_00190",
@@ -6676,8 +6669,8 @@
       "gap_clusters": [
         {
           "cluster_id": "Port Activities|MARITIME",
-          "priority_score": 0.6658,
-          "gap_ratio": 1.0,
+          "priority_score": 0.6634,
+          "gap_ratio": 0.9961,
           "missing_count": 253
         }
       ],
@@ -6738,6 +6731,7 @@
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -6750,7 +6744,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0149",
           "lit_labor_justice_0150",
           "lit_labor_justice_0151",
@@ -6798,6 +6791,7 @@
           "lit_blue_sociology_0078",
           "lit_blue_sociology_0081",
           "lit_blue_sociology_0082",
+          "lit_blue_sociology_0083",
           "lit_blue_sociology_0085",
           "lit_blue_sociology_0086",
           "lit_blue_sociology_0090",
@@ -6967,9 +6961,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Port Activities|OCEANIC",
-          "priority_score": 0.7309,
-          "gap_ratio": 1.0,
-          "missing_count": 364
+          "priority_score": 0.7288,
+          "gap_ratio": 0.9973,
+          "missing_count": 367
         }
       ],
       "generated_credentials": [
@@ -6986,16 +6980,16 @@
           "sector": "Port Activities",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 364,
-          "priority_score": 0.7309,
+          "evidence_count": 367,
+          "priority_score": 0.7288,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
           "sector": "Port Activities",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
-          "evidence_count": 364,
-          "priority_score": 0.7309,
+          "evidence_count": 367,
+          "priority_score": 0.7288,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],
@@ -7059,6 +7053,7 @@
           "lit_labor_justice_0085",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0101",
           "lit_labor_justice_0103",
@@ -7073,6 +7068,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -7121,6 +7117,7 @@
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
           "lit_blue_sociology_0016",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -7136,6 +7133,7 @@
           "lit_blue_sociology_0091",
           "lit_blue_sociology_0098",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -7386,7 +7384,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Port Activities|HYDRONIZATION",
-          "priority_score": 0.5342,
+          "priority_score": 0.5351,
           "gap_ratio": 1.0,
           "missing_count": 19
         }
@@ -7442,9 +7440,9 @@
       "gap_clusters": [
         {
           "cluster_id": "R&I|MARINE",
-          "priority_score": 0.5454,
+          "priority_score": 0.5445,
           "gap_ratio": 1.0,
-          "missing_count": 40
+          "missing_count": 35
         }
       ],
       "generated_credentials": [
@@ -7481,7 +7479,6 @@
           "lit_research_gaps_0077",
           "lit_research_gaps_0091",
           "lit_research_gaps_0094",
-          "lit_research_gaps_0096",
           "lit_research_gaps_0098",
           "lit_research_gaps_0104",
           "lit_research_gaps_0106",
@@ -7490,7 +7487,6 @@
           "lit_research_gaps_0120",
           "lit_research_gaps_0124",
           "lit_research_gaps_0125",
-          "lit_research_gaps_0126",
           "lit_research_gaps_0128",
           "lit_research_gaps_0130",
           "lit_research_gaps_0131",
@@ -7502,11 +7498,8 @@
           "lit_research_gaps_0143",
           "lit_research_gaps_0146",
           "lit_research_gaps_0148",
-          "lit_research_gaps_0154",
           "lit_research_gaps_0155",
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0133",
           "lit_live_crossref_01790",
@@ -7524,7 +7517,7 @@
       "gap_clusters": [
         {
           "cluster_id": "R&I|MARITIME",
-          "priority_score": 0.5588,
+          "priority_score": 0.559,
           "gap_ratio": 1.0,
           "missing_count": 65
         }
@@ -7580,6 +7573,7 @@
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -7589,7 +7583,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0151",
           "lit_labor_justice_0154",
           "lit_labor_justice_0156",
@@ -7631,9 +7624,9 @@
       "gap_clusters": [
         {
           "cluster_id": "R&I|OCEANIC",
-          "priority_score": 0.8237,
-          "gap_ratio": 0.9908,
-          "missing_count": 536
+          "priority_score": 0.8248,
+          "gap_ratio": 1.0,
+          "missing_count": 549
         }
       ],
       "generated_credentials": [
@@ -7654,8 +7647,8 @@
           "sector": "R&I",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 536,
-          "priority_score": 0.8237,
+          "evidence_count": 549,
+          "priority_score": 0.8248,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         }
       ],
@@ -7719,6 +7712,7 @@
           "lit_labor_justice_0085",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0101",
           "lit_labor_justice_0103",
@@ -7733,6 +7727,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -7813,6 +7808,7 @@
           "lit_research_gaps_0092",
           "lit_research_gaps_0093",
           "lit_research_gaps_0095",
+          "lit_research_gaps_0096",
           "lit_research_gaps_0097",
           "lit_research_gaps_0099",
           "lit_research_gaps_0100",
@@ -7821,6 +7817,7 @@
           "lit_research_gaps_0105",
           "lit_research_gaps_0107",
           "lit_research_gaps_0109",
+          "lit_research_gaps_0110",
           "lit_research_gaps_0112",
           "lit_research_gaps_0113",
           "lit_research_gaps_0114",
@@ -7831,6 +7828,7 @@
           "lit_research_gaps_0121",
           "lit_research_gaps_0122",
           "lit_research_gaps_0123",
+          "lit_research_gaps_0126",
           "lit_research_gaps_0127",
           "lit_research_gaps_0129",
           "lit_research_gaps_0133",
@@ -7844,6 +7842,7 @@
           "lit_research_gaps_0149",
           "lit_research_gaps_0150",
           "lit_research_gaps_0151",
+          "lit_research_gaps_0154",
           "lit_research_gaps_0157",
           "lit_research_gaps_0158",
           "lit_blue_sociology_0003",
@@ -7852,6 +7851,7 @@
           "lit_blue_sociology_0010",
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -7861,6 +7861,7 @@
           "lit_blue_sociology_0055",
           "lit_blue_sociology_0084",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -8223,7 +8224,7 @@
       "gap_clusters": [
         {
           "cluster_id": "R&I|HYDRONIZATION",
-          "priority_score": 0.5261,
+          "priority_score": 0.527,
           "gap_ratio": 1.0,
           "missing_count": 15
         }
@@ -8277,13 +8278,13 @@
       "gap_clusters": [
         {
           "cluster_id": "Ship Repair|MARINE",
-          "priority_score": 0.525,
+          "priority_score": 0.5305,
           "gap_ratio": 1.0,
-          "missing_count": 6
+          "missing_count": 4
         }
       ],
       "generated_credentials": [
-        "mc_ship-repair_eqf7"
+        "mc_ship-repair_eqf6"
       ],
       "stackability_links": [
         {
@@ -8306,8 +8307,6 @@
         ],
         "demand_evidence_ids": [
           "lit_blue_sociology_0019",
-          "lit_blue_sociology_0023",
-          "lit_blue_sociology_0083",
           "lit_blue_sociology_0094",
           "lit_blue_sociology_0133",
           "lit_live_crossref_00659"
@@ -8320,9 +8319,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Ship Repair|MARITIME",
-          "priority_score": 0.5645,
+          "priority_score": 0.5651,
           "gap_ratio": 1.0,
-          "missing_count": 82
+          "missing_count": 83
         }
       ],
       "generated_credentials": [
@@ -8378,10 +8377,12 @@
           "lit_labor_justice_0098",
           "lit_labor_justice_0102",
           "lit_labor_justice_0104",
+          "lit_labor_justice_0106",
           "lit_labor_justice_0111",
           "lit_labor_justice_0115",
           "lit_labor_justice_0117",
           "lit_labor_justice_0122",
+          "lit_labor_justice_0123",
           "lit_labor_justice_0128",
           "lit_labor_justice_0129",
           "lit_labor_justice_0130",
@@ -8394,7 +8395,6 @@
           "lit_labor_justice_0143",
           "lit_labor_justice_0145",
           "lit_labor_justice_0146",
-          "lit_labor_justice_0148",
           "lit_labor_justice_0149",
           "lit_labor_justice_0150",
           "lit_labor_justice_0151",
@@ -8439,9 +8439,9 @@
       "gap_clusters": [
         {
           "cluster_id": "Ship Repair|OCEANIC",
-          "priority_score": 0.7533,
+          "priority_score": 0.7514,
           "gap_ratio": 1.0,
-          "missing_count": 403
+          "missing_count": 407
         }
       ],
       "generated_credentials": [
@@ -8458,16 +8458,16 @@
           "sector": "Ship Repair",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF4.",
-          "evidence_count": 403,
-          "priority_score": 0.7533,
+          "evidence_count": 407,
+          "priority_score": 0.7514,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF4 credential design is required."
         },
         {
           "sector": "Ship Repair",
           "qmbd_axis": "OCEANIC",
           "reason": "No evidence-backed cluster classified to EQF5.",
-          "evidence_count": 403,
-          "priority_score": 0.7533,
+          "evidence_count": 407,
+          "priority_score": 0.7514,
           "recommended_human_action": "Review cluster descriptions and confirm whether manual EQF5 credential design is required."
         }
       ],
@@ -8531,6 +8531,7 @@
           "lit_labor_justice_0085",
           "lit_labor_justice_0090",
           "lit_labor_justice_0094",
+          "lit_labor_justice_0095",
           "lit_labor_justice_0096",
           "lit_labor_justice_0101",
           "lit_labor_justice_0103",
@@ -8545,6 +8546,7 @@
           "lit_labor_justice_0121",
           "lit_labor_justice_0124",
           "lit_labor_justice_0125",
+          "lit_labor_justice_0127",
           "lit_labor_justice_0134",
           "lit_labor_justice_0135",
           "lit_labor_justice_0138",
@@ -8591,6 +8593,7 @@
           "lit_blue_sociology_0010",
           "lit_blue_sociology_0013",
           "lit_blue_sociology_0014",
+          "lit_blue_sociology_0023",
           "lit_blue_sociology_0032",
           "lit_blue_sociology_0034",
           "lit_blue_sociology_0036",
@@ -8600,6 +8603,7 @@
           "lit_blue_sociology_0055",
           "lit_blue_sociology_0084",
           "lit_blue_sociology_0099",
+          "lit_blue_sociology_0101",
           "lit_blue_sociology_0102",
           "lit_blue_sociology_0103",
           "lit_blue_sociology_0107",
@@ -8897,7 +8901,7 @@
       "gap_clusters": [
         {
           "cluster_id": "Ship Repair|HYDRONIZATION",
-          "priority_score": 0.5315,
+          "priority_score": 0.5324,
           "gap_ratio": 1.0,
           "missing_count": 17
         }

@@ -140,6 +140,24 @@ def test_archive_run_outputs_creates_full_run_archive(tmp_path: Path) -> None:
     expected_metrics = _seed_required_targets(tmp_path)
     _write_json(tmp_path / "outputs/research_api_health.json", {"status": "ok"})
     _write_json(tmp_path / "outputs/validation_state.json", {"status": "passed"})
+    h2_archive_sources = (
+        "outputs/cumulative_database/validated_credential_supply_map.json",
+        "outputs/cumulative_database/validated_credential_supply_audit.json",
+        "outputs/cumulative_database/derived_competence_demands.csv",
+        "outputs/cumulative_database/derived_competence_demands.jsonl",
+        "outputs/cumulative_database/sector_axis_gap_model.csv",
+        "outputs/cumulative_database/credential_translation_eqf4_7.csv",
+        "outputs/cumulative_database/learning_outcomes.csv",
+        "outputs/cumulative_database/VARIABLE_LABELS.csv",
+        "outputs/cumulative_database/VALUE_LABELS.csv",
+        "outputs/cumulative_database/layer4_manifest.json",
+        "outputs/cumulative_database/layer5_manifest.json",
+        "outputs/cumulative_database/layer_readiness_report.json",
+        "outputs/cumulative_database/_checksums_layer45.sha256",
+        "outputs/layer4_statistics/sector_gap_matrices.json",
+    )
+    for source in h2_archive_sources:
+        _write_text(tmp_path / source, f"fixture: {source}\n")
 
     exit_code = module.main(
         [
@@ -193,6 +211,8 @@ def test_archive_run_outputs_creates_full_run_archive(tmp_path: Path) -> None:
     assert (run_dir / "research_sources" / "live_records.json").exists()
     assert (run_dir / "MANIFEST_SOURCES.csv").exists()
     assert (run_dir / "_checksums.sha256").exists()
+    for source in h2_archive_sources:
+        assert (run_dir / source).is_file()
 
     manifest = json.loads((run_dir / "manifest.json").read_text(encoding="utf-8"))
     compat_manifest = json.loads(
@@ -235,6 +255,8 @@ def test_archive_run_outputs_creates_full_run_archive(tmp_path: Path) -> None:
 
     checksum_lines = (run_dir / "_checksums.sha256").read_text(encoding="utf-8")
     assert "outputs/gaps_summary.csv" in checksum_lines
+    for source in h2_archive_sources:
+        assert source in checksum_lines
 
     index_file = tmp_path / "outputs" / "run_archive" / "_index" / "runs_index.jsonl"
     lines = [

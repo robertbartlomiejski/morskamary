@@ -144,6 +144,31 @@ sensitivity artifacts that existed at finalization.
 
 ## Controlled post-merge run
 
+The separate `MOR-25 protected ledger read` workflow is a read-only diagnostic,
+not authorization to run a provider. Supply the run ID and name of a separately
+reviewed artifact in this repository, the path of its physical-attempt budget JSON
+manifest within the artifact, the SHA-256 of its exact bytes, its canonical budget
+SHA-256, its approved plan SHA-256, and the expected PostgreSQL session role name.
+Review the artifact and hashes independently before dispatch; artifact download
+does not itself establish approval. The artifact must still be retained and
+accessible. Do not put credentials in these inputs or the manifest. The workflow
+requires native `live-research` approval and uses the existing runtime DSN secret. The manifest must follow
+`physical_attempt_budget/2` and include the approved acquisition and budget IDs.
+An absent file, invalid hash, session/effective role mismatch, expired/non-login role, mismatched
+authorization, or nonzero attempt/refusal count fails closed.
+
+The zero counts are a repeatable-read snapshot, not a reservation or guarantee
+against concurrent starts. Before counting, the diagnostic locks the two tables
+against policy changes and requires ordinary non-inherited RLS tables with
+SELECT permission, an unconditional permissive read policy addressed directly
+to the session login or PUBLIC, and no restrictive read policies. Group-only
+policies fail closed because role membership can change while counting; this
+includes the default MOR-26 fixture policy until an administrator provisions
+a suitable reviewed policy. Other arrangements can also fail closed even if
+they expose every row. Verify other role grants and policies separately.
+This diagnostic neither contacts providers nor changes the ledger, and its
+success does not lift the G2 freeze or substitute for shared-ledger acceptance.
+
 The protected live-research environment should run the full-depth profile with:
 
 - all 120 queries;
@@ -155,3 +180,27 @@ The protected live-research environment should run the full-depth profile with:
 - strict provenance;
 - immutable archive;
 - no automatic direct push of scientific outputs to main.
+
+For the full live modes, `.github/workflows/full-live-analysis.yml` now has two
+separate `live-research` jobs: `live-preflight` validates the request and
+protocol-derived plan before publishing a one-day, run-specific artifact;
+`live-analysis` depends on that job and also references the environment.
+Environment protection settings must be verified independently: declaring an
+environment does not prove that reviewer approval is configured. Preflight
+approval, when required, precedes creation of the artifact and cannot establish
+review of its contents. Before approving the dependent job, an authorized
+reviewer must independently review the run-specific artifact and its request;
+the workflow does not attest that this review occurred.
+The second job downloads the artifact, then stops at the existing unconditional G2
+freeze before plan regeneration or manifest verification; those checks remain staged
+behind the freeze. The staged verification requires identical downloaded and
+regenerated plan bytes and binds their raw SHA-256 to the run-specific
+`live_preflight_manifest/2` manifest and physical-attempt budget. This binding
+is not itself human approval. Handled manifest CLI validation and I/O errors
+identify creation, bundle verification or execution-plan verification without
+exposing the underlying exception; they do not distinguish individual causes
+within a stage.
+The preflight job has no provider or ledger credentials and performs no
+provider calls. The G2 freeze remains a hard stop; these gates do not authorize
+dispatch. A future unfreeze requires a separate reviewed change and fresh
+acceptance evidence for its exact commit.

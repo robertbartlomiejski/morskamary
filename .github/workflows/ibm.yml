@@ -1,0 +1,330 @@
+# This workflow will build a docker container, publish it to IBM Container Registry, and deploy it to IKS when there is a push to the "main" branch.
+#
+# To configure this workflow:
+#
+# 1. Ensure that your repository contains a Dockerfile
+# 2. Store IBM_CLOUD_API_KEY only in the reviewer-protected production environment;
+#    remove any repository-level copy. Configure ICR_NAMESPACE as a secret.
+# 3. Configure the IKS_CLUSTER and IKS_ALLOWED_CIDRS_JSON repository variables
+# 4. Set IBM_CLOUD_RESOURCE_GROUP if access requires a specific resource group
+
+name: Build and Deploy to IKS
+
+permissions:
+  contents: read
+
+on:
+  workflow_run:
+    workflows: [ "CI" ]
+    types: [ "completed" ]
+    branches: [ "main" ]
+
+env:
+  IBM_CLOUD_REGION: us-south
+  ICR_NAMESPACE: ${{ secrets.ICR_NAMESPACE }}
+  REGISTRY_HOSTNAME: us.icr.io
+  IMAGE_NAME: iks-test
+  DEPLOYMENT_NAME: iks-test
+
+jobs:
+  verify-main:
+    runs-on: ubuntu-latest
+    # Keep preflight disabled alongside deployment until the toolchain is approved.
+    if: >-
+      false && github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    steps:
+    - name: Verify current main before publishing
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        IKS_CLUSTER: ${{ vars.IKS_CLUSTER }}
+        IKS_ALLOWED_CIDRS_JSON: ${{ vars.IKS_ALLOWED_CIDRS_JSON }}
+        IKS_NODEPORT_POLICY_NAME: ${{ vars.IKS_NODEPORT_POLICY_NAME }}
+        IKS_NODEPORT_POLICY_SPEC_SHA256: ${{ vars.IKS_NODEPORT_POLICY_SPEC_SHA256 }}
+      run: |
+        set -euo pipefail
+        if [[ -z "$IKS_CLUSTER" || "$IKS_CLUSTER" == example-* ]]; then
+          echo "IKS_CLUSTER repository variable is missing or is a placeholder"
+          exit 1
+        fi
+        if [[ -z "$IKS_ALLOWED_CIDRS_JSON" ]]; then
+          echo "IKS_ALLOWED_CIDRS_JSON repository variable is missing"
+          exit 1
+        fi
+        if [[ -z "${IKS_NODEPORT_POLICY_NAME:-}" || -z "${IKS_NODEPORT_POLICY_SPEC_SHA256:-}" ]]; then
+          echo "[ERROR] Approved IKS NodePort guard policy name and spec SHA-256 are required"
+          exit 1
+        fi
+        if [[ ! "${IKS_NODEPORT_POLICY_SPEC_SHA256:-}" =~ ^[[:xdigit:]]{64}$ ]]; then
+          echo "[ERROR] IKS_NODEPORT_POLICY_SPEC_SHA256 must contain exactly 64 hexadecimal characters"
+          exit 1
+        fi
+        python -c '
+        import ipaddress, json, sys
+        def fail(reason):
+            sys.exit("[ERROR] IKS_ALLOWED_CIDRS_JSON " + reason)
+        try:
+            ranges = json.load(sys.stdin)
+        except json.JSONDecodeError:
+            fail("must be valid JSON")
+        if not isinstance(ranges, list) or not ranges:
+            fail("must be a non-empty list")
+        if not all(
+            isinstance(value, str)
+            and "/" in value
+            and value.rsplit("/", 1)[1].isascii()
+            and value.rsplit("/", 1)[1].isdecimal()
+            for value in ranges
+        ):
+            fail("must contain CIDR strings with decimal prefix lengths")
+        try:
+            networks = [ipaddress.ip_network(value, strict=True) for value in ranges]
+        except ValueError:
+            fail("must contain valid network CIDRs")
+        if not all(
+            str(network.prefixlen) == value.rsplit("/", 1)[1]
+            for network, value in zip(networks, ranges)
+        ):
+            fail("must use canonical prefix lengths")
+        if not all(
+            network.prefixlen > 0
+            for version in (4, 6)
+            for network in ipaddress.collapse_addresses(
+                network for network in networks if network.version == version
+            )
+        ):
+            fail("must not cover an entire IP address family")
+        ' <<< "$IKS_ALLOWED_CIDRS_JSON"
+        current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+        [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
+
+  setup-build-publish-deploy:
+    name: Setup, Build, Publish, and Deploy
+    needs: verify-main
+    # Disabled until IBM supplies approved immutable CLI and plugin artifacts with verified hashes.
+    # Enablement additionally requires recorded live IKS evidence that:
+    #   1. the Classic NLB preserves client source IPs end-to-end without SNAT, so
+    #      loadBalancerSourceRanges and the per-peer connection cap see real clients;
+    #   2. externalTrafficPolicy: Local health checks (healthCheckNodePort) and routing
+    #      exclude nodes without ready pods, so traffic is not blackholed.
+    # VPC load balancers SNAT unless PROXY protocol is parsed, which the server does not do.
+    if: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    concurrency:
+      group: ibm-deploy-${{ vars.IKS_CLUSTER }}
+      queue: max
+      cancel-in-progress: false
+    env:
+      IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+    - name: Verify current main after queue
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: |
+        set -euo pipefail
+        current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+        [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
+
+    - name: Checkout
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.workflow_run.head_sha }}
+        persist-credentials: false
+
+    # Authenticate with IBM Cloud CLI
+    - name: Authenticate with IBM Cloud CLI
+      env:
+        IBM_CLOUD_API_KEY: ${{ secrets.IBM_CLOUD_API_KEY }}
+        IBM_CLOUD_RESOURCE_GROUP: ${{ vars.IBM_CLOUD_RESOURCE_GROUP }}
+      run: |
+        set -euo pipefail
+        group_args=()
+        if [[ -n "$IBM_CLOUD_RESOURCE_GROUP" ]]; then
+          group_args=(-g "$IBM_CLOUD_RESOURCE_GROUP")
+        fi
+        ibmcloud login --apikey "${IBM_CLOUD_API_KEY}" -r "${IBM_CLOUD_REGION}" "${group_args[@]}"
+        ibmcloud cr region-set "${IBM_CLOUD_REGION}"
+        ibmcloud cr login
+
+    - name: Verify NodePort guard policy
+      env:
+        IKS_CLUSTER: ${{ vars.IKS_CLUSTER }}
+        IKS_ALLOWED_CIDRS_JSON: ${{ vars.IKS_ALLOWED_CIDRS_JSON }}
+        IKS_NODEPORT_POLICY_NAME: ${{ vars.IKS_NODEPORT_POLICY_NAME }}
+        IKS_NODEPORT_POLICY_SPEC_SHA256: ${{ vars.IKS_NODEPORT_POLICY_SPEC_SHA256 }}
+      run: |
+        set -euo pipefail
+        if [[ -z "${IKS_NODEPORT_POLICY_NAME:-}" || -z "${IKS_NODEPORT_POLICY_SPEC_SHA256:-}" ]]; then
+          echo "[ERROR] NodePort guard policy name and approved spec SHA-256 are required"
+          exit 1
+        fi
+        if [[ ! "${IKS_NODEPORT_POLICY_SPEC_SHA256:-}" =~ ^[[:xdigit:]]{64}$ ]]; then
+          echo "[ERROR] NodePort guard policy SHA-256 must contain exactly 64 hexadecimal characters"
+          exit 1
+        fi
+        ibmcloud ks cluster config --cluster "$IKS_CLUSTER"
+        kubectl config current-context
+        policy_json="$(kubectl get globalnetworkpolicy "$IKS_NODEPORT_POLICY_NAME" -o json)"
+        if ! jq -e \
+          --arg name "$IKS_NODEPORT_POLICY_NAME" \
+          --argjson ranges "$IKS_ALLOWED_CIDRS_JSON" \
+          '
+            .kind == "GlobalNetworkPolicy"
+            and .metadata.name == $name
+            and .spec.preDNAT == true
+            and .spec.applyOnForward == true
+            and (.spec.order | type == "number")
+            and (.spec.selector | type == "string" and length > 0)
+            and .spec.types == ["Ingress"]
+            and (.spec.ingress | length == 2)
+            and (.spec.ingress[0] | .action == "Allow" and .source.nets == $ranges
+                 and (keys | sort) == ["action", "source"])
+            and (.spec.ingress[1] | .action == "Deny" and (keys == ["action"]))
+          ' <<< "$policy_json" > /dev/null; then
+          echo "[ERROR] NodePort guard is not the approved pre-DNAT allowlist-and-deny policy"
+          exit 1
+        fi
+        canonical_policy_spec="$(jq -cS '.spec' <<< "$policy_json")"
+        actual_policy_sha256="$(printf '%s' "$canonical_policy_spec" | sha256sum | cut -d ' ' -f 1)"
+        if [[ "$actual_policy_sha256" != "$IKS_NODEPORT_POLICY_SPEC_SHA256" ]]; then
+          echo "[ERROR] Live NodePort guard policy does not match the approved spec SHA-256"
+          exit 1
+        fi
+
+    # Build the Docker image
+    - name: Build with Docker
+      run: |
+        docker build -t "$REGISTRY_HOSTNAME"/"$ICR_NAMESPACE"/"$IMAGE_NAME":"$IMAGE_TAG" \
+          --build-arg GITHUB_SHA="${{ github.event.workflow_run.head_sha }}" \
+          --build-arg GITHUB_REF="$GITHUB_REF" .
+
+    - name: Smoke test image before publication
+      run: |
+        set -euo pipefail
+        image="$REGISTRY_HOSTNAME/$ICR_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG"
+        trap 'docker rm -f ibm-image-smoke >/dev/null 2>&1 || true' EXIT
+        docker run --detach --name ibm-image-smoke -p 127.0.0.1:5001:5001 "$image"
+        for attempt in 1 2 3 4 5 6 7 8 9 10; do
+          if curl --fail --silent --show-error --max-time 2 http://127.0.0.1:5001/health; then
+            exit 0
+          fi
+          sleep 1
+        done
+        docker logs ibm-image-smoke
+        exit 1
+
+    # Push the image to IBM Container Registry
+    - name: Push the image to ICR
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: |
+        set -euo pipefail
+        current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+        [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
+        docker push "$REGISTRY_HOSTNAME"/"$ICR_NAMESPACE"/"$IMAGE_NAME":"$IMAGE_TAG"
+
+    # Deploy the Docker image to the IKS cluster
+    - name: Deploy to IKS
+      env:
+        IKS_CLUSTER: ${{ vars.IKS_CLUSTER }}
+        IKS_ALLOWED_CIDRS_JSON: ${{ vars.IKS_ALLOWED_CIDRS_JSON }}
+        GH_TOKEN: ${{ github.token }}
+        CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      run: |
+        set -euo pipefail
+        if [[ -z "$IKS_CLUSTER" || "$IKS_CLUSTER" == example-* ]]; then
+          echo "IKS_CLUSTER repository variable is missing or is a placeholder"
+          exit 1
+        fi
+        if [[ -z "$IKS_ALLOWED_CIDRS_JSON" ]]; then
+          echo "IKS_ALLOWED_CIDRS_JSON repository variable is missing"
+          exit 1
+        fi
+        python -c '
+        import ipaddress, json, sys
+        def fail(reason):
+            sys.exit("[ERROR] IKS_ALLOWED_CIDRS_JSON " + reason)
+        try:
+            ranges = json.load(sys.stdin)
+        except json.JSONDecodeError:
+            fail("must be valid JSON")
+        if not isinstance(ranges, list) or not ranges:
+            fail("must be a non-empty list")
+        if not all(
+            isinstance(value, str)
+            and "/" in value
+            and value.rsplit("/", 1)[1].isascii()
+            and value.rsplit("/", 1)[1].isdecimal()
+            for value in ranges
+        ):
+            fail("must contain CIDR strings with decimal prefix lengths")
+        try:
+            networks = [ipaddress.ip_network(value, strict=True) for value in ranges]
+        except ValueError:
+            fail("must contain valid network CIDRs")
+        if not all(
+            str(network.prefixlen) == value.rsplit("/", 1)[1]
+            for network, value in zip(networks, ranges)
+        ):
+            fail("must use canonical prefix lengths")
+        if not all(
+            network.prefixlen > 0
+            for version in (4, 6)
+            for network in ipaddress.collapse_addresses(
+                network for network in networks if network.version == version
+            )
+        ):
+            fail("must not cover an entire IP address family")
+        ' <<< "$IKS_ALLOWED_CIDRS_JSON"
+        if ! ibmcloud ks cluster get --cluster "$IKS_CLUSTER" --output json \
+          | jq -s -e 'length == 1 and (.[0] | type == "object" and .provider == "classic")' > /dev/null; then
+          echo "[ERROR] Only verified Classic clusters support this load balancer configuration"
+          exit 1
+        fi
+        ibmcloud ks cluster config --cluster "$IKS_CLUSTER"
+        kubectl config current-context
+        jq -n \
+          --arg name "$DEPLOYMENT_NAME" \
+          --arg image "$REGISTRY_HOSTNAME/$ICR_NAMESPACE/$IMAGE_NAME:$IMAGE_TAG" \
+          '{
+            apiVersion: "apps/v1",
+            kind: "Deployment",
+            metadata: {name: $name},
+            spec: {
+              replicas: 1,
+              selector: {matchLabels: {app: $name}},
+              template: {
+                metadata: {labels: {app: $name}},
+                spec: {containers: [{
+                  name: $name,
+                  image: $image,
+                  ports: [{containerPort: 5001}],
+                  readinessProbe: {
+                    httpGet: {path: "/health", port: 5001},
+                    initialDelaySeconds: 1,
+                    periodSeconds: 5
+                  }
+                }]}
+              }
+            }
+          }' > deployment.json
+        current_sha="$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)"
+        [[ -n "$CI_HEAD_SHA" && "$CI_HEAD_SHA" == "$current_sha" ]]
+        kubectl create service loadbalancer "$DEPLOYMENT_NAME" --tcp=80:5001 --dry-run=client -o json \
+          | jq --argjson ranges "$IKS_ALLOWED_CIDRS_JSON" '.spec.loadBalancerSourceRanges = $ranges | .spec.externalTrafficPolicy = "Local"' \
+          > service.json
+        kubectl apply -f service.json
+        kubectl apply -f deployment.json
+        kubectl rollout status "deployment/$DEPLOYMENT_NAME" --timeout=120s
+        kubectl wait --for=jsonpath='{.status.loadBalancer.ingress}' \
+          "service/$DEPLOYMENT_NAME" --timeout=600s
+        kubectl get "service/$DEPLOYMENT_NAME" -o json \
+          | jq -e 'any(.status.loadBalancer.ingress[]?; ((.ip // "") != "" or (.hostname // "") != ""))' \
+          > /dev/null

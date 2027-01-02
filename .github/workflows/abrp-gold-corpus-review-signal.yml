@@ -1,0 +1,15 @@
+name: ABRP Gold Corpus Review Signal
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions: {}
+
+jobs:
+  signal:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Signal a review state change
+        shell: bash
+        run: echo "Review state changed; trusted governance workflow verifies current PR state."
