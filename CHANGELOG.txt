@@ -1,3 +1,7 @@
+2027-01-01 — CI coverage report path validation
+- Reject empty or malformed coverage reports, Windows drive-relative paths, and
+  parent-directory traversal before publishing the Python 3.11 coverage artifact.
+- Add regression coverage for unsafe paths and the configured source scope.
 2027-01-01 — Preserve validated H2 supply evidence in run archives
 - Archive the evidence-backed supply map, Layer 4/5 outputs, manifests and
   statistics before cross-run stability reporting.
@@ -526,6 +530,14 @@ Use this section for changes in progress that are not yet merged into the main b
   Summary Advances the semantic classifier identity version, excludes retained unclassified fragments from assignment contexts, scopes reviewed provider metrics by demand context, verifies decision digests before analysis and publication, and caches retained-field axis classification per observation. Decisions bound to prior classifier identities require explicit migration or re-review.
   Reason Closes six requested review findings concerning mixed candidate fragments, stale classifier approvals, context-specific provider evidence, immutable-decision integrity, repeated classification work, and filtered-out tampered decisions.
   Impact No retained empirical inputs, run archives, or hypothesis results are rewritten. Existing approvals for candidates reclassified under the new version must be explicitly migrated or reviewed again; the four canonical QMBD identities and display codes remain unchanged.
+
+- 2026-11-17 (fix: preserve CI coverage evidence and align agent task-start instructions)
+  Change type fix
+  Scope repository governance and GitHub Actions coverage evidence
+  Files affected .coveragerc .github/copilot-instructions.md .github/workflows/ci.yml AGENTS.md CHANGELOG.txt MANIFEST_SOURCES.csv docs/AGENT_WORKING_AGREEMENT.md tests/test_ci_workflow.py tests/test_governance_task_contract.py
+  Summary Aligns the attached-context review and initial edit scope across agent instructions. Validates Python 3.11 coverage XML source and class paths before upload and retains the report with the tested SHA, run ID and attempt in the artifact name.
+  Reason The Codecov uploader rejected the PR coverage report while the non-blocking step left the test job green.
+  Impact Coverage evidence is retained independently of the external upload. Scientific inputs, hypotheses and archives are unaffected.
 
 - 2026-11-13 (fix: explicit authorization for research-pipeline provider smoke)
   Change type fix

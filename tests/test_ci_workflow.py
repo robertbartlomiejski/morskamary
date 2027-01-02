@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import configparser
 import os
 import re
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any
 
@@ -69,6 +71,99 @@ def test_ci_static_quality_job_runs_module_based_flake8_and_mypy() -> None:
     assert "python -m flake8 src scripts tests run_full_analysis.py main.py" in WORKFLOW_TEXT
     assert 'python -m flake8 $(git ls-files "*.py")' not in WORKFLOW_TEXT
     assert "python -m mypy src scripts run_full_analysis.py main.py" in WORKFLOW_TEXT
+
+
+def test_ci_retains_coverage_xml_independently_of_codecov() -> None:
+    steps = CI_WORKFLOW["jobs"]["test-suite"]["steps"]
+    test_step = next(step for step in steps if step["name"] == "Run test suite")
+    assert "--cov-report=xml" in test_step["run"]
+    artifact = next(
+        step for step in steps if step.get("uses", "").startswith("actions/upload-artifact@")
+    )
+    validation = next(step for step in steps if step["name"] == "Validate coverage paths")
+    codecov = next(
+        step for step in steps if step.get("uses", "").startswith("codecov/codecov-action@")
+    )
+    assert steps.index(test_step) < steps.index(validation) < steps.index(artifact)
+    assert steps.index(artifact) < steps.index(codecov)
+    assert validation["if"] == "matrix.python-version == '3.11'"
+    assert artifact["if"] == "matrix.python-version == '3.11'"
+    assert artifact["with"]["path"] == "coverage.xml"
+    assert artifact["with"]["if-no-files-found"] == "error"
+    assert artifact["with"]["name"] == (
+        "coverage-python-3.11-${{ github.sha }}-"
+        "${{ github.run_id }}-${{ github.run_attempt }}"
+    )
+
+
+def test_coverage_config_scopes_relative_paths_to_source_and_scripts() -> None:
+    config = configparser.ConfigParser()
+    config.read(Path(__file__).resolve().parents[1] / ".coveragerc")
+
+    assert config.getboolean("run", "relative_files")
+    assert [
+        path.strip()
+        for path in config.get("run", "source").splitlines()
+        if path.strip()
+    ] == ["src", "scripts"]
+
+
+@pytest.mark.parametrize(
+    ("source", "filename", "expected"),
+    [
+        ("src", "module.py", 0),
+        ("", "src/module.py", 0),
+        ("src", None, 1),
+        ("src", "", 1),
+        ("/home/runner/work", "module.py", 1),
+        ("src", "/home/runner/work/module.py", 1),
+        (r"C:\runner\work", "module.py", 1),
+        ("src", r"C:\runner\work\module.py", 1),
+        ("C:src", "module.py", 1),
+        ("src", "C:src/module.py", 1),
+        (r"\\server\share", "module.py", 1),
+        ("src", r"\\server\share\module.py", 1),
+        ("../src", "module.py", 1),
+        ("src", "../module.py", 1),
+        (r"src\..\sources", "module.py", 1),
+        ("src", r"sources\..\module.py", 1),
+    ],
+)
+def test_ci_coverage_path_validation(
+    tmp_path: Path, source: str, filename: str | None, expected: int
+) -> None:
+    root = ET.Element("coverage")
+    ET.SubElement(ET.SubElement(root, "sources"), "source").text = source
+    if filename is None:
+        ET.SubElement(root, "class")
+    else:
+        ET.SubElement(root, "class", filename=filename)
+    ET.ElementTree(root).write(tmp_path / "coverage.xml", encoding="utf-8")
+    steps = CI_WORKFLOW["jobs"]["test-suite"]["steps"]
+    validation = next(step for step in steps if step["name"] == "Validate coverage paths")
+    completed = subprocess.run(
+        ["bash", "-e", "-c", validation["run"]], cwd=tmp_path, capture_output=True
+    )
+    assert completed.returncode == expected
+
+
+def test_ci_coverage_path_validation_rejects_empty_or_malformed_reports(
+    tmp_path: Path,
+) -> None:
+    steps = CI_WORKFLOW["jobs"]["test-suite"]["steps"]
+    validation = next(step for step in steps if step["name"] == "Validate coverage paths")
+
+    (tmp_path / "coverage.xml").write_text("<coverage />", encoding="utf-8")
+    empty_report = subprocess.run(
+        ["bash", "-e", "-c", validation["run"]], cwd=tmp_path, capture_output=True
+    )
+    assert empty_report.returncode != 0
+
+    (tmp_path / "coverage.xml").write_text("<coverage>", encoding="utf-8")
+    malformed_report = subprocess.run(
+        ["bash", "-e", "-c", validation["run"]], cwd=tmp_path, capture_output=True
+    )
+    assert malformed_report.returncode != 0
 
 
 def test_black_dependency_scopes_require_patched_version() -> None:

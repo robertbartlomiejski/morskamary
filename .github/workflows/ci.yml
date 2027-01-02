@@ -328,8 +328,53 @@ jobs:
 
       - name: Run test suite
         run: |
-          python -m pytest tests/ -v --cov=src --cov=scripts --cov-report=term-missing --cov-report=xml
+          python -m pytest tests/ -v --cov --cov-report=term-missing --cov-report=xml
 
+      - name: Validate coverage paths
+        if: matrix.python-version == '3.11'
+        run: |
+          python - <<'PY'
+          from pathlib import PurePosixPath, PureWindowsPath
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("coverage.xml").getroot()
+          sources = [
+              element.text.strip()
+              for element in root.findall(".//source")
+              if (element.text or "").strip()
+          ]
+          classes = [
+              element.get("filename", "").strip()
+              for element in root.findall(".//class")
+          ]
+          if not classes or any(not filename for filename in classes):
+              raise SystemExit(
+                  "[ERROR] Coverage XML has missing or empty class filenames"
+              )
+          for path in sources + classes:
+              posix_path = PurePosixPath(path)
+              windows_path = PureWindowsPath(path)
+              if (
+                  posix_path.is_absolute()
+                  or windows_path.is_absolute()
+                  or bool(windows_path.drive)
+                  or bool(windows_path.root)
+                  or ".." in posix_path.parts
+                  or ".." in windows_path.parts
+              ):
+                  raise SystemExit("[ERROR] Coverage XML contains an unsafe path")
+          print("[OK] Coverage XML paths are relative")
+          PY
+
+      - name: Retain coverage report in GitHub Actions
+        if: matrix.python-version == '3.11'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-python-3.11-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: coverage.xml
+          if-no-files-found: error
+
+      - name: Upload coverage to Codecov (optional)
       - name: Smoke test production Docker image
         if: matrix.python-version == '3.11'
         run: |
