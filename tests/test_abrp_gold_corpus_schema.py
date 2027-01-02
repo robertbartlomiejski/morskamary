@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import textwrap
 import urllib.parse
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from jsonschema import Draft202012Validator
 
 from scripts.validate_abrp_gold_corpus import validate_file, validate_payload
@@ -390,18 +392,21 @@ def test_governance_startup_recovery_is_bounded_and_scoped() -> None:
     text = (
         ROOT / ".github" / "workflows" / "abrp-gold-corpus-recovery.yml"
     ).read_text(encoding="utf-8")
-    assert 'workflows: ["ABRP Gold Corpus Governance"]' in text
-    assert "github.event.workflow_run.name == 'ABRP Gold Corpus Governance'" in text
-    assert (
+    workflow = yaml.safe_load(text)
+    events = workflow.get("on", workflow.get(True))
+    job = workflow["jobs"]["retry-runner-startup"]
+    assert events["workflow_run"]["workflows"] == ["ABRP Gold Corpus Governance"]
+    assert events["workflow_run"]["types"] == ["completed"]
+    assert re.sub(r"\s+", " ", job["if"]).strip() == (
+        "github.event.workflow_run.name == 'ABRP Gold Corpus Governance' && "
         "github.event.workflow_run.path == "
-        "'.github/workflows/abrp-gold-corpus-governance.yml'"
-    ) in text
-    assert (
-        "github.event.workflow_run.repository.full_name == github.repository"
-    ) in text
-    assert "github.event.workflow_run.conclusion == 'startup_failure'" in text
-    assert "github.event.workflow_run.run_attempt == 1" in text
-    assert "permissions:\n      actions: write" in text
+        "'.github/workflows/abrp-gold-corpus-governance.yml' && "
+        "github.event.workflow_run.repository.full_name == github.repository && "
+        "github.event.workflow_run.conclusion == 'startup_failure' && "
+        "github.event.workflow_run.run_attempt == 1"
+    )
+    assert job["permissions"] == {"actions": "write"}
+    assert workflow["permissions"] == {}
     assert "group: abrp-governance-recovery-${{ github.event.workflow_run.id }}" in text
     assert "cancel-in-progress: false" in text
     assert "actions/runs/${RUN_ID}/rerun" in text
