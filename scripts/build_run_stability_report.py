@@ -482,6 +482,9 @@ def load_run_snapshot(
             axis_distribution[axis] += 1
 
     constraint_payload = _normalise_query_constraints(constraints)
+    query_id_hash = _normalise(constraint_payload.get("query_id_hash"))
+    if not query_id_hash or query_id_hash == "unknown":
+        return None
     workflow = manifest.get("workflow")
     workflow_inputs = (
         workflow.get("inputs", {})
@@ -506,7 +509,7 @@ def load_run_snapshot(
         logical_pages=constraint_payload.get("logical_pages"),
         rows_per_page=constraint_payload.get("rows_per_page"),
         sort_strategy_contract=list(constraint_payload["sort_strategy_contract"]),
-        query_id_hash=str(constraint_payload["query_id_hash"]),
+        query_id_hash=query_id_hash,
     )
     timestamp = (
         reference.timestamp_utc
@@ -588,11 +591,17 @@ def build_run_stability_report(
         snapshot = load_run_snapshot(archive_root, reference)
         if snapshot is None:
             manifest = _load_manifest(run_dir) if run_dir.is_dir() else {}
-            reason = (
-                "static_recovery_run_excluded"
-                if run_dir.is_dir() and bool(manifest.get("is_static_recovery_mode"))
-                else "archived_run_directory_missing"
-            )
+            if run_dir.is_dir() and bool(manifest.get("is_static_recovery_mode")):
+                reason = "static_recovery_run_excluded"
+            elif run_dir.is_dir() and (
+                _normalise_query_constraints(
+                    _load_object(run_dir / CONSTRAINTS_REL)
+                ).get("query_id_hash")
+                == "unknown"
+            ):
+                reason = "query_identity_missing"
+            else:
+                reason = "archived_run_directory_missing"
             skipped.append(
                 {
                     "run_id": reference.run_id,
