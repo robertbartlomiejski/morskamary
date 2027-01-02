@@ -301,6 +301,16 @@ def test_ibm_workflow_fails_closed_without_verified_cli_toolchain() -> None:
     assert "ibmcloud plugin install" not in text
 
 
+def test_ibm_workflow_requires_source_ip_and_local_routing_evidence() -> None:
+    workflow = _load_workflows()["ibm"]
+    assert workflow["jobs"]["setup-build-publish-deploy"]["if"] is False
+    text = (WORKFLOWS_DIR / "ibm.yml").read_text(encoding="utf-8")
+    assert '.spec.externalTrafficPolicy = "Local"' in text
+    assert "preserves client source IPs end-to-end without SNAT" in text
+    assert "healthCheckNodePort" in text
+    assert '.provider == "classic"' in text
+
+
 def test_ibm_workflow_is_sha_bound_and_serialized() -> None:
     workflow = _load_workflows()["ibm"]
     trigger = workflow.get("on", workflow.get(True, {}))

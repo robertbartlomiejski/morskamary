@@ -2,14 +2,51 @@
 - Deepen the base branch first and fetch the head only if ancestry remains unresolved.
 - Cover published and unpublished heads while preserving fail-closed error handling.
 
+2027-01-01 — Preserve validated H2 supply evidence in run archives
+- Archive the evidence-backed supply map, Layer 4/5 outputs, manifests and
+  statistics before cross-run stability reporting.
+- Add producer-to-Layer-5 fixture coverage and archive checksum regressions.
+- Validation: focused H2/workflow/archive suite — 108 passed.
+
+2027-01-01 — Fail closed on unknown stability query universes
+- Exclude archived runs without query-ID identity from saturation comparisons.
+- Add regression coverage proving two unknown universes are not compared.
+
+2027-01-01
+Change type fix
+Scope IKS enablement and validation documentation
+Files affected README.md CHANGELOG.txt
+Summary Require verified installation of the IBM Cloud CLI and cr and ks plugins before enabling either job, and correct Compose and validation records.
+Reason Deployment must not rely on an uninstalled toolchain, and documented behavior and checks must match the available evidence.
+Impact Documentation only; Compose continues to generate the manifest and IKS deployment remains disabled.
+Quality checks Documentation and changelog validation are reported separately.
+
+2027-01-01
+Change type chore
+Scope container server disconnect regression tests
+Files affected tests/test_container_server.py CHANGELOG.txt
+Summary Make disconnect tests wait for the worker and assert no handle_error call.
+Reason Disconnect tests previously relied on a fixed sleep and did not verify worker error handling.
+Impact No production behavior changes; IKS deployment stays disabled.
+Quality checks At 52b6501, python -m pytest tests/test_container_server.py tests/test_ci_workflow.py tests/test_workflow_security.py tests/test_generate_manifest.py -q: 188 passed; exact earlier flake8 and mypy commands were not recorded. At 6c6fdbd, python -m flake8 tests/test_container_server.py tests/test_ci_workflow.py tests/test_workflow_security.py tests/test_generate_manifest.py: passed; python -m mypy tests/test_container_server.py tests/test_ci_workflow.py tests/test_workflow_security.py tests/test_generate_manifest.py: failed with 16 errors in 2 files, including missing PyYAML stubs.
+
+2027-01-01
+Change type fix
+Scope IKS deployment evidence
+Files affected README.md CHANGELOG.txt
+Summary Document the disabled deployment prerequisites and correct the NodePort impact statement.
+Reason Deployment evidence must distinguish load-balancer ingress from direct NodePort enforcement.
+Impact No production behavior changes; live Classic source-IP, local routing and NodePort enforcement remain unverified.
+Quality checks Documentation-only change; python scripts/changelog_guard.py --changed-file README.md --changed-file CHANGELOG.txt passed.
+
 2027-01-01
 Change type security
-Scope IBM Service source-IP preservation
-Files affected .github/workflows/ibm.yml scripts/container_server.py tests/test_container_server.py README.md CHANGELOG.txt
-Summary Set the LoadBalancer externalTrafficPolicy to Local and document source-IP evidence required for enablement.
-Reason Cluster traffic policy source-NATs clients, collapsing them under the per-peer connection limit.
-Impact Per-client limit (4) and global cap (32) unchanged; deployment and preflight remain disabled.
-Quality checks Targeted container-server and workflow-security tests plus flake8.
+Scope IKS Service source-IP preservation for per-peer connection limits
+Files affected .github/workflows/ibm.yml scripts/container_server.py tests/test_container_server.py tests/test_workflow_security.py CHANGELOG.txt
+Summary Render the LoadBalancer Service with externalTrafficPolicy Local and keep the four-connection per-peer cap under the 32-connection global cap.
+Reason Source-NATing load balancers would make unrelated clients share one peer address for the allowlist and per-peer cap; X-Forwarded-For is not trusted.
+Impact Deployment stays disabled until live IKS evidence verifies Classic NLB source-IP preservation and healthCheckNodePort local routing.
+Quality checks At 8e0fafc, python -m pytest tests/test_container_server.py tests/test_workflow_security.py -v: 141 passed, 1 skipped; python -m pytest tests/ -q: 3076 passed, 22 skipped, 69 subtests passed; python scripts/sync_audit.py: passed on the clean checkout. Live IBM IKS source-IP preservation and healthCheckNodePort/routing and live PostgreSQL checks were not run.
 
 2027-01-01
 Change type security
@@ -80,7 +117,7 @@ Scope IBM deployment and container test prerequisites
 Files affected .github/workflows/ibm.yml .github/workflows/ci.yml tests/test_container_server.py tests/test_workflow_security.py README.md
 Summary Queue deployments, allow an optional IBM resource group, require a provisioned load balancer, and isolate Docker and jq test prerequisites.
 Reason Deployment ordering and endpoint readiness must not silently fail, and local unit tests must not pull images or require jq unconditionally.
-Impact Compose integration remains required in a provisioned CI step; real IBM access, queue behavior, and ingress enforcement remain unverified.
+Impact Compose integration checks and tracked-manifest reproducibility remain separate CI concerns; real IBM access, queue behavior, and ingress enforcement remain unverified, and IKS deployment stays disabled.
 Quality checks Targeted workflow regressions and validation are reported separately.
 
 2026-12-25
@@ -125,7 +162,7 @@ Scope IBM deployment target validation and service availability
 Files affected .github/workflows/ibm.yml tests/test_container_server.py
 Summary Validate the cluster and source CIDRs before deployment setup, fix the service target to port 5001, add an HTTP readiness probe, and bound rollout duration.
 Reason Invalid targets must not publish images, external traffic must be restricted, and Kubernetes must not route traffic before health checks pass or hold deployment serialization indefinitely.
-Impact Deployment requires valid IKS_CLUSTER and IKS_ALLOWED_CIDRS_JSON repository variables; the service is exposed only to configured non-default CIDR ranges. Scientific data and outputs are unchanged.
+Impact Deployment requires valid IKS_CLUSTER and IKS_ALLOWED_CIDRS_JSON repository variables; configured CIDR ranges restrict load-balancer ingress, while enforcement against direct Classic worker NodePort access remains unverified. Scientific data and outputs are unchanged.
 Quality checks Targeted workflow regressions and repository validation are reported separately.
 
 2026-12-25
@@ -152,7 +189,7 @@ Scope IBM deployment review follow-up
 Files affected .github/workflows/ibm.yml scripts/container_server.py compose.yaml tests/test_container_server.py tests/test_workflow_security.py
 Summary Validate main before deployment concurrency and immediately before applying, use unique image tags, restore the Compose batch command, and handle idle connections and SIGTERM.
 Reason Prevent stale or failed CI runs interrupting deployment, ensure reruns update the workload, and preserve container availability and Compose behavior.
-Impact No scientific inputs or outputs change; hosted IBM deployment remains unverified.
+Impact No scientific inputs or outputs change; Compose runs manifest generation, while hosted IBM deployment remains unverified and disabled.
 Quality checks Targeted regression and repository checks are reported separately.
 
 2026-12-25
@@ -161,7 +198,7 @@ Scope IBM IKS deployment workflow and container service
 Files affected .github/workflows/ibm.yml Dockerfile .dockerignore compose.yaml scripts/container_server.py MANIFEST_SOURCES.csv tests/test_workflow_security.py tests/test_container_server.py
 Summary Gate IKS deployment on successful CI for the exact workflow-run SHA, recheck current main before publishing and deployment, serialize superseded deployments, limit the IBM API key to login, require a configured IKS cluster variable, serve a long-running container health endpoint, restrict the production image to runtime files, and preserve local manifest generation through Compose.
 Reason The initial workflow could publish independently of CI, expose production credentials to every step, deploy a placeholder cluster, race concurrent releases, and build a batch manifest process with no LoadBalancer listener. The production image does not need archived research outputs or repository secrets.
-Impact Deployment only proceeds after successful CI for main and uses the exact head SHA, superseded runs are cancelled, and the container remains available on port 5001. Compose runs manifest generation from the mounted source tree; production image builds include only the server. Real IKS deployment still requires maintainer-provided ICR namespace and cluster variables/secrets.
+Impact IKS deployment remains disabled pending required approvals and infrastructure evidence; any future deployment is gated on successful CI for the exact head SHA. Compose runs manifest generation from the mounted source tree; production image builds include only the server. Real IKS deployment still requires maintainer-provided ICR namespace and cluster variables/secrets.
 Provenance Copilot review findings for PR 329 and repository CI/Docker configuration.
 Quality checks Targeted workflow/container/Docker regressions and repository governance validation are reported for the published PR head.
 Reviewer Maintainer review and hosted IKS deployment validation remain required.
@@ -344,6 +381,17 @@ Reviewer Codex automated review; maintainer landing decision remains separate.
 - Add an auditable PR approval check for governed gold-corpus paths. Canonical main currently has no ruleset requiring this check, so branch-admin enforcement remains a separate repository-control step.
 - Couple the legacy QMBD gold-review axis group/code schema to eliminate contradictory accepted pairs.
 - No retained empirical outputs, archive, live-provider acquisition, or H1/H2/H3 result is changed.
+
+2026-12-29
+Change type fix
+Scope Review-thread resolution and PR-A regression coverage
+Files affected MANIFEST_SOURCES.csv scripts/audit_research_api_config.py src/scientific_sources/base.py tests/test_pr215_review_fixes.py
+Summary Resolve stale non-outdated review findings around provider health defaults and retained audit behavior with focused regressions.
+Reason PR #224 review requested traceable changelog evidence for the scripts, source, test, and manifest changes in its branch.
+Impact Keeps provider configuration diagnostics and review-fix regressions documented without changing retained empirical outputs or live acquisition behavior.
+Provenance Repository branch d70a764; PR #224 review findings and existing provider/audit contracts.
+Quality checks Targeted PR #224 review regressions; final suite outcomes are recorded with the PR validation.
+Reviewer Copilot review fix; maintainer approval remains separate.
 
 CHANGELOG.txt
 

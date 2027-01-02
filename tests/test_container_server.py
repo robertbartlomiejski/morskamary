@@ -756,15 +756,36 @@ def test_started_timer_is_inert_after_request_exception(
     assert not handler.connection.shutdown_called
 
 
+def _tracked_server() -> tuple[HealthServer, threading.Event, list[object]]:
+    worker_completed = threading.Event()
+    errors: list[object] = []
+
+    class TrackedServer(HealthServer):
+        def handle_error(self, request: object, client_address: object) -> None:
+            errors.append(client_address)
+            super().handle_error(request, client_address)
+
+        def process_request_thread(
+            self, request: socket.socket, client_address: tuple[str, int]
+        ) -> None:
+            try:
+                super().process_request_thread(request, client_address)
+            finally:
+                worker_completed.set()
+
+    return TrackedServer(("127.0.0.1", 0)), worker_completed, errors
+
+
 def test_disconnect_before_response_does_not_raise() -> None:
-    server = HealthServer(("127.0.0.1", 0))
+    server, worker_completed, errors = _tracked_server()
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
         client = socket.create_connection(server.server_address, timeout=2)
         client.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
         client.close()
-        time.sleep(0.1)
+        assert worker_completed.wait(timeout=2), "request worker did not finish"
+        assert errors == []
     finally:
         server.shutdown()
         thread.join(timeout=2)
@@ -772,14 +793,15 @@ def test_disconnect_before_response_does_not_raise() -> None:
 
 
 def test_inherited_post_error_does_not_raise_on_disconnect() -> None:
-    server = HealthServer(("127.0.0.1", 0))
+    server, worker_completed, errors = _tracked_server()
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
         client = socket.create_connection(server.server_address, timeout=2)
         client.sendall(b"POST /health HTTP/1.1\r\nHost: localhost\r\n\r\n")
         client.close()
-        time.sleep(0.1)
+        assert worker_completed.wait(timeout=2), "request worker did not finish"
+        assert errors == []
     finally:
         server.shutdown()
         thread.join(timeout=2)
@@ -995,6 +1017,42 @@ def test_sigterm_stops_service() -> None:
         if process.poll() is None:
             process.kill()
             process.wait()
+
+
+def test_default_per_client_limit_rejects_fifth_connection_and_reuses_slots() -> None:
+    assert HealthServer.per_client_connection_limit == 4
+    assert HealthServer.connection_limit == 32
+    server = HealthServer(("127.0.0.1", 0))
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    address = ("127.0.0.1", server.server_port)
+
+    def wait_for_slots(expected: int) -> None:
+        deadline = time.monotonic() + 5
+        while server._client_slots.get("127.0.0.1", 0) != expected:
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+
+    try:
+        idle = [socket.create_connection(address, timeout=2) for _ in range(4)]
+        try:
+            for conn in idle:
+                conn.sendall(b"GET /health HTTP/1.1\r\n")
+            wait_for_slots(4)
+            with socket.create_connection(address, timeout=2) as fifth:
+                fifth.settimeout(2)
+                assert fifth.recv(1) == b""
+        finally:
+            for conn in idle:
+                conn.close()
+        wait_for_slots(0)
+        with closing(HTTPConnection(*address, timeout=2)) as reused:
+            reused.request("GET", "/health")
+            assert reused.getresponse().status == 200
+    finally:
+        server.shutdown()
+        thread.join(timeout=2)
+        server.server_close()
 
 
 def test_compose_keeps_manifest_batch_command() -> None:
