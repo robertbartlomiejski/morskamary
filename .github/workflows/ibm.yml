@@ -105,8 +105,12 @@ jobs:
     name: Setup, Build, Publish, and Deploy
     needs: verify-main
     # Disabled until IBM supplies approved immutable CLI and plugin artifacts with verified hashes.
-    # Enablement also requires evidence that externalTrafficPolicy=Local preserves client source IPs
-    # and that the allocated healthCheckNodePort routes only to nodes with a ready local pod.
+    # Enablement additionally requires recorded live IKS evidence that:
+    #   1. the Classic NLB preserves client source IPs end-to-end without SNAT, so
+    #      loadBalancerSourceRanges and the per-peer connection cap see real clients;
+    #   2. externalTrafficPolicy: Local health checks (healthCheckNodePort) and routing
+    #      exclude nodes without ready pods, so traffic is not blackholed.
+    # VPC load balancers SNAT unless PROXY protocol is parsed, which the server does not do.
     if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
