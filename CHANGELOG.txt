@@ -71,6 +71,18 @@ Reason Conflict stages otherwise create duplicate rows when the Compose guard is
 Impact Existing manifests are preserved until conflicts are resolved and staged.
 Quality checks Linked-worktree regression and focused validation are reported separately.
 
+2026-12-30 — Live recurrence handoff clarification
+- Document missing prior-archive and fixed-timestamp inputs and strict novelty archival blocking.
+- Require a separately reviewed handoff and comparison path without bypassing publication gates.
+- Exercise the parsed strict novelty step with a failing evaluator to verify failure propagation.
+- Verify the novelty CLI forwards strict mode and fails the first zero-novelty run.
+- Check the full-live dispatch input set when validating recurrence guidance.
+
+2026-12-29 — Live-readiness review corrections
+- List the OpenAlex key and runtime-ledger DSN with the protected environment credentials.
+- Keep G2 frozen until hosted acceptance evidence validates the exact dispatched SHA.
+- Normalize runbook regression text before checking Markdown phrases.
+
 2026-12-29
 Change type fix
 Scope IBM deployment secret guidance and image smoke diagnostics
@@ -259,6 +271,16 @@ Reviewer Maintainer review and hosted IKS deployment validation remain required.
   manifest paths; include the analytical protocol in the release archive.
 - Document retained snapshot findings and remaining MOR-21 scope; no live acquisition,
   historical archive edits or H2/H3 computability promotion.
+
+2026-12-17
+Change type documentation
+Scope Live-enriched readiness and operator handoff
+Files affected docs/COPILOT_CLOUD_AGENT_SETUP.md tests/test_workflow_security.py CHANGELOG.txt
+Summary Replace stale full-live dispatch and publication instructions with the current G2 freeze, exact-commit acceptance evidence, per-run preflight review, and publication-variable guidance.
+Reason The prior runbook described obsolete workflow inputs and suggested live dispatch despite the unconditional G2 block.
+Impact No workflow, scientific logic, provider acquisition, external setting or authorization changes.
+Provenance .github/workflows/full-live-analysis.yml, docs/mor26_cross_runner_acceptance.md, docs/LIVE_REPLICATION_INFRASTRUCTURE.md and docs/MOR26_REVIEW_2026-12-10.md; pending MOR-26 acceptance work remains separate.
+Quality checks Offline runbook regression and prior-document negative control. No live services or credentials.
 
 2026-12-17
 Change type security

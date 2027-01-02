@@ -179,6 +179,14 @@ def test_gate_b_warn_on_zero_novelty() -> None:
     assert b["status"] == "warn"
 
 
+def test_gate_b_fails_first_zero_novelty_run_in_strict_mode() -> None:
+    m = _base_metrics(new_unique_doi_count=0, semantic_new_signal_count=0)
+    r = evaluate_gates(metrics=m, strict=True)
+    b = next(g for g in r["gates"] if g["gate_id"] == "B")
+    assert b["status"] == "fail"
+    assert r["overall_status"] == "fail"
+
+
 def test_gate_b_fail_after_two_consecutive_zero_runs() -> None:
     m = _base_metrics(new_unique_doi_count=0, semantic_new_signal_count=0)
     prev = {"new_unique_doi_count": 0, "semantic_new_signal_count": 0}
@@ -478,6 +486,43 @@ def test_cli_refreshes_canonical_checksum_for_novelty_report(tmp_path: Path) -> 
     assert entries["novelty_gate_report.json"] == hashlib.sha256(
         report_path.read_bytes()
     ).hexdigest()
+
+
+def test_cli_strict_gate_b_fails_first_zero_novelty_run(tmp_path: Path) -> None:
+    metrics_path = tmp_path / "metrics.json"
+    metrics_path.write_text(
+        json.dumps(_base_metrics(new_unique_doi_count=0, semantic_new_signal_count=0)),
+        encoding="utf-8",
+    )
+    run_root = tmp_path / "outputs"
+    log_path = run_root / "research_sources" / "query_execution_log.csv"
+    log_path.parent.mkdir(parents=True)
+    log_path.write_text(
+        "provider,execution_status,contributed_record_count,query_family\n"
+        "crossref,ok,10,ports\n"
+        "scopus,ok,10,energy\n",
+        encoding="utf-8",
+    )
+    report_path = tmp_path / "report.json"
+    args = [
+        "--metrics", str(metrics_path),
+        "--provider-health", str(tmp_path / "missing-provider-health.json"),
+        "--current-run", str(run_root),
+        "--output", str(report_path),
+    ]
+
+    assert main(args) == 0
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    gate_b = next(g for g in report["gates"] if g["gate_id"] == "B")
+    assert gate_b["status"] == "warn"
+    assert gate_b["detail"]["previous_zero_novelty"] is False
+    assert report["overall_status"] == "pass"
+
+    assert main([*args, "--strict"]) == 1
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert next(g for g in report["gates"] if g["gate_id"] == "B")["status"] == "fail"
+    assert report["overall_status"] == "fail"
+    assert all(g["status"] != "fail" for g in report["gates"] if g["gate_id"] != "B")
 
 
 def test_cli_gate_b_consecutive_zero_failure_exits_nonzero_without_strict(
