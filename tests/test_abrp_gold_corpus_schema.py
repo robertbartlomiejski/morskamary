@@ -413,6 +413,27 @@ def test_governance_startup_recovery_is_bounded_and_scoped() -> None:
     assert "actions/runs/${RUN_ID}/rerun" in text
 
 
+def _require_recovery_tools() -> None:
+    missing = [tool for tool in ("bash", "jq") if not shutil.which(tool)]
+    if missing:
+        message = f"Recovery eligibility tests require: {', '.join(missing)}"
+        if os.environ.get("CI", "").lower() == "true":
+            pytest.fail(message)
+        pytest.skip(message)
+
+
+@pytest.mark.parametrize("tool", ["bash", "jq"])
+@pytest.mark.parametrize("ci", [False, True])
+def test_recovery_tool_prerequisites(
+    monkeypatch: pytest.MonkeyPatch, tool: str, ci: bool
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: None if name == tool else "/tool")
+    monkeypatch.setenv("CI", "true" if ci else "false")
+    exception = pytest.fail.Exception if ci else pytest.skip.Exception
+    with pytest.raises(exception, match=tool):
+        _require_recovery_tools()
+
+
 @pytest.mark.parametrize(
     ("response", "expected_post"),
     [
@@ -428,8 +449,7 @@ def test_governance_startup_recovery_is_bounded_and_scoped() -> None:
 def test_governance_recovery_rechecks_current_run(
     tmp_path: Path, response: dict, expected_post: bool
 ) -> None:
-    if not shutil.which("jq"):
-        pytest.skip("jq is required to exercise recovery eligibility checks")
+    _require_recovery_tools()
     text = (
         ROOT / ".github" / "workflows" / "abrp-gold-corpus-recovery.yml"
     ).read_text(encoding="utf-8")
