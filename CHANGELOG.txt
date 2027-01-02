@@ -1,3 +1,7 @@
+2027-01-01 — CHANGELOG guard shallow recovery
+- Deepen the base branch first and fetch the head only if ancestry remains unresolved.
+- Cover published and unpublished heads while preserving fail-closed error handling.
+
 2027-01-01 — Preserve validated H2 supply evidence in run archives
 - Archive the evidence-backed supply map, Layer 4/5 outputs, manifests and
   statistics before cross-run stability reporting.
@@ -779,12 +783,15 @@ Use this section for changes in progress that are not yet merged into the main b
 - 2026-09-03 (fix: make PR changelog guard resilient to shallow merge-base gaps)
   Change type fix update
   Scope governance scripts tests workflows
-  Files affected .github/workflows/ci.yml scripts/changelog_guard.py tests/test_changelog_guard.py CHANGELOG.txt
-  Summary Hardens the CI PR changelog-enforcement step by replacing the depth=1 base fetch with an unshallow-plus-full-base fetch, then updates changelog_guard.py to resolve git merge-base first and diff from merge-base..HEAD. If merge-base is genuinely unavailable, the guard now falls back to origin/base..HEAD instead of failing immediately, preserving enforcement behavior for tracked artifacts while avoiding brittle no-merge-base crashes.
-  Reason CI job 93232500739 in workflow run 31308188848 failed with RuntimeError fatal: origin/main...HEAD: no merge base due to shallow/incomplete ancestry in PR validation.
-  Impact PR changelog governance remains active, but no longer fails on merge-base lookup edge cases caused by shallow history.
+  Files affected .github/workflows/ci.yml scripts/changelog_guard.py tests/test_changelog_guard.py config/mor26_route_dispositions.json tests/test_mor26_security_contract.py CHANGELOG.txt
+  Summary Keeps the existing base-ref invocation, and retries a bounded 200-commit deepen fetch for shallow-history merge-base failures. Recovery fetches the resolved PR head commit alongside an explicit base-branch refspec that refreshes origin/base even in single-branch checkouts. The guard requires a resolved merge base and fails closed on fetch, ancestry or diff errors instead of using an endpoint diff.
+  Reason PR validation can still encounter shallow or incomplete ancestry topologies where merge-base is unavailable even after the workflow fetches the base branch, causing brittle guard failures unrelated to actual CHANGELOG policy.
+  Impact A base-only CHANGELOG change cannot satisfy the PR rule. Unresolved ancestry, including unrelated histories, requires fetching sufficient history or correcting the refs before rerunning the guard.
+  Route audit Records the reviewed guard source identity and SCM-network classification for its bounded origin fetch; a negative regression verifies changed reviewed sources remain rejected.
+  Recovery tests Local-remote shallow single-branch fixtures cover feature and merge tips with missing or stale base tracking refs, verify recovery leaves HEAD unchanged, and reject a PR without its own changelog update.
+  Recovery validation python -m pytest tests/test_changelog_guard.py tests/test_mor26_security_contract.py -q (162 passed); python -m pytest tests/ -v (2974 passed, 21 skipped); python -m flake8 src scripts tests run_full_analysis.py main.py (passed); python -m mypy src scripts run_full_analysis.py main.py (passed); python scripts/validate_generated_outputs.py (passed, one informational fallback-directory warning); python scripts/validate_run_archive_integrity.py --archive-root outputs/run_archive --require-present (passed, 3 runs). No live-provider acquisition was run.
   Provenance CI failure logs for workflow run 31308188848 / job 93232500739 and scripts/changelog_guard.py call path.
-  Quality checks python -m pytest tests/test_changelog_guard.py -v (passed).
+  Quality checks Follow-up: python -m flake8 src scripts tests run_full_analysis.py main.py (passed); python -m mypy src scripts run_full_analysis.py main.py (passed); python -m pytest tests/ -v (1894 passed); python scripts/validate_generated_outputs.py (passed, one informational fallback-directory warning); python scripts/validate_run_archive_integrity.py --archive-root outputs/run_archive --require-present (passed, 3 runs); python scripts/changelog_guard.py --changed-file scripts/changelog_guard.py --changed-file CHANGELOG.txt (passed). Earlier workflow compatibility checks: python -m pytest tests/test_changelog_guard.py tests/test_ci_workflow.py -v (37 passed); python -m flake8 scripts/changelog_guard.py tests/test_changelog_guard.py tests/test_ci_workflow.py (passed); python -m mypy scripts/changelog_guard.py (passed).
 
 - 2026-08-09 (add: fail-closed research-question registry and accountability contract)
   Change type add update

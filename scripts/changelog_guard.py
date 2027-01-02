@@ -93,23 +93,67 @@ def diff_changed_files(
             text=True,
         )
 
-    merge_base_completed = _run_git(["git", "merge-base", f"origin/{base_ref}", head_ref])
-    if merge_base_completed.returncode == 0:
-        merge_base = merge_base_completed.stdout.strip()
-        if not merge_base:
-            raise RuntimeError("git merge-base returned an empty commit")
-        completed = _run_git(["git", "diff", "--name-only", f"{merge_base}..{head_ref}"])
-        if completed.returncode != 0:
-            stderr = completed.stderr.strip() or "git diff failed"
-            raise RuntimeError(stderr)
-    else:
-        stderr = merge_base_completed.stderr.strip() or "git merge-base failed"
-        if "no merge base" not in stderr.lower():
-            raise RuntimeError(stderr)
-        completed = _run_git(["git", "diff", "--name-only", f"origin/{base_ref}..{head_ref}"])
-        if completed.returncode != 0:
-            fallback_stderr = completed.stderr.strip() or "git diff failed"
-            raise RuntimeError(fallback_stderr)
+    def _git_stderr(completed: subprocess.CompletedProcess[str], fallback: str) -> str:
+        return completed.stderr.strip() or fallback
+
+    def _run_name_only_diff(diff_base: str) -> subprocess.CompletedProcess[str]:
+        return _run_git(["git", "diff", "--name-only", f"{diff_base}..{head_ref}"])
+
+    origin_base_ref = f"origin/{base_ref}"
+    merge_base_completed = _run_git(["git", "merge-base", origin_base_ref, head_ref])
+    if merge_base_completed.returncode != 0:
+        shallow_check = _run_git(["git", "rev-parse", "--is-shallow-repository"])
+        if shallow_check.returncode != 0 or shallow_check.stdout.strip() not in ("true", "false"):
+            raise RuntimeError(
+                "git rev-parse --is-shallow-repository failed: "
+                f"{_git_stderr(shallow_check, 'invalid shallow repository status')}"
+            )
+        if shallow_check.stdout.strip() == "true":
+            # Bound recovery to 200 commits so a shallow clone can deepen without unshallowing.
+            base_refspec = f"+refs/heads/{base_ref}:refs/remotes/origin/{base_ref}"
+            deepen_completed = _run_git(
+                ["git", "fetch", "--no-tags", "--deepen=200", "origin", base_refspec]
+            )
+            if deepen_completed.returncode != 0:
+                raise RuntimeError(
+                    f"git fetch --no-tags --deepen=200 origin {base_refspec} failed: "
+                    f"{_git_stderr(deepen_completed, 'git fetch failed')}"
+                )
+            merge_base_completed = _run_git(["git", "merge-base", origin_base_ref, head_ref])
+            if merge_base_completed.returncode == 1:
+                head_completed = _run_git(["git", "rev-parse", "--verify", f"{head_ref}^{{commit}}"])
+                head_oid = head_completed.stdout.strip()
+                if head_completed.returncode != 0 or not head_oid:
+                    raise RuntimeError(
+                        f"git rev-parse --verify {head_ref}^{{commit}} failed: "
+                        f"{_git_stderr(head_completed, 'empty head commit')}"
+                    )
+                deepen_completed = _run_git(
+                    ["git", "fetch", "--no-tags", "--deepen=200", "origin", head_oid]
+                )
+                if deepen_completed.returncode != 0:
+                    raise RuntimeError(
+                        f"git fetch --no-tags --deepen=200 origin {head_oid} failed: "
+                        f"{_git_stderr(deepen_completed, 'git fetch failed')}"
+                    )
+                merge_base_completed = _run_git(["git", "merge-base", origin_base_ref, head_ref])
+        # An endpoint diff cannot distinguish base-only changes from PR changes.
+        if merge_base_completed.returncode != 0:
+            raise RuntimeError(
+                f"git merge-base {origin_base_ref} {head_ref} failed: "
+                f"{_git_stderr(merge_base_completed, 'no common ancestor found; fetch more history')}"
+            )
+    merge_base = merge_base_completed.stdout.strip()
+    if not merge_base:
+        raise RuntimeError(
+            f"git merge-base {origin_base_ref} {head_ref} returned an empty commit"
+        )
+    completed = _run_name_only_diff(merge_base)
+    if completed.returncode != 0:
+        stderr = _git_stderr(completed, "git diff failed")
+        raise RuntimeError(
+            f"git diff --name-only {merge_base}..{head_ref} failed: {stderr}"
+        )
     return tuple(
         normalized
         for line in completed.stdout.splitlines()
