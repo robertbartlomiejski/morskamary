@@ -416,6 +416,8 @@ def test_governance_startup_recovery_is_bounded_and_scoped() -> None:
     ("response", "expected_post"),
     [
         ({"status": "completed", "conclusion": "startup_failure", "run_attempt": 1}, True),
+        ({"status": "completed", "conclusion": "failure", "run_attempt": 1}, False),
+        ({"status": "in_progress", "conclusion": "startup_failure", "run_attempt": 1}, False),
         ({"status": "completed", "conclusion": "failure", "run_attempt": 2}, False),
         ({"status": "in_progress", "conclusion": None, "run_attempt": 2}, False),
         ({"status": "completed", "conclusion": "startup_failure", "run_attempt": 2}, False),
