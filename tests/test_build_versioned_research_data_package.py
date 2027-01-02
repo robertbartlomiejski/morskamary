@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
 
+import pytest
+
+from src.scientific_sources.schema_v2_identity import make_decision_content_hash
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "build_versioned_research_data_package.py"
 SCHEMA_V2_ENTITY_NAMES = (
@@ -33,6 +37,24 @@ def _load_module():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)  # type: ignore[union-attr]
     return module
+
+
+def _rehash_decision(decision: dict[str, Any]) -> None:
+    decision["decision_content_sha256"] = make_decision_content_hash(
+        validation_decision_id=str(decision.get("validation_decision_id") or ""),
+        decision_status=str(decision.get("decision_status") or ""),
+        target_candidate_id=str(decision.get("target_candidate_id") or ""),
+        canonical_label=str(decision.get("canonical_label") or ""),
+        reviewer_identifier=str(decision.get("reviewer") or ""),
+        decision_rationale=str(decision.get("decision_reason") or ""),
+        decision_at_utc=str(decision.get("decision_at_utc") or ""),
+        evidence_ids=str(decision.get("evidence_ids") or ""),
+        fragment_ids=str(decision.get("fragment_ids") or ""),
+        source_provenance_ids=str(decision.get("source_provenance_ids") or ""),
+        superseded_validation_decision_id=str(
+            decision.get("superseded_validation_decision_id") or ""
+        ),
+    )
 
 
 def test_schema_v2_enums_generate_variable_and_value_labels() -> None:
@@ -95,20 +117,38 @@ def _seed_minimal_outputs(repo_root: Path) -> None:
     cumulative_database = out / "cumulative_database"
     cumulative_database.mkdir(parents=True, exist_ok=True)
     (cumulative_database / "evidence_records.csv").write_text(
-        "evidence_id,canonical_doi,canonical_title,first_seen_run_id,latest_seen_run_id,providers_seen,record_novelty_status\n"
-        "E-0001,10.1000/demo,Demo title,123-1,123-1,crossref,new_record\n",
+        "evidence_id,canonical_doi,canonical_title,first_seen_run_id,"
+        "latest_seen_run_id,providers_seen,record_novelty_status,"
+        "first_seen_at_utc,latest_seen_at_utc,record_recurrence_count\n"
+        "rec_001,10.1000/demo,Demo title,run-001,run-001,crossref,new_record,"
+        "2026-07-07T00:00:00+00:00,2026-07-07T00:00:00+00:00,1\n",
         encoding="utf-8",
     )
     (cumulative_database / "evidence_records.jsonl").write_text(
         json.dumps(
             {
-                "evidence_id": "E-0001",
+                "evidence_id": "rec_001",
                 "canonical_doi": "10.1000/demo",
                 "canonical_title": "Demo title",
-                "first_seen_run_id": "123-1",
-                "latest_seen_run_id": "123-1",
+                "first_seen_run_id": "run-001",
+                "latest_seen_run_id": "run-001",
+                "first_seen_at_utc": "2026-07-07T00:00:00+00:00",
+                "latest_seen_at_utc": "2026-07-07T00:00:00+00:00",
+                "record_recurrence_count": 1,
                 "providers_seen": "crossref",
                 "record_novelty_status": "new_record",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    (cumulative_database / "evidence_observations.jsonl").write_text(
+        json.dumps(
+            {
+                "evidence_id": "rec_001",
+                "run_id": "run-001",
+                "observed_at_utc": "2026-07-07T00:00:00+00:00",
             }
         )
         + "\n",
@@ -432,6 +472,7 @@ def _append_shared_canonical_candidate(repo_root: Path, module: Any) -> None:
             "source_provenance_ids": second_fragment["source_provenance_id"],
         }
     )
+    _rehash_decision(second_decision)
     second_assignment = dict(assignments[0])
     second_assignment.update(
         {
@@ -1357,16 +1398,18 @@ def test_build_versioned_package_restores_previous_directory_after_failed_rebuil
     decisions[0]["decision_at_utc"] = "2026-07-07T25:00:00+00:00"
     _write_schema_v2_entity_rows(repo_root, "validation_decisions", decisions)
 
+    zip_path = output_dir / "morskamary_cumulative_evidence_v0.3.2.zip"
+    assert zip_path.exists()
+
     exit_code, stdout = _run_package(module, repo_root, output_dir, "v0.3.2")
     assert exit_code == 1
-    # The previous good package must be restored to its original path so the
-    # caller is not left without any usable artifact.
-    assert package_dir.exists(), (
-        "Previous good package was not restored after failed rebuild"
+    assert not package_dir.exists(), (
+        "Failed rebuild must not leave a previous publishable package directory"
     )
-    assert not (output_dir / "morskamary_cumulative_evidence_v0.3.2.stale").exists(), (
-        "Stale quarantine directory must not persist after restoring the previous package"
+    assert not zip_path.exists(), (
+        "Failed rebuild must not leave a previous publishable ZIP"
     )
+    assert not (output_dir / "morskamary_cumulative_evidence_v0.3.2.stale").exists()
 
 
 def test_build_versioned_package_bootstrap_creates_empty_manual_sources(
@@ -1501,3 +1544,142 @@ def test_build_versioned_package_manifest_uses_source_and_package_commit_sha(
     citation = (package_dir / "CITATION_APA.txt").read_text(encoding="utf-8")
     assert "source_abc123" in citation
     assert "Source commit" in citation
+
+
+def test_preflight_requires_supporting_evidence_record_projections(
+    tmp_path: Path,
+) -> None:
+    module = _load_module()
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir(parents=True)
+    _copy_required_schemas(repo_root)
+    _seed_minimal_outputs(repo_root)
+    (repo_root / "outputs/cumulative_database/evidence_records.jsonl").unlink()
+
+    output_dir = tmp_path / "release_out"
+    exit_code = module.main(
+        [
+            "--repo-root",
+            str(repo_root),
+            "--output-dir",
+            str(output_dir),
+            "--version-tag",
+            "v-support-required",
+            "--include-xlsx",
+            "false",
+            "--include-sav",
+            "false",
+        ]
+    )
+
+    assert exit_code == 1
+    assert not (
+        output_dir / "morskamary_cumulative_evidence_v-support-required"
+    ).exists()
+    assert not (
+        output_dir / "morskamary_cumulative_evidence_v-support-required.zip"
+    ).exists()
+
+
+@pytest.mark.parametrize(
+    "corruption",
+    [
+        "missing", "malformed", "empty", "empty_object", "unknown_evidence",
+        "missing_run", "invalid_time", "wrong_endpoint", "duplicate_observation",
+    ],
+)
+def test_preflight_requires_parseable_observation_timeline(
+    tmp_path: Path, corruption: str
+) -> None:
+    module = _load_module()
+    repo_root = tmp_path / "repo"
+    repo_root.mkdir(parents=True)
+    _copy_required_schemas(repo_root)
+    _seed_minimal_outputs(repo_root)
+    timeline = repo_root / "outputs/cumulative_database/evidence_observations.jsonl"
+    if corruption == "missing":
+        timeline.unlink()
+    elif corruption == "malformed":
+        timeline.write_text("{not json\n", encoding="utf-8")
+    elif corruption == "empty":
+        timeline.write_text("", encoding="utf-8")
+    elif corruption == "empty_object":
+        timeline.write_text("{}\n", encoding="utf-8")
+    else:
+        observation = json.loads(timeline.read_text(encoding="utf-8"))
+        if corruption == "unknown_evidence":
+            observation["evidence_id"] = "not-retained"
+        elif corruption == "missing_run":
+            del observation["run_id"]
+        elif corruption == "invalid_time":
+            observation["observed_at_utc"] = "not-a-timestamp"
+        elif corruption == "wrong_endpoint":
+            observation["observed_at_utc"] = "2026-07-02T00:00:00+00:00"
+        payload = json.dumps(observation) + "\n"
+        if corruption == "duplicate_observation":
+            payload += payload
+        timeline.write_text(payload, encoding="utf-8")
+
+    output_dir = tmp_path / "release_out"
+    exit_code = module.main(
+        [
+            "--repo-root",
+            str(repo_root),
+            "--output-dir",
+            str(output_dir),
+            "--version-tag",
+            "v-timeline-required",
+            "--source-commit-sha",
+            "fixture-source-commit",
+            "--include-xlsx",
+            "false",
+            "--include-sav",
+            "false",
+        ]
+    )
+
+    assert exit_code == 1
+    assert not (
+        output_dir / "morskamary_cumulative_evidence_v-timeline-required.zip"
+    ).exists()
+
+
+def test_empty_observation_timeline_requires_empty_evidence(tmp_path: Path) -> None:
+    module = _load_module()
+    timeline = tmp_path / "evidence_observations.jsonl"
+    timeline.write_text("", encoding="utf-8")
+    assert module._validate_observation_timeline(
+        timeline, evidence_records=[], reviewed_fragments=[]
+    ) == []
+
+
+def test_package_rejects_reviewed_fragment_outside_observation_history(
+    tmp_path: Path,
+) -> None:
+    module = _load_module()
+    timeline = tmp_path / "evidence_observations.jsonl"
+    timeline.write_text(
+        json.dumps({
+            "evidence_id": "rec_001", "run_id": "run-001",
+            "observed_at_utc": "2026-07-07T00:00:00+00:00",
+        }) + "\n", encoding="utf-8",
+    )
+    evidence = {
+        "evidence_id": "rec_001", "first_seen_run_id": "run-001",
+        "latest_seen_run_id": "run-001", "record_recurrence_count": 1,
+        "first_seen_at_utc": "2026-07-07T00:00:00+00:00",
+        "latest_seen_at_utc": "2026-07-07T00:00:00+00:00",
+    }
+    fragment = {
+        "fragment_id": "fragment:fixture", "evidence_id": "rec_001",
+        "run_id": "run-not-observed",
+        "source_retrieved_at_utc": "2026-07-07T00:00:00+00:00",
+    }
+    errors = module._validate_observation_timeline(
+        timeline, evidence_records=[evidence], reviewed_fragments=[fragment]
+    )
+    assert any("fragment is absent" in error for error in errors)
+    fragment["run_id"] = "run-001"
+    assert module._validate_observation_timeline(
+        timeline, evidence_records=[evidence], reviewed_fragments=[fragment]
+    ) == []

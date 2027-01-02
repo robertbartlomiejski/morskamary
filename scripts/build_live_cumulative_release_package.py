@@ -52,12 +52,29 @@ if str(_REPO_ROOT) not in sys.path:
 from jsonschema import Draft202012Validator  # noqa: E402
 from pypdf import PdfReader  # noqa: E402
 
+from src.scientific_sources.cumulative_scientific_database import (  # noqa: E402
+    EVIDENCE_OBSERVATIONS_JSONL,
+)
+from src.scientific_sources.derived_competence_analysis import (  # noqa: E402
+    DerivedAnalysisError,
+    validate_retained_observation_timeline,
+)
+from src.scientific_sources.publication_tables import (  # noqa: E402
+    FILES as PUBLICATION_FILES,
+    add_publication_sqlite,
+    validate_publication_sqlite,
+    build_publication_tables,
+    publication_artifacts,
+    resolve_publication_protocol,
+    validate_publication_outputs,
+)
 from src.scientific_sources.publication_readiness import (  # noqa: E402
     aggregate_readiness,
     current_run_identity,
     derive_claim_boundary,
 )
 from src.scientific_sources.schema_v2_identity import (  # noqa: E402
+    decision_content_hash_matches as _decision_content_hash_matches_v2,
     make_assignment_id as _make_assignment_id_v2,
     make_candidate_id as _make_candidate_id_v2,
     make_canonical_competence_id as _make_canonical_competence_id_v2,
@@ -975,6 +992,11 @@ def _validate_schema_v2_foreign_keys(
         superseded_id = _identifier(
             decision.get("superseded_validation_decision_id")
         )
+        if not _decision_content_hash_matches_v2(decision):
+            errors.append(
+                "schema_v2_lineage_mismatch:"
+                f"{file_name}:L{line_number}:decision_content_sha256"
+            )
         if not superseded_id:
             continue
         if superseded_id == decision_id:
@@ -2189,7 +2211,9 @@ def _report_has_required_sections(path: Path) -> List[str]:
     return [token for token in required_tokens if token not in text]
 
 
-def _build_sqlite_from_csvs(csv_dir: Path) -> Tuple[Optional[bytes], Dict[str, str]]:
+def _build_sqlite_from_csvs(
+    csv_dir: Path, publication_model: Optional[Dict[str, Any]] = None,
+) -> Tuple[Optional[bytes], Dict[str, str]]:
     """Materialize the CSV bundle into a portable SQLite database.
 
     Returns ``(sqlite_bytes, status_dict)``. ``sqlite_bytes`` is ``None`` if
@@ -2219,6 +2243,10 @@ def _build_sqlite_from_csvs(csv_dir: Path) -> Tuple[Optional[bytes], Dict[str, s
                     padded = row + [""] * (len(headers) - len(row))
                     cursor.execute(insert, padded[: len(headers)])
         conn.commit()
+        if publication_model is not None:
+            add_publication_sqlite(conn, publication_model)
+            validate_publication_sqlite(publication_model, conn)
+            conn.commit()
         try:
             data = conn.serialize()  # type: ignore[attr-defined]
         except AttributeError:
@@ -2286,6 +2314,7 @@ def _citation_text(version_tag: str, generated_at: str) -> str:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
+    """Validate retained inputs and assemble the deterministic release package."""
     _doc_description = next(
         (line.strip() for line in (__doc__ or "").splitlines() if line.strip()),
         "",
@@ -2369,6 +2398,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     required_paths = [
         *(database_dir / name for name in CSV_FILES),
         *(database_dir / name for name in JSONL_FILES),
+        database_dir / EVIDENCE_OBSERVATIONS_JSONL,
         *(database_dir / name for name in DATABASE_METADATA_FILES),
         database_dir / "VARIABLE_LABELS.csv",
         database_dir / "VALUE_LABELS.csv",
@@ -2568,6 +2598,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 expected_checksum_refs = set(
                     list(CSV_FILES)
                     + list(JSONL_FILES)
+                    + [EVIDENCE_OBSERVATIONS_JSONL]
                     + [
                         n for n in DATABASE_METADATA_FILES
                         if not n.endswith(".sha256")
@@ -2692,6 +2723,30 @@ def main(argv: Optional[List[str]] = None) -> int:
         jsonl_rows[name] = rows
         jsonl_line_numbers[name] = line_numbers
         missing_required.extend(errors)
+    # Apply the same retained-history contract as Layer 4 before publication.
+    observation_rows, _, observation_errors = _load_jsonl_rows(
+        database_dir / EVIDENCE_OBSERVATIONS_JSONL
+    )
+    missing_required.extend(observation_errors)
+    if not observation_errors:
+        reviewed_fragment_ids = {
+            fragment_id
+            for decision in jsonl_rows.get("validation_decisions.jsonl", [])
+            for fragment_id in str(decision.get("fragment_ids") or "").split("|")
+            if fragment_id
+        }
+        try:
+            validate_retained_observation_timeline(
+                evidence_records=jsonl_rows.get("evidence_records.jsonl", []),
+                evidence_observations=observation_rows,
+                reviewed_fragments=[
+                    fragment
+                    for fragment in jsonl_rows.get("evidence_fragments.jsonl", [])
+                    if fragment.get("fragment_id") in reviewed_fragment_ids
+                ],
+            )
+        except DerivedAnalysisError as exc:
+            missing_required.append(f"invalid_observation_timeline:{exc}")
 
     missing_required.extend(
         _validate_schema_v2_json_schema(
@@ -2884,8 +2939,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         if blob is not None:
             entries.append((f"data/csv/{name}", blob))
 
-    # JSONL
-    for name in JSONL_FILES:
+    # JSONL, including the observation timeline when the source bundle has one.
+    for name in (*JSONL_FILES, EVIDENCE_OBSERVATIONS_JSONL):
         blob = _read_bytes_if_exists(database_dir / name)
         if blob is not None:
             entries.append((f"data/jsonl/{name}", blob))
@@ -2936,8 +2991,29 @@ def main(argv: Optional[List[str]] = None) -> int:
         if blob is not None:
             entries.append((name, blob))
 
-    # SQLite
-    sqlite_bytes, sqlite_status = _build_sqlite_from_csvs(database_dir)
+    # Recompute descriptive projections from the same retained inputs. Reject
+    # stale report-side projections when a new report generated them.
+    try:
+        analytical_protocol = resolve_publication_protocol(database_dir, protocol_path)
+        publication_model = build_publication_tables(database_dir, analytical_protocol)
+        report_has_tables = 'id="publication-tables-v1"' in (
+            reports_dir / "morskamary_statistical_report.html"
+        ).read_text(encoding="utf-8")
+        if report_has_tables or any((reports_dir / name).is_file() for name in PUBLICATION_FILES):
+            validate_publication_outputs(publication_model, reports_dir)
+    except (ValueError, OSError, UnicodeDecodeError) as exc:
+        print(f"error: publication table validation failed; release ZIP was not created: {exc}", file=sys.stderr)
+        return 1
+    entries.append(("statistics/publication/live_query_protocol.yml", analytical_protocol.read_bytes()))
+    for name, data in publication_artifacts(publication_model).items():
+        entries.append((f"statistics/publication/{name}", data))
+
+    # SQLite preserves legacy tables and adds governed analytical projections.
+    sqlite_bytes, sqlite_status = _build_sqlite_from_csvs(database_dir, publication_model)
+    if sqlite_bytes is None:
+        print("error: analytical SQLite failed; release ZIP was not created: "
+              + sqlite_status.get("sqlite_skip_reason", "unknown"), file=sys.stderr)
+        return 1
     if sqlite_bytes is not None:
         entries.append(("data/sqlite/morskamary_live_cumulative.sqlite", sqlite_bytes))
 

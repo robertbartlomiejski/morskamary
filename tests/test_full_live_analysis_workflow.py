@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+import argparse
+import os
 import re
+import subprocess
 from pathlib import Path
+
+import yaml
+
+from scripts.live_preflight_manifest import create_manifest
 
 WORKFLOW = Path(".github/workflows/full-live-analysis.yml")
 
@@ -38,11 +45,14 @@ def test_curated_release_upload_includes_publication_readiness() -> None:
 
 def test_full_live_is_manual_and_defaults_to_no_provider_calls() -> None:
     text = _text()
-    assert "workflow_dispatch:" in text
+    workflow = yaml.safe_load(text)
+    assert "workflow_dispatch" in workflow[True]
     assert "schedule:" not in text
     assert "default: hardening_dry_run" in text
     assert "if: inputs.execution_mode == 'hardening_dry_run'" in text
-    assert "if: inputs.execution_mode != 'hardening_dry_run'" in text
+    assert "github.ref == 'refs/heads/main'" in workflow["jobs"]["live-preflight"]["if"]
+    assert "github.ref == 'refs/heads/main'" in workflow["jobs"]["live-analysis"]["if"]
+    assert workflow["jobs"]["live-analysis"]["needs"] == "live-preflight"
 
 
 def test_live_calls_require_exact_authorization_and_protected_environment() -> None:
@@ -84,13 +94,84 @@ def test_workflow_uses_explicit_page_contract_and_budget() -> None:
 
 
 def test_acquisition_plan_is_validated_before_provider_calls() -> None:
-    text = _text()
-    projection = text.index("Project and validate authoritative live query protocol")
-    plan = text.index("Validate and materialize acquisition plan")
-    health = text.index("Provider health preflight")
-    acquisition = text.index("Export live research records")
-    assert projection < plan < health < acquisition
-    assert "scripts/prepare_live_acquisition_plan.py" in text
+    steps = yaml.safe_load(_text())["jobs"]["live-analysis"]["steps"]
+    names = [step.get("name") for step in steps]
+    ordered = (
+        "Enforce MOR-25 G2 shared-ledger freeze",
+        "Project and validate authoritative live query protocol",
+        "Validate and materialize acquisition plan",
+        "Verify the plan against the preflight manifest",
+        "Initialize physical HTTP-attempt budget and ledger",
+        "Provider health preflight",
+        "Export live research records",
+    )
+    assert all(names.count(name) == 1 for name in ordered)
+    positions = [names.index(name) for name in ordered]
+    assert positions == sorted(positions)
+    assert "scripts/prepare_live_acquisition_plan.py" in steps[positions[2]]["run"]
+
+
+def test_staged_preflight_verifies_downloaded_and_regenerated_plan_bytes(tmp_path: Path) -> None:
+    bundle = tmp_path / "preflight-bundle"
+    output = tmp_path / "outputs/governance"
+    bundle.mkdir()
+    output.mkdir(parents=True)
+    reviewed = bundle / "api_budget_plan.json"
+    generated = output / "api_budget_plan.json"
+    original = b'{"providers": ["openalex"], "queries": 1}\n'
+    reviewed.write_bytes(original)
+    generated.write_bytes(original)
+    args = argparse.Namespace(
+        commit_sha="a" * 40, run_id="123", run_attempt="1",
+        execution_mode="controlled_replication", acquisition_id="acquisition",
+        budget_id="budget", providers="openalex", logical_pages="1",
+        rows_per_page="5", require_valid_credentials="true",
+    )
+    digest = create_manifest(
+        Path("preflight-bundle/api_budget_plan.json"),
+        Path("preflight-bundle/live_preflight_manifest.json"), args, tmp_path,
+    )
+    workflow = yaml.safe_load(_text())
+    step = next(
+        step for step in workflow["jobs"]["live-analysis"]["steps"]
+        if step.get("name") == "Verify the plan against the preflight manifest"
+    )
+    env = {
+        **os.environ, "PYTHONPATH": str(Path.cwd()),
+        "PREFLIGHT_COMMIT_SHA": args.commit_sha, "PREFLIGHT_RUN_ID": args.run_id,
+        "PREFLIGHT_RUN_ATTEMPT": args.run_attempt, "PREFLIGHT_MANIFEST_SHA256": digest,
+        "EXECUTION_MODE": args.execution_mode, "MOR25_ACQUISITION_ID": args.acquisition_id,
+        "MOR25_BUDGET_ID": args.budget_id, "REQUESTED_PROVIDERS": args.providers,
+        "LOGICAL_PAGES": args.logical_pages, "ROWS_PER_PAGE": args.rows_per_page,
+        "REQUIRE_VALID_CREDENTIALS": args.require_valid_credentials,
+    }
+
+    def run_step() -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", "-c", step["run"]], cwd=tmp_path, env=env,
+            text=True, capture_output=True, check=False,
+        )
+
+    assert run_step().returncode == 0
+    reviewed.write_bytes(original + b" ")
+    result = run_step()
+    assert result.returncode != 0
+    assert result.stdout == "[ERROR] preflight manifest invalid stage=bundle\n"
+    generated.write_bytes(original + b" ")
+    assert run_step().returncode != 0
+    reviewed.write_bytes(original)
+    result = run_step()
+    assert result.returncode != 0
+    assert result.stdout == "[ERROR] preflight manifest invalid stage=execution_plan\n"
+    generated.write_bytes(original)
+    reviewed.unlink()
+    reviewed.symlink_to(generated)
+    assert run_step().returncode != 0
+    reviewed.unlink()
+    reviewed.write_bytes(original)
+    generated.unlink()
+    generated.symlink_to(reviewed)
+    assert run_step().returncode != 0
 
 
 def test_failed_pre_acquisition_run_cannot_upload_stale_evidence() -> None:
@@ -100,14 +181,23 @@ def test_failed_pre_acquisition_run_cannot_upload_stale_evidence() -> None:
     assert clear < plan
     assert "rm -f outputs/research_sources/query_execution_log.csv" in text
     assert "rm -f outputs/cumulative_database/novelty_gate_report.json" in text
-    # "Upload curated release" and "Upload short-retention debug files" require
-    # success(); "Upload current-run audit" uses always() so audit artifacts are
-    # preserved even on failure for post-mortem diagnostics.
     for upload in ("Upload curated release", "Upload short-retention debug files"):
         block = text[text.index(f"- name: {upload}") :]
         assert "if: success()" in block.split("uses:", 1)[0]
+
+
+def test_current_run_audit_upload_requires_successful_archival() -> None:
+    text = _text()
+    archive_pos = text.index("- name: Archive immutable current-run outputs")
+    upload_pos = text.index("- name: Upload current-run audit")
+    assert archive_pos < upload_pos
+    archive_header = text[archive_pos:upload_pos].split("run:", 1)[0]
+    assert "id: archive_current_run" in archive_header
     audit_block = text[text.index("- name: Upload current-run audit") :]
-    assert "if: always()" in audit_block.split("uses:", 1)[0]
+    assert (
+        "if: success() && steps.archive_current_run.outcome == 'success'"
+        in audit_block.split("uses:", 1)[0]
+    )
 
 
 def test_h2_map_is_built_then_consumed_only_when_validated() -> None:
@@ -264,3 +354,75 @@ def test_no_github_expression_in_shell_run_blocks() -> None:
     assert "${{ github." not in run_text, (
         "github.* values must be passed through env:, not interpolated in shell"
     )
+
+
+def test_live_requests_and_audit_share_protected_postgres_ledger() -> None:
+    import yaml
+
+    jobs = yaml.safe_load(_text())["jobs"]
+    job = jobs["live-analysis"]
+    assert job["env"]["ATTEMPT_LEDGER_BACKEND"] == "postgres"
+    steps = {step.get("name"): step for step in job["steps"]}
+    for name in (
+        "Initialize physical HTTP-attempt budget and ledger",
+        "Provider health preflight",
+        "Export live research records",
+        "Write sanitized physical HTTP-attempt audit",
+    ):
+        step = steps[name]
+        assert step["env"]["ATTEMPT_LEDGER_DSN"] == (
+            "${{ secrets.LIVE_ATTEMPT_LEDGER_RUNTIME_DSN }}"
+        )
+        assert "--ledger " not in step["run"]
+    assert steps["Initialize physical HTTP-attempt budget and ledger"]["id"] == "init_budget"
+    assert steps["Write sanitized physical HTTP-attempt audit"]["if"] == (
+        "always() && steps.init_budget.outcome == 'success'"
+    )
+
+
+def test_checkout_state_audit_is_cleared_before_python_setup() -> None:
+    text = _text()
+    clear = text.index("Clear checkout-state audit evidence before tool setup")
+    setup = text.index("Set up Python", clear)
+    install = text.index("Install dependencies", setup)
+    assert clear < setup < install
+    block = text[clear:setup]
+    for path in (
+        "outputs/research_api_health.json",
+        "outputs/research_sources/query_execution_log.csv",
+        "outputs/research_sources/query_protocol_constraints.json",
+        "outputs/cumulative_database/novelty_gate_report.json",
+        "outputs/cumulative_database/provider_sensitivity_analysis.json",
+        "outputs/cumulative_database/validated_credential_supply_audit.json",
+        "outputs/governance/physical_attempt_budget.json",
+        "outputs/governance/physical_attempt_audit.json",
+    ):
+        assert f"rm -f {path}" in block
+
+
+def test_provider_sensitivity_uses_authoritative_protocol() -> None:
+    text = _text()
+    start = text.index("Build fail-closed provider sensitivity diagnostics")
+    end = text.index("Evaluate live novelty gates", start)
+    block = text[start:end]
+    assert "--protocol-path config/live_query_protocol.yml" in block
+
+
+def test_live_job_clears_checkout_state_audits_immediately_after_checkout() -> None:
+    text = _text()
+    live = text[text.index("  live-analysis:"):]
+    checkout = live.index("- name: Checkout")
+    clear = live.index("- name: Clear checkout-state audit evidence before tool setup")
+    setup = live.index("- name: Set up Python")
+    assert checkout < clear < setup
+    assert live[checkout:clear].count("- name:") == 1
+    block = live[clear:setup]
+    for path in (
+        "outputs/research_api_health.json",
+        "outputs/research_sources/query_execution_log.csv",
+        "outputs/research_sources/query_protocol_constraints.json",
+        "outputs/cumulative_database/novelty_gate_report.json",
+        "outputs/cumulative_database/provider_sensitivity_analysis.json",
+        "outputs/cumulative_database/validated_credential_supply_audit.json",
+    ):
+        assert path in block

@@ -26,34 +26,6 @@
         }
       },
       {
-        "id": "lit_blue_sociology_0023",
-        "name": "Marinisation of societies and biophysical coupling: The territories of governance: unpacking the ontologies and geophiloso",
-        "description": "Literature-derived competence (cluster: Marinisation of societies and biophysical coupling) from Blue sociology & maritime society papers. Source paper: The territories of governance: unpacking the ontologies and geophilosophies of fixed to flexible ocean management, and b (Kimberley Peters, 2020).",
-        "axis": "MARINE",
-        "source": {
-          "file": "data/derived/combined_blue_sociology_results.csv",
-          "row": 23,
-          "paper_title": "The territories of governance: unpacking the ontologies and geophilosophies of fixed to flexible ocean management, and b",
-          "authors": "Kimberley Peters",
-          "year": "2020",
-          "doi": "10.1098/RSTB.2019.0458"
-        }
-      },
-      {
-        "id": "lit_blue_sociology_0083",
-        "name": "Marinisation of societies and biophysical coupling: Land-Sea Interactions and the Ecosystem Approach in Ocean Planning and",
-        "description": "Literature-derived competence (cluster: Marinisation of societies and biophysical coupling) from Blue sociology & maritime society papers. Source paper: Land-Sea Interactions and the Ecosystem Approach in Ocean Planning and Governance (Sue Kidd, 2018).",
-        "axis": "MARINE",
-        "source": {
-          "file": "data/derived/combined_blue_sociology_results.csv",
-          "row": 83,
-          "paper_title": "Land-Sea Interactions and the Ecosystem Approach in Ocean Planning and Governance",
-          "authors": "Sue Kidd",
-          "year": "2018",
-          "doi": "10.1163/9789004389984_006"
-        }
-      },
-      {
         "id": "lit_blue_sociology_0094",
         "name": "Marinisation of societies and biophysical coupling: The State of Marine Social Science: Yesterday, Today, and into the Fut",
         "description": "Literature-derived competence (cluster: Marinisation of societies and biophysical coupling) from Blue sociology & maritime society papers. Source paper: The State of Marine Social Science: Yesterday, Today, and into the Future (Ana K. Spalding\nEmma McKinley, 2024).",
@@ -476,6 +448,20 @@
         }
       },
       {
+        "id": "lit_labor_justice_0106",
+        "name": "Occupational health and safety at sea: The Environmental Rule of Law for Oceans",
+        "description": "Literature-derived competence (cluster: Occupational health and safety at sea) from Blue economy labour justice & social equity papers. Source paper: The Environmental Rule of Law for Oceans (, 2023).",
+        "axis": "MARITIME",
+        "source": {
+          "file": "data/derived/combined_blue_economy_labor_justice.csv",
+          "row": 106,
+          "paper_title": "The Environmental Rule of Law for Oceans",
+          "authors": "",
+          "year": "2023",
+          "doi": "10.1017/9781009253741"
+        }
+      },
+      {
         "id": "lit_labor_justice_0111",
         "name": "Racial equity and anti-discrimination in blue economy: Ocean resource use: building the coastal blue economy",
         "description": "Literature-derived competence (cluster: Racial equity and anti-discrimination in blue economy) from Blue economy labour justice & social equity papers. Source paper: Ocean resource use: building the coastal blue economy (Narissa Bax\nCamilla Novaglio\nCamilla Novaglio\nKimberley H. M, 2021).",
@@ -529,6 +515,20 @@
           "authors": "Hammed Damilare Ibrahim",
           "year": "2018",
           "doi": ""
+        }
+      },
+      {
+        "id": "lit_labor_justice_0123",
+        "name": "Racial equity and anti-discrimination in blue economy: The nigerian blue economy: economic expansion issues and challenges",
+        "description": "Literature-derived competence (cluster: Racial equity and anti-discrimination in blue economy) from Blue economy labour justice & social equity papers. Source paper: The nigerian blue economy: economic expansion issues and challenges (Augustine Okon Jacob\nOkon Joseph Umoh, 2022).",
+        "axis": "MARITIME",
+        "source": {
+          "file": "data/derived/combined_blue_economy_labor_justice.csv",
+          "row": 123,
+          "paper_title": "The nigerian blue economy: economic expansion issues and challenges",
+          "authors": "Augustine Okon Jacob\nOkon Joseph Umoh",
+          "year": "2022",
+          "doi": "10.26480/seps.01.2022.29.33"
         }
       },
       {
@@ -697,20 +697,6 @@
           "authors": "Tainã Gonçalves Loureiro\nNicole du Plessis\nK. P. Findlay",
           "year": "2022",
           "doi": "10.17159/sajs.2022/14664"
-        }
-      },
-      {
-        "id": "lit_labor_justice_0148",
-        "name": "Racial equity and anti-discrimination in blue economy: Opportunities, Challenges, and Solutions in Expanding The Blue Economy",
-        "description": "Literature-derived competence (cluster: Racial equity and anti-discrimination in blue economy) from Blue economy labour justice & social equity papers. Source paper: Opportunities, Challenges, and Solutions in Expanding The Blue Economy in Sri Lanka: Special Reference to The Fisheries  (E W M A Ekanayake\nB. S. Galdolage, 2024).",
-        "axis": "MARITIME",
-        "source": {
-          "file": "data/derived/combined_blue_economy_labor_justice.csv",
-          "row": 148,
-          "paper_title": "Opportunities, Challenges, and Solutions in Expanding The Blue Economy in Sri Lanka: Special Reference to The Fisheries ",
-          "authors": "E W M A Ekanayake\nB. S. Galdolage",
-          "year": "2024",
-          "doi": "10.31357/ajmm.v3i01.7306"
         }
       },
       {
@@ -2466,6 +2452,20 @@
         }
       },
       {
+        "id": "lit_labor_justice_0095",
+        "name": "Social impact assessment for blue economy projects: The Blue Economy in the Arabian Gulf: Trends, Gaps, and Pathways for S",
+        "description": "Literature-derived competence (cluster: Social impact assessment for blue economy projects) from Blue economy labour justice & social equity papers. Source paper: The Blue Economy in the Arabian Gulf: Trends, Gaps, and Pathways for Sustainable Coastal Development (Abdulkarim K. Alhowaish, 2025).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_economy_labor_justice.csv",
+          "row": 95,
+          "paper_title": "The Blue Economy in the Arabian Gulf: Trends, Gaps, and Pathways for Sustainable Coastal Development",
+          "authors": "Abdulkarim K. Alhowaish",
+          "year": "2025",
+          "doi": "10.20944/preprints202509.0411.v1"
+        }
+      },
+      {
         "id": "lit_labor_justice_0096",
         "name": "Community participation in marine spatial planning: Politics and power in marine spatial planning",
         "description": "Literature-derived competence (cluster: Community participation in marine spatial planning) from Blue economy labour justice & social equity papers. Source paper: Politics and power in marine spatial planning (Wesley Flannery\nJane Clarke\nBenedict McAteer, 2019).",
@@ -2659,6 +2659,20 @@
           "authors": "Unmana Sarangi",
           "year": "2022",
           "doi": "10.1111/1477-8947.12267"
+        }
+      },
+      {
+        "id": "lit_labor_justice_0127",
+        "name": "Community participation in marine spatial planning: Institutional Arrangements for the Blue Economy: Marine Spatial Planni",
+        "description": "Literature-derived competence (cluster: Community participation in marine spatial planning) from Blue economy labour justice & social equity papers. Source paper: Institutional Arrangements for the Blue Economy: Marine Spatial Planning a Way Forward (Daud Hassan\nMd. Ashraful Alam Ashraf, 2019).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_economy_labor_justice.csv",
+          "row": 127,
+          "paper_title": "Institutional Arrangements for the Blue Economy: Marine Spatial Planning a Way Forward",
+          "authors": "Daud Hassan\nMd. Ashraful Alam Ashraf",
+          "year": "2019",
+          "doi": "10.15351/2373-8456.1107"
         }
       },
       {
@@ -3306,6 +3320,20 @@
         }
       },
       {
+        "id": "lit_blue_sociology_0023",
+        "name": "Hydrosocial literacy and ocean citizenship: The territories of governance: unpacking the ontologies and geophiloso",
+        "description": "Literature-derived competence (cluster: Hydrosocial literacy and ocean citizenship) from Blue sociology & maritime society papers. Source paper: The territories of governance: unpacking the ontologies and geophilosophies of fixed to flexible ocean management, and b (Kimberley Peters, 2020).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_sociology_results.csv",
+          "row": 23,
+          "paper_title": "The territories of governance: unpacking the ontologies and geophilosophies of fixed to flexible ocean management, and b",
+          "authors": "Kimberley Peters",
+          "year": "2020",
+          "doi": "10.1098/RSTB.2019.0458"
+        }
+      },
+      {
         "id": "lit_blue_sociology_0032",
         "name": "Planetary boundary thinking in ocean governance: Southern blue criminology: rethinking ocean harmscapes in a global con",
         "description": "Literature-derived competence (cluster: Planetary boundary thinking in ocean governance) from Blue sociology & maritime society papers. Source paper: Southern blue criminology: rethinking ocean harmscapes in a global context (Annette Hübschle\nJulie Berg, 2024).",
@@ -3429,6 +3457,20 @@
           "authors": "Irus Braverman\nElizabeth R. Johnson",
           "year": "2019",
           "doi": "10.1215/9781478007289"
+        }
+      },
+      {
+        "id": "lit_blue_sociology_0101",
+        "name": "Planetary boundary thinking in ocean governance: Reflections on the past, present, and potential futures of knowledge h",
+        "description": "Literature-derived competence (cluster: Planetary boundary thinking in ocean governance) from Blue sociology & maritime society papers. Source paper: Reflections on the past, present, and potential futures of knowledge hierarchies in ocean biodiversity governance resear (Holly J. Niner\nDavid Wilson\nKelly Hoareau\nMia Strand\nJennife, 2024).",
+        "axis": "OCEANIC",
+        "source": {
+          "file": "data/derived/combined_blue_sociology_results.csv",
+          "row": 101,
+          "paper_title": "Reflections on the past, present, and potential futures of knowledge hierarchies in ocean biodiversity governance resear",
+          "authors": "Holly J. Niner\nDavid Wilson\nKelly Hoareau\nMia Strand\nJennifer Whittingham\nDylan McGarry\nBolanle Erinosho\nSulley Ibrahim\n",
+          "year": "2024",
+          "doi": "10.3389/fmars.2024.1347494"
         }
       },
       {
