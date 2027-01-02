@@ -6,7 +6,7 @@
 
 ## Purpose
 
-Extract and integrate competences from blue economy literature sources in the repository, ensuring proper citation and TMBD axis classification.
+Extract and integrate competences from blue economy literature sources in the repository, ensuring proper citation and classification across all four canonical QMBD axes.
 
 ## When to Use This Skill
 
@@ -58,23 +58,24 @@ Evidence: "[Short verbatim quote from abstract or conclusion]"
 [Source: Author(s). Year. Paper Title. Journal, row X in combined_*.csv]
 ```
 
-### 3. Map to TMBD Axes
+### 3. Map to QMBD Axes
 
 **Classification rules from literature themes:**
 
-| Literature Theme | Typical TMBD Axis | Rationale |
+| Literature Theme | Typical QMBD Axis | Rationale |
 |-----------------|-------------------|-----------|
 | Marine biodiversity, ecosystem services, habitat restoration | **MARINE (M)** | Biophysical/ecological focus |
 | Port operations, maritime transport, digital tools, value chains | **MARITIME (T)** | Techno-economic/institutional |
 | Ocean governance, citizenship, transboundary cooperation, policy | **OCEANIC (O)** | Planetary/governance focus |
+| Water-mediated transformation, hydrosocial relations, terrestrial/aquatic translation | **HYDRONIZATION (H)** | Water-society relations and transformation across aquatic and terrestrial systems |
 | Climate adaptation with ecosystem focus | **MARINE (M)** | Primary focus on ecological resilience |
 | Climate adaptation with socio-technical focus | **MARITIME (T)** | Primary focus on infrastructure/institutions |
 | Ocean literacy, systems thinking | **OCEANIC (O)** | Planetary literacy dimension |
 
 **Multi-axis competences:**
-- If literature addresses multiple axes, choose the **dominant** focus
-- Document secondary axes in competence metadata
-- Example: "Coastal resilience planning" may involve MARINE (ecological) and MARITIME (infrastructure), but if ecological restoration is primary → assign MARINE
+- If literature addresses multiple axes, choose the **dominant** focus and document supported secondary axes in competence metadata
+- Keep HYDRONIZATION distinct when the primary evidence concerns water-mediated transformation or hydro-social relations; do not treat it as a synonym for OCEANIC
+- Example: "Coastal resilience planning" may involve MARINE (ecological), MARITIME (infrastructure), and HYDRONIZATION (water-society relations); assign the axis best supported by the paper's primary analytical focus
 
 ### 4. Create Competence with Full Citation
 
@@ -115,14 +116,16 @@ if competence.name.lower() in existing_names:
 
 **Check for coverage gaps:**
 ```python
-# Get competences by axis
+# Get competences by canonical QMBD axis
 marine_comps = mapper.get_competences_by_axis(BlueDynamicsAxis.MARINE)
 maritime_comps = mapper.get_competences_by_axis(BlueDynamicsAxis.MARITIME)
 oceanic_comps = mapper.get_competences_by_axis(BlueDynamicsAxis.OCEANIC)
+hydronization_comps = mapper.get_competences_by_axis(BlueDynamicsAxis.HYDRONIZATION)
 
 print(f"MARINE competences: {len(marine_comps)}")
 print(f"MARITIME competences: {len(maritime_comps)}")
 print(f"OCEANIC competences: {len(oceanic_comps)}")
+print(f"HYDRONIZATION competences: {len(hydronization_comps)}")
 
 # If imbalanced (e.g., <3 in any axis), prioritize literature extraction for that axis
 ```
@@ -235,7 +238,7 @@ Before finalizing literature-derived competences:
 
 - [ ] Quote is verbatim from paper (no paraphrasing in evidence field)
 - [ ] Source includes: Author, Year, Title, Journal/Venue, file location
-- [ ] TMBD axis justified by paper's primary analytical focus
+- [ ] QMBD axis name/code justified by the paper's primary analytical focus
 - [ ] Keywords extracted from paper abstract/keywords section
 - [ ] No duplicate competences (check against existing IDs)
 - [ ] Citation added to CITATION.txt
@@ -282,7 +285,7 @@ credential = MicroCredential(
 - Solution: Extract shortest quote that conveys competence requirement
 - Max ~50 words; if longer, paraphrase description but keep original quote in citation
 
-**Issue: Paper addresses multiple TMBD axes equally**
+**Issue: Paper addresses multiple QMBD axes equally**
 - Solution: Create separate competences for each axis focus
 - Example: "Coastal Adaptation (Ecological)" → MARINE; "Coastal Adaptation (Infrastructure)" → MARITIME
 

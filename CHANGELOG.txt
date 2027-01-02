@@ -1,3 +1,12 @@
+2027-01-02
+Change type fix
+Scope QMBD competence and literature workflow guidance
+Files affected .github/add-competence.prompt.md .github/integrate-literature.skill.md tests/test_governance_task_contract.py CHANGELOG.txt
+Summary Align the linked competence and literature workflows with canonical QMBD terminology and add HYDRONIZATION/H guidance throughout.
+Reason The README advertises canonical QMBD assignment, but the linked workflows still described a three-axis TMBD process.
+Impact No analysis behavior changes; workflow guidance and governance regression coverage now include all four canonical axis name/code pairs.
+Quality checks Targeted governance pytest (3 passed), flake8, changelog guard, and repository sync audit passed; sync audit noted only the expected uncommitted-change warning.
+
 2027-01-01
 Change type fix
 Scope IKS enablement and validation documentation
