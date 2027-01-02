@@ -16,6 +16,9 @@ jobs:
       github.event.workflow_run.conclusion == 'startup_failure' &&
       github.event.workflow_run.run_attempt == 1
     runs-on: ubuntu-latest
+    concurrency:
+      group: abrp-governance-recovery-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
     permissions:
       actions: write
     steps:
@@ -25,6 +28,11 @@ jobs:
           RUN_ID: ${{ github.event.workflow_run.id }}
         shell: bash
         run: |
-          gh api \
-            --method POST \
-            "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/rerun"
+          run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}")
+          if jq -e '.status == "completed" and .conclusion == "startup_failure" and .run_attempt == 1' <<< "$run" > /dev/null; then
+            gh api \
+              --method POST \
+              "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}/rerun"
+          else
+            echo "Governance run is no longer an eligible first-attempt startup failure."
+          fi

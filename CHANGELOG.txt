@@ -1,11 +1,11 @@
 2027-01-02
 Change type fix
 Scope ABRP Gold Corpus governance workflow startup recovery
-Files affected .github/workflows/abrp-gold-corpus-recovery.yml tests/test_abrp_gold_corpus_schema.py CHANGELOG.txt MANIFEST_SOURCES.csv
-Summary Retry governance workflow runs once when GitHub reports a runner startup failure before any job starts.
+Files affected .github/workflows/abrp-gold-corpus-governance.yml .github/workflows/abrp-gold-corpus-recovery.yml tests/test_abrp_gold_corpus_schema.py CHANGELOG.txt MANIFEST_SOURCES.csv
+Summary Retry governance workflow runs once after a current-state check when GitHub reports a runner startup failure; protect the recovery workflow with the governance gate.
 Reason Startup failures have no job logs or executed governance steps, so a bounded retry recovers transient runner initialization failures without weakening approval checks.
-Impact Only same-repository failures of the ABRP governance workflow with conclusion startup_failure and run attempt 1 are retried; governance failures and subsequent attempts are not retried.
-Quality checks Ruby YAML parsing and changelog governance passed; pytest and flake8 were unavailable because their modules are not installed.
+Impact Recovery jobs are serialized per run and recheck current status, conclusion, and attempt; a concurrent manual rerun between the check and POST remains outside that serialization.
+Quality checks Targeted workflow regression checks and hosted recovery execution are reported in the PR.
 
 2027-01-01
 Change type fix
