@@ -5,7 +5,7 @@
 This guide describes **optional advanced features** for integrating GitHub Copilot with local repositories and cloud storage through Model Context Protocol (MCP) servers. These features are:
 
 - **NOT required** for core morskamary development
-- **NOT a repository dependency** (Python ≥3.9 is the only core requirement)
+- **NOT a repository dependency** (Python ≥3.10 is the only core requirement)
 - **Local workstation configuration** that should not be committed to version control
 - **Second-phase tooling** to be considered only after real-data and provenance workflows are solid
 - **Windows only** — the deployment script uses `%APPDATA%` for VS Code profile resolution
@@ -54,7 +54,7 @@ This setup enables GitHub Copilot to access your full research context through *
    - Download: <https://nodejs.org>
    - Verify: `node -v` in PowerShell (must report v18.x or higher)
 
-2. **Python ≥3.9**
+2. **Python ≥3.10**
    - Download: <https://python.org>
    - ⚠️ **Important**: Check "Add Python to PATH" during installation
    - Verify: `python --version` or `py --version`
@@ -98,7 +98,7 @@ This setup enables GitHub Copilot to access your full research context through *
    ```
 
 4. **Follow the on-screen instructions**
-   - Script verifies Node.js ≥18 and Python ≥3.9
+   - Script verifies Node.js ≥18 and Python ≥3.10
    - Generates `.vscode/mcp.json` (workspace) and user-profile `mcp.json`
    - No global npm packages are installed; npx handles on-demand execution
    - Provides next steps
@@ -380,10 +380,11 @@ INSTRUCTIONS FOR ALL SUBSEQUENT TASKS:
 
 2. SCIENTIFIC VERIFICATION: When generating documentation, comments, or theoretical logic, you must use the scientificCitationBridge tool to fetch direct DOI links and verified scientific citations straight from the source. Include these direct links as inline comments or Markdown footnotes. Do not hallucinate citations.
 
-3. TMBD FRAMEWORK: All competence mappings and analysis must respect the Tripartite Model of Blue Dynamics (TMBD):
+3. QMBD FRAMEWORK: All competence mappings and analysis must respect the four-axis Quadripartite Model of Blue Dynamics (QMBD):
    - Marine (M): biophysical and ecological agency
    - Maritime (T): techno-economic and institutional mediation
    - Oceanic (O): planetary governance and hydrosocial subjectivity
+   - Hydronization (H): water-mediated transformation and hydro-social relations across terrestrial and aquatic systems
 
 4. EVIDENCE DISCIPLINE: Substantive claims must be sourced from repository documents. Use placeholder [citation needed] when evidence is absent.
 
@@ -444,7 +445,7 @@ Use the VS Code model picker in Copilot Chat (top-right of the chat panel). **Au
 
 **Solution:**
 
-1. Install Python from <https://python.org> (3.9 or higher)
+1. Install Python from <https://python.org> (3.10 or higher)
 2. **Important**: Check "Add Python to PATH" during installation
 3. Restart PowerShell
 4. Verify: `python --version` or `py --version`
@@ -557,7 +558,7 @@ For general GitHub Copilot support:
   - Removes global `npm install -g` and Administrator requirement
   - Adds `-VsCodeChannel` parameter (Stable/Insiders/Auto)
   - Adds `-Force` parameter with backup-on-failure safety
-  - Enforces Node.js ≥18 and Python ≥3.9 version checks
+  - Enforces Node.js ≥18 and Python ≥3.10 version checks
   - Updates model guidance to "Auto" (current top-tier model picker)
   - Updates privacy wording to current GitHub policy (effective Apr 24 2026)
   - Splits repo-safe versus personal MCP server concerns

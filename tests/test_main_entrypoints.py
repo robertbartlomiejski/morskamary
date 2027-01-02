@@ -55,6 +55,8 @@ def test_main_real_data_entrypoint(capsys):
     assert exit_code == 0
     captured = capsys.readouterr()
     assert "Real Data Analysis Complete" in captured.out
+    assert "Competence Distribution by QMBD Axis" in captured.out
+    assert "HYDRONIZATION" in captured.out
 
 
 class TestMainRealDataEdgeCases:

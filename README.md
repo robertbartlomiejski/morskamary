@@ -115,7 +115,7 @@ For optional full-context GitHub Copilot integration with local repositories, Sh
 ```
 
 See [COPILOT_MCP_SETUP.md](COPILOT_MCP_SETUP.md) for complete setup guide, including:
-- Node.js >=18 and Python >=3.9 prerequisites verification
+- Node.js >=18 and Python >=3.10 prerequisites verification
 - MCP server configuration (`.vscode/mcp.json` and user-profile `mcp.json`)
 - Privacy governance and data protection settings
 - Advanced usage with verified DOI citations
@@ -123,8 +123,8 @@ See [COPILOT_MCP_SETUP.md](COPILOT_MCP_SETUP.md) for complete setup guide, inclu
 ## One-Click Setup Graph
 
 The one-click local flow intentionally includes `demo_additional_tasks.py` as a
-mandatory comprehensive validation step for AI workspace instructions, TMBD
-mapping logic, and advanced micro-credential workflows.
+mandatory demonstration of AI workspace instructions, legacy three-axis TMBD
+examples, and micro-credential workflows. It does not validate all four QMBD axes.
 
 ```mermaid
 flowchart TD
@@ -278,11 +278,12 @@ This repository includes specialized instructions for AI coding assistants:
 ## Demonstration Scripts
 
 ### [demo_workspace_instructions.py](demo_workspace_instructions.py)
-Complete demonstration of workspace instructions in action:
-1. **Add coastal resilience competence** with QMBD axis and evidence
+Illustrative workspace instructions demonstration using legacy three-axis examples;
+it does not validate the four-axis QMBD contract:
+1. **Add coastal resilience competence** with an axis and evidence
 2. **Create port sustainability micro-credential** with all required fields (ECTS, EQF, assessment)
 3. **Analyze competence gaps** for offshore renewable energy sector
-4. **Validate type safety** (Python ≥3.10, mypy conventions)
+4. **Describe type-safety conventions** (actual checks run separately)
 
 Run: `python demo_workspace_instructions.py`
 

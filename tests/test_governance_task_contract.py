@@ -1,4 +1,8 @@
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +52,47 @@ def test_linked_competence_workflows_use_all_canonical_qmbd_axes() -> None:
 
     assert "Tripartite Model of Blue Dynamics" not in prompt
     assert "Typical TMBD Axis" not in skill
+
+
+@pytest.mark.parametrize(
+    ("version", "accepted"),
+    (("3.9.19", False), ("3.10.0", True), ("3.12.1", True), ("4.0.0", True)),
+)
+def test_optional_setup_enforces_python_minimum(version: str, accepted: bool) -> None:
+    pwsh = shutil.which("pwsh")
+    if not pwsh:
+        pytest.skip("PowerShell is not installed")
+    content = (REPO_ROOT / "Deploy-CopilotSynergy.ps1").read_text(encoding="utf-8")
+    prerequisite = content.split("# ── Prerequisite: Python >=3.10", 1)[1]
+    prerequisite = prerequisite.split("# ── Step 1/4:", 1)[0].split("\n", 1)[1]
+    result = subprocess.run(
+        [
+            pwsh,
+            "-NoProfile",
+            "-Command",
+            f"function python {{ $global:LASTEXITCODE = 0; 'Python {version}' }}\n"
+            + prerequisite,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode == 0) is accepted, result.stdout + result.stderr
+    if not accepted:
+        assert ">=3.10 is required" in result.stdout
+
+
+def test_legacy_demonstrations_do_not_claim_four_axis_validation() -> None:
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    setup = (REPO_ROOT / "setup_one_click.ps1").read_text(encoding="utf-8")
+    workspace = (REPO_ROOT / "demo_workspace_instructions.py").read_text(
+        encoding="utf-8"
+    )
+    additional = (REPO_ROOT / "demo_additional_tasks.py").read_text(encoding="utf-8")
+    assert "does not validate all four QMBD axes" in readme
+    assert "does not validate all four QMBD axes" in setup
+    assert "TMBD axes validated:" not in workspace
+    assert "requires balance across all 3 TMBD axes" not in additional
 
 
 def test_pr_template_requires_start_state_and_validation_reporting() -> None:

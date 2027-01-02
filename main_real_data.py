@@ -42,7 +42,7 @@ def main() -> int:
     print()
 
     # Display axis distribution
-    print("[STEP 2] Competence Distribution by TMBD Axis:")
+    print("[STEP 2] Competence Distribution by QMBD Axis:")
     for axis in BlueDynamicsAxis:
         comps = mapper.get_competences_by_axis(axis)
         print(f"    {axis.name:10s} ({axis.value}): {len(comps):2d} competences")

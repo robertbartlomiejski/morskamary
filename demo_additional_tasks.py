@@ -541,7 +541,7 @@ def task_4_fisheries_aquaculture_transition(mapper: CompetenceMapper) -> None:
     print("  • Coastal Tourism (eco-tourism, farm visits, educational programs)")
     print()
     print("Rationale:")
-    print("  Aquaculture requires balance across all 3 TMBD axes:")
+    print("  Legacy TMBD example (not a complete four-axis QMBD assessment):")
     print("  - MARINE: Ecological carrying capacity, water quality")
     print("  - MARITIME: Technology (sensors, feed systems), value chains")
     print("  - OCEANIC: Multi-stakeholder governance, spatial planning")

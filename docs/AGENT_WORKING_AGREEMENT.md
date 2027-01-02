@@ -6,7 +6,7 @@ to keep work aligned with repository purpose and scientific aims.
 ## 1) Shared mission lock
 
 - [ ] Treat morskamary as an evidence-driven Blue Sociology research/tooling repository.
-- [ ] Keep scientific purpose primary: canonical four-axis QMBD analysis, with TMBD retained only for legacy-source context, policy relevance, and reproducible outputs.
+- [ ] Keep scientific purpose primary: canonical four-axis QMBD analysis for policy relevance and reproducible outputs, with TMBD retained only for legacy-source or historical-framework context.
 
 ## 2) Non-negotiable scientific rules
 
