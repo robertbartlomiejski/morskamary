@@ -674,7 +674,17 @@ def test_live_readiness_runbook_preserves_current_full_live_freeze(
     triggers = workflow_data.get("on", workflow_data.get(True))
     assert set(triggers) == {"workflow_dispatch"}
     dispatch_inputs = triggers["workflow_dispatch"]["inputs"]
-    assert "commit_outputs" not in dispatch_inputs
+    assert set(dispatch_inputs) == {
+        "execution_mode",
+        "live_run_authorization",
+        "providers",
+        "acquisition_id",
+        "budget_id",
+        "logical_pages",
+        "rows_per_page",
+        "require_valid_credentials",
+        "upload_debug_artifact",
+    }
     assert dispatch_inputs["execution_mode"]["default"] == "hardening_dry_run"
 
     steps = workflow_data["jobs"]["live-analysis"]["steps"]
