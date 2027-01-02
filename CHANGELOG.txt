@@ -2,7 +2,7 @@
 Change type fix
 Scope Python setup prerequisites and QMBD review follow-up
 Files affected README.md COPILOT_MCP_SETUP.md Deploy-CopilotSynergy.ps1 docs/AGENT_WORKING_AGREEMENT.md setup_one_click.ps1 main_real_data.py demo_workspace_instructions.py demo_additional_tasks.py tests/test_governance_task_contract.py tests/test_main_entrypoints.py CHANGELOG.txt
-Summary Enforce Python 3.10 in optional setup, correct the real-data axis label, and distinguish legacy three-axis demonstrations from canonical four-axis validation.
+Summary Enforce Python 3.10 in optional setup and its troubleshooting guide, correct the real-data axis label, and distinguish legacy three-axis demonstrations from canonical four-axis validation.
 Reason Setup accepted an unsupported Python version and several descriptions overstated or contradicted their actual scope.
 Impact No scientific evidence or derived results change; optional setup rejects Python 3.9.
 Quality checks Targeted regression and repository validation results are reported with the change.

@@ -441,7 +441,7 @@ Use the VS Code model picker in Copilot Chat (top-right of the chat panel). **Au
 
 ### Python Not Found or Too Old
 
-**Error:** `python : The term 'python' is not recognized` or `Python X.Y.Z detected, but >=3.9 is required.`
+**Error:** `python : The term 'python' is not recognized` or `Python X.Y.Z detected, but >=3.10 is required.`
 
 **Solution:**
 

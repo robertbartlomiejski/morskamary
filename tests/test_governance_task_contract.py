@@ -82,6 +82,12 @@ def test_optional_setup_enforces_python_minimum(version: str, accepted: bool) ->
         assert ">=3.10 is required" in result.stdout
 
 
+def test_optional_setup_troubleshooting_matches_python_requirement() -> None:
+    guide = (REPO_ROOT / "COPILOT_MCP_SETUP.md").read_text(encoding="utf-8")
+    assert "Python X.Y.Z detected, but >=3.10 is required." in guide
+    assert "Python X.Y.Z detected, but >=3.9 is required." not in guide
+
+
 def test_legacy_demonstrations_do_not_claim_four_axis_validation() -> None:
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     setup = (REPO_ROOT / "setup_one_click.ps1").read_text(encoding="utf-8")
