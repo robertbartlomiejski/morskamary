@@ -73,7 +73,13 @@ Evidence: "[Short verbatim quote from abstract or conclusion]"
 | Ocean literacy, systems thinking | **OCEANIC (O)** | Planetary literacy dimension |
 
 **Multi-axis competences:**
-- If literature addresses multiple axes, choose the **dominant** focus and document supported secondary axes in competence metadata
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:c37fe0b129796ad4d74704d1b7d98d6de9209a2ae789cd86e08d86bb71214042 -->
+
+- If literature addresses multiple axes, choose the **dominant** focus for `axis` and record supported secondary axes in `description` using `Secondary axes: NAME (CODE), ...`. These are descriptive text, not additional structured axis fields.
+
+<!-- /coderabbit-ai-generated:v1 -->
 - Keep HYDRONIZATION distinct when the primary evidence concerns water-mediated transformation or hydro-social relations; do not treat it as a synonym for OCEANIC
 - Example: "Coastal resilience planning" may involve MARINE (ecological), MARITIME (infrastructure), and HYDRONIZATION (water-society relations); assign the axis best supported by the paper's primary analytical focus
 
@@ -89,7 +95,8 @@ competence = Competence(
         "Description of competence. "
         "Evidence: 'Verbatim quote demonstrating competence requirement' "
         "[Source: Author(s). Year. Paper Title. Journal. "
-        "data/derived/combined_blue_economy_*.csv, row 123]"
+        "data/derived/combined_blue_economy_*.csv, row 123]. "
+        "Secondary axes: MARITIME (T)."  # Include only when supported by evidence
     ),
     axis=BlueDynamicsAxis.MARINE,  # Justified by biophysical focus in paper
     level=CompetenceLevel.INTERMEDIATE,

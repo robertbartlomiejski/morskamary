@@ -44,7 +44,13 @@ You are adding a new competence to the Blue Sociology toolkit. Follow these step
 - If competence primarily involves **human systems/tech** → MARITIME
 - If competence primarily involves **planetary/governance literacy** → OCEANIC
 - If competence primarily involves **water-mediated transformation or hydro-social relations** → HYDRONIZATION
-- If cross-axis, choose the **dominant** dimension (where most learning outcomes focus) and record supported secondary axes separately
+<!-- coderabbit-ai-generated:v1 -->
+
+<!-- coderabbit-ai-generated-section:v1:113a6f78a9535bbc647493e7b7693bf600f8ec9694a1e00dc8cdd7a27df73b52 -->
+
+- If cross-axis, choose the **dominant** dimension (where most learning outcomes focus) for `axis` and record supported secondary axes in `description` using `Secondary axes: NAME (CODE), ...`. These are descriptive text, not additional structured axis fields.
+
+<!-- /coderabbit-ai-generated:v1 -->
 
 **Justification template:**
 ```
@@ -80,9 +86,9 @@ competence = Competence(
         "Clear description of what the competence entails. "
         "Evidence: 'Direct quote from source' "
         "[Source: filename, location]. "
-        "Additional context if needed."
+        "Secondary axes: MARITIME (T)."  # Include only when supported by evidence
     ),
-    axis=BlueDynamicsAxis.[MARINE|MARITIME|OCEANIC|HYDRONIZATION],
+    axis=BlueDynamicsAxis.MARINE,  # Example primary axis
     level=CompetenceLevel.[FOUNDATIONAL|INTERMEDIATE|ADVANCED|EXPERT],
     keywords=[
         "keyword1",

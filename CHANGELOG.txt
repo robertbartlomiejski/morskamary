@@ -1,5 +1,14 @@
 2027-01-02
 Change type fix
+Scope Secondary-axis documentation and validation provenance
+Files affected .github/add-competence.prompt.md .github/integrate-literature.skill.md CHANGELOG.txt
+Summary Explain where to record supported secondary axes and show the convention in both competence examples; clarify earlier validation records.
+Reason Competence serializes one primary axis and its description, while earlier changelog entries omitted exact validation commands.
+Impact Documentation only; secondary axes remain descriptive text and do not add structured axis fields.
+Quality checks Before rebasing: /tmp/morskamary-axes-venv/bin/python -m pytest tests/test_core.py::TestCompetence tests/test_governance_task_contract.py tests/test_main_entrypoints.py -q: 12 passed, 4 PowerShell cases skipped (pwsh unavailable); /tmp/morskamary-axes-venv/bin/python scripts/changelog_guard.py --changed-file .github/add-competence.prompt.md --changed-file .github/integrate-literature.skill.md --changed-file CHANGELOG.txt: passed; /tmp/morskamary-axes-venv/bin/python scripts/validate_generated_outputs.py: passed with fallback database path warning; /tmp/morskamary-axes-venv/bin/python scripts/validate_research_source_outputs.py: passed with missing optional smoke report warning; /tmp/morskamary-axes-venv/bin/python scripts/sync_audit.py: passed with uncommitted-change warning. After rebasing: /tmp/morskamary-axes-venv/bin/python -m pytest tests/test_core.py::TestCompetence tests/test_governance_task_contract.py tests/test_main_entrypoints.py -q: 12 passed, 5 PowerShell cases skipped (pwsh unavailable); /tmp/morskamary-axes-venv/bin/python scripts/changelog_guard.py --changed-file .github/add-competence.prompt.md --changed-file .github/integrate-literature.skill.md --changed-file CHANGELOG.txt: passed. Full pytest suite, flake8, mypy, and live-provider tests were not run for this documentation follow-up.
+
+2027-01-02
+Change type fix
 Scope Python launcher fallback and STEP 2 distribution coverage
 Files affected Deploy-CopilotSynergy.ps1 tests/test_governance_task_contract.py tests/test_main_entrypoints.py CHANGELOG.txt
 Summary Try the next Python launcher when a candidate is older than 3.10 and check all four canonical axis name/code pairs within STEP 2.
@@ -14,7 +23,7 @@ Files affected README.md COPILOT_MCP_SETUP.md Deploy-CopilotSynergy.ps1 docs/AGE
 Summary Enforce Python 3.10 in optional setup and its troubleshooting guide, correct the real-data axis label, and distinguish legacy three-axis demonstrations from canonical four-axis validation.
 Reason Setup accepted an unsupported Python version and several descriptions overstated or contradicted their actual scope.
 Impact No scientific evidence or derived results change; optional setup rejects Python 3.9.
-Quality checks Targeted regression and repository validation results are reported with the change.
+Quality checks Original report: 22 focused tests passed; the full suite reported 3082 passed and 22 skipped before the final demo wording adjustment. Exact commands and focused test scope were not recorded. Live-provider tests were not run. See the secondary-axis documentation entry above for follow-up commands and outcomes.
 
 2027-01-02
 Change type fix
@@ -23,7 +32,7 @@ Files affected .github/add-competence.prompt.md .github/integrate-literature.ski
 Summary Align the linked competence and literature workflows with canonical QMBD terminology and add HYDRONIZATION/H guidance throughout.
 Reason The README advertises canonical QMBD assignment, but the linked workflows still described a three-axis TMBD process.
 Impact No analysis behavior changes; workflow guidance and governance regression coverage now include all four canonical axis name/code pairs.
-Quality checks Targeted governance pytest (3 passed), flake8, changelog guard, and repository sync audit passed; sync audit noted only the expected uncommitted-change warning.
+Quality checks Original report: targeted governance pytest (3 passed), flake8, changelog guard, and repository sync audit passed; sync audit noted the uncommitted-change warning. Exact commands and scopes were not recorded; other checks not run are unknown.
 
 2027-01-01
 Change type fix
