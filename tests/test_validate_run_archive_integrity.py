@@ -116,6 +116,17 @@ def _create_archive(tmp_path: Path, run_id: str = "run-ok") -> Path:
     _seed_required_targets(tmp_path)
     _seed_manifest_schema(tmp_path)
     _write_json(tmp_path / "outputs/validation_state.json", {"status": "passed"})
+    _write_json(
+        tmp_path / "outputs/cumulative_database/validated_credential_supply_map.json",
+        {
+            "validation_status": "validated",
+            "validated_supply_by_demand_id": {"cd:hydro:1": {"eqf_levels": [6, 7]}},
+        },
+    )
+    _write_json(
+        tmp_path / "outputs/cumulative_database/layer5_manifest.json",
+        {"hypothesis_results": {"H2": {"status": "supported"}}},
+    )
     exit_code = archive_module.main(
         [
             "--repo-root",
@@ -176,8 +187,23 @@ def _refresh_archived_file_integrity(run_dir: Path, relative_path: str) -> None:
 
 
 def test_validate_run_archive_integrity_passes_for_valid_archive(tmp_path: Path) -> None:
-    _create_archive(tmp_path)
+    run_dir = _create_archive(tmp_path)
+    assert (
+        run_dir / "outputs/cumulative_database/validated_credential_supply_map.json"
+    ).is_file()
+    assert (run_dir / "outputs/cumulative_database/layer5_manifest.json").is_file()
     assert _validate_archive(tmp_path) == 0
+
+
+def test_validate_run_archive_integrity_detects_tampered_h2_map(
+    tmp_path: Path,
+) -> None:
+    run_dir = _create_archive(tmp_path, run_id="run-h2-tampered")
+    _write_json(
+        run_dir / "outputs/cumulative_database/validated_credential_supply_map.json",
+        {"validation_status": "not_computable"},
+    )
+    assert _validate_archive(tmp_path) == 1
 
 
 def test_validate_run_archive_integrity_detects_checksum_tampering(tmp_path: Path) -> None:
