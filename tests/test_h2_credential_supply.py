@@ -13,6 +13,7 @@ from scripts.build_validated_credential_supply_map import (
     build_validated_supply_map,
     main,
 )
+from scripts.build_layer4_5_scientific_analysis import _load_validated_supply_map
 
 
 def _write_demands(path: Path, demand_ids: list[str]) -> None:
@@ -116,6 +117,27 @@ def test_validated_supply_is_keyed_by_demand_id_and_eqf(tmp_path: Path) -> None:
     ]
     assert "cd:hydro:2" not in result["validated_supply_by_demand_id"]
     assert json.loads(audit.read_text(encoding="utf-8"))["excluded_row_count"] == 1
+
+
+def test_validated_fixture_map_is_accepted_by_layer5_consumer(tmp_path: Path) -> None:
+    demands = tmp_path / "derived_competence_demands.csv"
+    registry = tmp_path / "credential_supply_registry.csv"
+    output = tmp_path / "validated_credential_supply_map.json"
+    _write_demands(demands, ["cd:hydro:1"])
+    _write_registry(
+        registry,
+        [_row(eqf_level="6"), _row(credential_supply_id="SUP-002", eqf_level="7")],
+    )
+
+    build_validated_supply_map(
+        registry_path=registry,
+        derived_demands_path=demands,
+        output_path=output,
+        audit_output_path=tmp_path / "audit.json",
+        built_at_utc="2026-07-25T00:00:00+00:00",
+    )
+
+    assert _load_validated_supply_map(output) == {"cd:hydro:1": [6, 7]}
 
 
 def test_validated_row_requires_source_and_mapping_evidence(tmp_path: Path) -> None:
