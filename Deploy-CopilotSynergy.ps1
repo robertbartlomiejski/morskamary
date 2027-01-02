@@ -169,6 +169,7 @@ try {
 Write-Host "[PREREQUISITE] Verifying Python >=3.10..." -ForegroundColor Yellow
 $pythonFound = $false
 $pythonCmd = ""
+$unsupportedPython = ""
 
 foreach ($candidate in @("python", "py")) {
     if ($pythonFound) { break }
@@ -180,8 +181,8 @@ foreach ($candidate in @("python", "py")) {
         $pyMajor = [int]$pyMatch.Groups[1].Value
         $pyMinor = [int]$pyMatch.Groups[2].Value
         if (($pyMajor -lt 3) -or ($pyMajor -eq 3 -and $pyMinor -lt 10)) {
-            Write-Host "  Python $($pyMatch.Value) detected via '$candidate', but >=3.10 is required." -ForegroundColor Red
-            exit 1
+            $unsupportedPython = "  Python $($pyMatch.Value) detected via '$candidate', but >=3.10 is required."
+            continue
         }
         $pythonFound = $true
         $pythonCmd = $candidate
@@ -190,7 +191,11 @@ foreach ($candidate in @("python", "py")) {
 }
 
 if (-not $pythonFound) {
-    Write-Host "  Python not found." -ForegroundColor Red
+    if ($unsupportedPython) {
+        Write-Host $unsupportedPython -ForegroundColor Red
+    } else {
+        Write-Host "  Python not found." -ForegroundColor Red
+    }
     Write-Host "  Install Python >=3.10 from https://python.org (check 'Add Python to PATH')." -ForegroundColor Yellow
     exit 1
 }

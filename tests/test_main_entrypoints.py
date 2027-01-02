@@ -55,8 +55,15 @@ def test_main_real_data_entrypoint(capsys):
     assert exit_code == 0
     captured = capsys.readouterr()
     assert "Real Data Analysis Complete" in captured.out
-    assert "Competence Distribution by QMBD Axis" in captured.out
-    assert "HYDRONIZATION" in captured.out
+    _, step_2, after_step_2 = captured.out.partition(
+        "[STEP 2] Competence Distribution by QMBD Axis:"
+    )
+    distribution, step_3, _ = after_step_2.partition("[STEP 3]")
+    assert step_2 and step_3
+    axis_labels = {
+        " ".join(line.split(":", 1)[0].split()) for line in distribution.splitlines()
+    }
+    assert {"MARINE (M)", "MARITIME (T)", "OCEANIC (O)", "HYDRONIZATION (H)"} <= axis_labels
 
 
 class TestMainRealDataEdgeCases:

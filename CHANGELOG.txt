@@ -1,5 +1,14 @@
 2027-01-02
 Change type fix
+Scope Python launcher fallback and STEP 2 distribution coverage
+Files affected Deploy-CopilotSynergy.ps1 tests/test_governance_task_contract.py tests/test_main_entrypoints.py CHANGELOG.txt
+Summary Try the next Python launcher when a candidate is older than 3.10 and check all four canonical axis name/code pairs within STEP 2.
+Reason An old python command masked an eligible py launcher, and loader output masked missing axis rows in the report test.
+Impact Deployment still requires Python 3.10 or newer; no scientific inputs or results change.
+Quality checks PowerShell prerequisite and STEP 2 omission regression probes, plus repository validation reported with the change.
+
+2027-01-02
+Change type fix
 Scope Python setup prerequisites and QMBD review follow-up
 Files affected README.md COPILOT_MCP_SETUP.md Deploy-CopilotSynergy.ps1 docs/AGENT_WORKING_AGREEMENT.md setup_one_click.ps1 main_real_data.py demo_workspace_instructions.py demo_additional_tasks.py tests/test_governance_task_contract.py tests/test_main_entrypoints.py CHANGELOG.txt
 Summary Enforce Python 3.10 in optional setup and its troubleshooting guide, correct the real-data axis label, and distinguish legacy three-axis demonstrations from canonical four-axis validation.

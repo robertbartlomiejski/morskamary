@@ -55,10 +55,18 @@ def test_linked_competence_workflows_use_all_canonical_qmbd_axes() -> None:
 
 
 @pytest.mark.parametrize(
-    ("version", "accepted"),
-    (("3.9.19", False), ("3.10.0", True), ("3.12.1", True), ("4.0.0", True)),
+    ("python_version", "py_version", "selected"),
+    (
+        ("3.9.19", "3.8.0", None),
+        ("3.9.19", "3.12.1", "py"),
+        ("3.10.0", "3.12.1", "python"),
+        ("3.12.1", "3.8.0", "python"),
+        ("4.0.0", "3.8.0", "python"),
+    ),
 )
-def test_optional_setup_enforces_python_minimum(version: str, accepted: bool) -> None:
+def test_optional_setup_enforces_python_minimum(
+    python_version: str, py_version: str, selected: str | None
+) -> None:
     pwsh = shutil.which("pwsh")
     if not pwsh:
         pytest.skip("PowerShell is not installed")
@@ -70,16 +78,21 @@ def test_optional_setup_enforces_python_minimum(version: str, accepted: bool) ->
             pwsh,
             "-NoProfile",
             "-Command",
-            f"function python {{ $global:LASTEXITCODE = 0; 'Python {version}' }}\n"
-            + prerequisite,
+            f"function python {{ $global:LASTEXITCODE = 0; 'Python {python_version}' }}\n"
+            f"function py {{ $global:LASTEXITCODE = 0; 'Python {py_version}' }}\n"
+            + prerequisite
+            + '\nWrite-Output "Selected: $pythonCmd"',
         ],
         capture_output=True,
         text=True,
         check=False,
     )
-    assert (result.returncode == 0) is accepted, result.stdout + result.stderr
-    if not accepted:
-        assert ">=3.10 is required" in result.stdout
+    expected_exit = 1 if selected is None else 0
+    assert result.returncode == expected_exit, result.stdout + result.stderr
+    if selected is None:
+        assert f"Python {py_version} detected via 'py', but >=3.10 is required." in result.stdout
+    else:
+        assert f"Selected: {selected}" in result.stdout.splitlines()
 
 
 def test_optional_setup_troubleshooting_matches_python_requirement() -> None:
