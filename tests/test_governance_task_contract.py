@@ -134,9 +134,15 @@ def test_pr_template_requires_start_state_and_validation_reporting() -> None:
 
 
 def test_working_agreement_limits_tmbd_to_historical_context() -> None:
-    text = (Path(__file__).resolve().parents[1] / "docs" / "AGENT_WORKING_AGREEMENT.md").read_text(encoding="utf-8")
+    text = (REPO_ROOT / "docs" / "AGENT_WORKING_AGREEMENT.md").read_text(
+        encoding="utf-8"
+    )
     mission = text.split("## 1) Shared mission lock", 1)[1].split("## 2)", 1)[0]
     qmbd_line = next(line for line in mission.splitlines() if "policy relevance" in line)
     assert "TMBD" not in qmbd_line
     assert "`HYDRONIZATION`/`H`" in qmbd_line
-    assert "must not drive classification" in mission
+    assert (
+        "- [ ] Mention TMBD only when describing legacy sources or the historical "
+        "framework; it must not drive classification, hypothesis outcomes, "
+        "policy claims or reproducible outputs."
+    ) in " ".join(mission.split())
